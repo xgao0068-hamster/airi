@@ -1,0 +1,74 @@
+name: Natsume CI
+
+# This workflow starts only by hand. Run it once before a release.
+# It does not run on a PR or on a push.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  natsume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Lua and zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 zsh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check names
+        run: scripts/natsume/check-names.sh --all
+
+      - name: Scan secrets
+        run: scripts/natsume/scan-secrets.sh --all
+
+      - name: Lua tests
+        run: |
+          script=integrations/natsume-hammerspoon/hammerspoon/test/run.sh
+          if [ ! -f "$script" ]; then
+            echo "Skipped: $script does not exist yet. The Natsume code is not in this fork."
+            exit 0
+          fi
+          sh "$script"
+
+      - name: Engine tests (cargo test)
+        run: |
+          engine=integrations/natsume-hammerspoon/engine
+          if [ ! -f "$engine/Cargo.toml" ]; then
+            echo "Skipped: $engine/Cargo.toml does not exist yet. The Natsume engine is not in this fork."
+            exit 0
+          fi
+          cd "$engine"
+          cargo test --locked
+
+      - name: Engine tests (rustc --test)
+        run: |
+          engine=integrations/natsume-hammerspoon/engine
+          # NOTICE:
+          # The three rustc --test files are listed in the engine directory in a file named rustc-tests.txt.
+          # The engine is not in this fork yet, so the file list is not known.
+          # Source: PRO-748 card. The engine move is a later card.
+          # Removal condition: when the engine is in this fork and the list is fixed, replace this step with explicit commands.
+          list="$engine/rustc-tests.txt"
+          if [ ! -f "$list" ]; then
+            echo "Skipped: $list does not exist yet. The Natsume engine is not in this fork."
+            exit 0
+          fi
+          cd "$engine"
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            rustc --edition 2021 --test "$file" -o "$RUNNER_TEMP/rustc-test"
+            "$RUNNER_TEMP/rustc-test"
+          done < rustc-tests.txt
