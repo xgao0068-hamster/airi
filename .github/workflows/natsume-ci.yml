@@ -45,6 +45,12 @@ jobs:
           fi
           sh "$script"
 
+      - name: Lifecycle tests
+        run: |
+          app=integrations/natsume-hammerspoon
+          python3 -I -B "$app/lifecycle-spec.py"
+          zsh "$app/hammerspoon/plugins/natsume-settings/update_spec.sh"
+
       - name: Engine tests (cargo test)
         run: |
           engine=integrations/natsume-hammerspoon/engine/core

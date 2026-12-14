@@ -79,7 +79,13 @@ P.WRITABLE = { "logs", "state", "cache", "support", "prefsDir", "settingsLock" }
 -- 共享偏好（#145）：settings.json、voice-vocabulary.json、context-menu.json 在 GitHub 的 prefs 分支，检出在这里（同一个仓库的 git worktree，
 -- update.sh 第一次同步时建）。和 update.sh 的默认 $HOME/.local/state/纸墨/偏好 一致（paths_spec 核对）。
 P.prefsDir = P.legacyState .. "/偏好"
-P.settingsLock = P.prefsDir .. ".设置锁"   -- 放在检出外，迁移前后用同一把锁
+local testPrefsDir = P.app .. "/.test-prefs"
+local testAssets <close> = io.open(testPrefsDir .. "/.assets-root", "r")
+if testAssets then
+  P.prefsDir = testPrefsDir
+  P.assets = absolute(testAssets:read("l")) or P.assets
+end
+P.settingsLock = testAssets and (testPrefsDir .. "/.settings-lock") or (P.prefsDir .. ".设置锁")
 
 -- 共享偏好文件读写哪里。一个 Hammerspoon 进程里只判断一次（第一次调用时），三份要么都用新位置、要么都用旧位置（legacy）：
 -- settings.lua 的路径只在启动时定，插件重载会让 vocab.lua、menu.lua 再调一次；要是中途改判，设置还在读旧文件、
@@ -111,6 +117,7 @@ function P.prefRead(path)
 end
 
 local function prefsReady()
+  if P.prefsDir == testPrefsDir then return true end
   if not P.prefsRepo then return false end             -- 没有检出（独立应用）：没有 worktree 可核对，退回本地文件，不报错
   local f = io.open(P.prefsDir .. "/.git", "r")
   if not f then return false end
@@ -128,7 +135,7 @@ local function usePrefs()
   if rawget(_G, "ZHIMO_TEST_NO_PREFS") then return false end
   if prefsUsed == nil then
     prefsUsed = prefsReady()
-    if prefsUsed then
+    if prefsUsed and P.prefsDir ~= testPrefsDir then
       local m = io.open(P.prefsDir .. ".在用", "w")
       if m then m:write(os.date("%Y-%m-%d %H:%M:%S"), "\n"); m:close() end
     end

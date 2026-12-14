@@ -14,9 +14,9 @@
 #   - 这一段出别的问题（GitHub 上没有 prefs、没网、JSON 不对、推不上）单独报告设置结果，代码那段照常
 #   - 测试：设了 ZHIMO_ROOT 没设 ZHIMO_PREFS 时整段跳过；偏好目录不是这个仓库的检出时也跳过
 #
-# 二、代码：把 GitHub 上这台所跟的那条线（main：验证过的版本；dev：开发中，2026-11-24 起）的新提交合到这台的 ~/自定义应用样式。
+# 二、代码：更新 fork，快进私有检出的 main。预发只更新到切换时指定的 fork dev 提交。
 # 只做不会伤到别人改动的事，做不了就停下、说原因（面板显示）：
-#   - 别的 git 在跑、仓库停在没做完的合并 / 变基、不在 main 或 dev 上：不动
+#   - 别的 git 在跑、仓库停在没做完的合并 / 变基、日用检出不在 main 上：不动
 #   - GitHub 上改到的文件，这台正好有没提交的改动或同名的未跟踪文件：不动（列出是哪几个）
 #   - 两边都有新提交（分叉）：先在内存里试合并（git merge-tree），有冲突不动；没冲突才 git merge（不变基、不 stash、不 reset）
 #   - 不推送（这台的代码提交留给各会话用 提交.sh 推）
@@ -38,9 +38,16 @@ if [[ ${1:-} == --面板结果 ]]; then
   shift 2
 fi
 进度() { print -r -u "$progress_fd" -- "进度 $1"; }
-ROOT=${ZHIMO_ROOT:-$HOME/自定义应用样式}
+source "${0:A:h:h:h:h}/lifecycle.zsh"
+ROOT=${NATSUME_CODE_REPO:-${integration:h:h}}
+PREFS_REPO=$(prefs_checkout)
+pin=
+if [[ -f $state_dir/pre-release && -f $code_marker && $(<"$code_marker") == ${ROOT:A} ]]; then
+  pin=$(<"$state_dir/pre-release")
+fi
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin GIT_TERMINAL_PROMPT=0 LC_ALL=en_US.UTF-8 GIT_LFS_SKIP_SMUDGE=1
 g() { git -C "$ROOT" -c core.quotepath=false "$@"; }
+sg() { git -C "$PREFS_REPO" -c core.quotepath=false "$@"; }
 # 退出码：0 为完成，1 为代码准备失败，2 为设置未同步。
 prefs_result=
 prefs_rc=0
@@ -56,20 +63,25 @@ prefs_rc=0
   exit 2
 }
 
-[[ -d $ROOT/.git ]] || {
-  [[ ${1:-} != --ack ]] || exit 1
-  [[ ${1:-} != --只设置 ]] || 同步未开始 "$ROOT 不是 git 仓库"
-  没更新 "$ROOT 不是 git 仓库"
-}
-G=$ROOT/.git
+[[ ! -f $integration/.test-prefs/.assets-root ]] || 没更新 "测试工作树使用隔离偏好，更新请用日用检出"
+if [[ ${1:-} != --只设置 ]]; then
+  git_root "$ROOT" || {
+    [[ ${1:-} != --ack ]] || exit 1
+    没更新 "找不到 fork 的 Git 检出"
+  }
+  G=$(g rev-parse --absolute-git-dir) || exit 1
+else
+  G=
+fi
 pending="$G/zhimo-update-pending"
 assets="$G/zhimo-update-assets"
+private_pending="$G/natsume-update-private"
 commit_ok() { [[ $1 == [a-f0-9]## ]] && (( ${#1} == 40 )); }
 setopt extendedglob
 if [[ ${1:-} == --ack ]]; then
   if (( $# == 3 )) && commit_ok "$2" && commit_ok "$3" &&
       [[ -f $pending && $(<"$pending") == "$2" && $(g rev-parse HEAD) == "$3" ]]; then
-    rm -f -- "$pending" "$assets"
+    rm -f -- "$pending" "$assets" "$private_pending"
     exit $?
   fi
   exit 1
@@ -136,8 +148,9 @@ pm() { pg -c core.attributesFile="$TMPD/prefs-attributes" -c merge.zhimo-prefs.n
     *) print -r -- "Git 访问远端失败（退出码 $rc），请在仓库里用 git ls-remote origin 查看详情"; return ;;
   esac
   # 只给 GitHub SSH 22 的连接故障提示 443；同一仓库可以为 push 单设地址。
-  if [[ ${3:-} == push ]]; then origin=$(g remote get-url --push origin 2>/dev/null)
-  else origin=$(g remote get-url origin 2>/dev/null); fi
+  local git_call=${4:-sg}
+  if [[ ${3:-} == push ]]; then origin=$("$git_call" remote get-url --push origin 2>/dev/null)
+  else origin=$("$git_call" remote get-url origin 2>/dev/null); fi
   case ${(L)origin} in
     git@github.com:*|github.com:*|ssh://git@github.com/*|ssh://git@github.com:22/*|ssh://github.com/*|ssh://github.com:22/*)
       if [[ $err =~ 'port 22([^0-9]|$)' ]]; then
@@ -190,36 +203,36 @@ fp() { [[ -f $1 ]] && cksum < "$1" || print 无; }   # 文件指纹：比较拉�
   imported=() known=()
   : > "$ZHIMO_PREFS_REPORT"
   if (( first )); then
-    seed=$(g show "${src#ref:}:.种子来源" 2>/dev/null | head -1)
-    if commit_ok "$seed" && g cat-file -e "$seed^{commit}" 2>/dev/null; then base_rev=$(g merge-base HEAD "$seed" 2>/dev/null); fi
+    seed=$(sg show "${src#ref:}:.种子来源" 2>/dev/null | head -1)
+    if commit_ok "$seed" && sg cat-file -e "$seed^{commit}" 2>/dev/null; then base_rev=$(sg merge-base HEAD "$seed" 2>/dev/null); fi
     if [[ -z ${base_rev:-} ]]; then
-      cur=$(g symbolic-ref -q --short HEAD)
-      base_rev=$( [[ -n $cur ]] && g merge-base HEAD "origin/$cur" 2>/dev/null || g rev-parse HEAD )
+      cur=$(sg symbolic-ref -q --short HEAD)
+      base_rev=$( [[ -n $cur ]] && sg merge-base HEAD "origin/$cur" 2>/dev/null || sg rev-parse HEAD )
     fi
   fi
   mkdir -p "$TMPD/合好"
   for f in $PREFS_FILES; do
-    lp=${LEGACY[$f]} arch=$G/zhimo-prefs-imported/$f
-    [[ -f $ROOT/$lp ]] || continue
+    lp=${LEGACY[$f]} arch=$PREFS_GIT/zhimo-prefs-imported/$f
+    [[ -f $PREFS_REPO/$lp ]] || continue
     if (( first )); then
-      g show "$base_rev:$lp" > "$TMPD/base" 2>/dev/null ||
-        g show "$base_rev:${lp:h}/${OLD_NAME[$f]}" > "$TMPD/base" 2>/dev/null || : > "$TMPD/base"
+      sg show "$base_rev:$lp" > "$TMPD/base" 2>/dev/null ||
+        sg show "$base_rev:${lp:h}/${OLD_NAME[$f]}" > "$TMPD/base" 2>/dev/null || : > "$TMPD/base"
     else
       # 以后：有存档（导入过）就只和存档比，不看 git 脏不脏——改回已提交的值时文件是干净的，也是一次改动（#145 Mac 验收）；
       # 和存档一样的早就合过了，不再合（不然每次都当成新改动）。没有存档时只管又被改过的旧文件，base 用 HEAD 里的
       if [[ -f $arch ]]; then
-        if cmp -s -- "$arch" "$ROOT/$lp"; then known+=$f; continue; fi
+        if cmp -s -- "$arch" "$PREFS_REPO/$lp"; then known+=$f; continue; fi
         cp -- "$arch" "$TMPD/base"
       else
-        [[ -n $(g status --porcelain -- "$lp" 2>/dev/null) ]] || continue
-        g show "HEAD:$lp" > "$TMPD/base" 2>/dev/null || : > "$TMPD/base"
+        [[ -n $(sg status --porcelain -- "$lp" 2>/dev/null) ]] || continue
+        sg show "HEAD:$lp" > "$TMPD/base" 2>/dev/null || : > "$TMPD/base"
       fi
     fi
-    json_ok "$ROOT/$lp" || { 设置失败 "旧位置的 $f 不是合法的 JSON，没导入"; continue; }
-    cp -- "$ROOT/$lp" "$TMPD/合好/$f"
+    json_ok "$PREFS_REPO/$lp" || { 设置失败 "旧位置的 $f 不是合法的 JSON，没导入"; continue; }
+    cp -- "$PREFS_REPO/$lp" "$TMPD/合好/$f"
     if [[ $src == ref:* ]]; then
-      g show "${src#ref:}:$f" > "$TMPD/theirs" 2>/dev/null ||
-        g show "${src#ref:}:${OLD_NAME[$f]}" > "$TMPD/theirs" 2>/dev/null || : > "$TMPD/theirs"
+      sg show "${src#ref:}:$f" > "$TMPD/theirs" 2>/dev/null ||
+        sg show "${src#ref:}:${OLD_NAME[$f]}" > "$TMPD/theirs" 2>/dev/null || : > "$TMPD/theirs"
     else
       local dir=${src#dir:} from
       from=$dir/$f
@@ -236,9 +249,9 @@ fp() { [[ -f $1 ]] && cksum < "$1" || print 无; }   # 文件指纹：比较拉�
 # 合好的写进偏好目录，旧文件这次的样子存档（下次比对用）
 写进偏好() {
   local f
-  mkdir -p "$G/zhimo-prefs-imported" || return 1
+  mkdir -p "$PREFS_GIT/zhimo-prefs-imported" || return 1
   for f in $imported; do
-    cp -- "$TMPD/合好/$f" "$PD/$f" && cp -- "$ROOT/${LEGACY[$f]}" "$G/zhimo-prefs-imported/$f" || return 1
+    cp -- "$TMPD/合好/$f" "$PD/$f" && cp -- "$PREFS_REPO/${LEGACY[$f]}" "$PREFS_GIT/zhimo-prefs-imported/$f" || return 1
   done
 }
 
@@ -331,20 +344,37 @@ fp() { [[ -f $1 ]] && cksum < "$1" || print 无; }   # 文件指纹：比较拉�
 
 设置段() {
   [[ -n $PD ]] || return 0
+  if ! git_root "$PREFS_REPO"; then
+    设置失败 "找不到共享偏好所属的 Git 检出"
+    return 0
+  fi
+  PREFS_GIT=$(sg rev-parse --path-format=absolute --git-common-dir) || {
+    设置失败 "无法定位共享偏好的 Git 目录"
+    return 0
+  }
+  if [[ -n $pin ]]; then
+    local prefs_fetch prefs_push
+    prefs_fetch=$(sg remote get-url origin 2>/dev/null)
+    prefs_push=$(sg remote get-url --push origin 2>/dev/null)
+    if [[ $prefs_fetch != (/*|file:///*) || $prefs_push != "$prefs_fetch" ]]; then
+      print '发布 预发使用本机偏好，本轮跳过远端设置同步'
+      return 0
+    fi
+  fi
   prefs_result=无变化
   local f migrate=0 fetched=0 common ahead fetch_err fetch_reason push_err
   typeset -A fp_before
   if [[ -e $PD ]]; then
     common=$(git -C "$PD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-    [[ $common == ${G:A} ]] || { 设置失败 "设置目录 $PD 不是这个仓库的检出，没同步设置"; return 0; }
+    [[ $common == ${PREFS_GIT:A} ]] || { 设置失败 "设置目录 $PD 不是这个仓库的检出，没同步设置"; return 0; }
   fi
   设置加锁 || { 设置失败 "设置正在写入或无法加锁，请稍后再试"; return 0; }
-  if fetch_err=$(g fetch -q origin prefs 2>&1); then fetched=1
+  if fetch_err=$(sg fetch -q origin prefs 2>&1); then fetched=1
   else fetch_reason=$(远端失败摘要 "$fetch_err" "$?"); fi
-  if [[ ! -e $PD ]] && g show-ref -q --verify refs/heads/prefs; then
+  if [[ ! -e $PD ]] && sg show-ref -q --verify refs/heads/prefs; then
     # 以前同步过（本机有 prefs 分支），偏好目录被删了：照本机的 prefs 分支重建（没推的设置提交还在），不再导入旧文件
-    g worktree prune 2>/dev/null
-    mkdir -p "${PD:h}" && g worktree add -q "$PD" prefs >/dev/null 2>&1 || { 设置失败 "重建不了设置检出（git worktree add）"; return 0; }
+    sg worktree prune 2>/dev/null
+    mkdir -p "${PD:h}" && sg worktree add -q "$PD" prefs >/dev/null 2>&1 || { 设置失败 "重建不了设置检出（git worktree add）"; return 0; }
     设置已同步
     进度 "偏好目录不见了，照这台的 prefs 分支重建了"
   fi
@@ -354,8 +384,8 @@ fp() { [[ -f $1 ]] && cksum < "$1" || print 无; }   # 文件指纹：比较拉�
     进度 "第一次同步设置：把这台的设置合进 GitHub 上的那份…"
     合旧文件 ref:origin/prefs 1
     mkdir -p "${PD:h}" || { 设置失败 "建不了设置目录 ${PD:h}"; return 0; }
-    g worktree prune 2>/dev/null
-    g worktree add -q --track -b prefs "$PD" origin/prefs >/dev/null 2>&1 || { 设置失败 "建不了设置检出（git worktree add）"; return 0; }
+    sg worktree prune 2>/dev/null
+    sg worktree add -q --track -b prefs "$PD" origin/prefs >/dev/null 2>&1 || { 设置失败 "建不了设置检出（git worktree add）"; return 0; }
     rm -f -- "$PD.在用"                                    # 上一次留下的记号不算：等这回重载后 Hammerspoon 自己记
     写进偏好 || { 设置失败 "写入偏好或导入记录失败"; return 0; }
     migrate=1
@@ -370,13 +400,13 @@ fp() { [[ -f $1 ]] && cksum < "$1" || print 无; }   # 文件指纹：比较拉�
       local bak=$HOME/.local/state/纸墨备份/$(date +%Y%m%d-%H%M%S)-旧设置 lp
       for f in $PREFS_FILES; do
         lp=${LEGACY[$f]}
-        [[ -n $(g status --porcelain -- "$lp" 2>/dev/null) ]] || continue
+        [[ -n $(sg status --porcelain -- "$lp" 2>/dev/null) ]] || continue
         (( ${known[(Ie)$f]} )) || continue                # 只还原已经合进偏好的
-        mkdir -p "$bak" && cp -p -- "$ROOT/$lp" "$bak/$f" && g checkout -q -- "$lp" 2>/dev/null && rm -f -- "$G/zhimo-prefs-imported/$f"
+        mkdir -p "$bak" && cp -p -- "$PREFS_REPO/$lp" "$bak/$f" && sg checkout -q -- "$lp" 2>/dev/null && rm -f -- "$PREFS_GIT/zhimo-prefs-imported/$f"
       done
       # 旧文件已经是干净的（改回了已提交的值、合进来了）：存档用不着了
       for f in $PREFS_FILES; do
-        [[ -z $(g status --porcelain -- "${LEGACY[$f]}" 2>/dev/null) ]] && rm -f -- "$G/zhimo-prefs-imported/$f"
+        [[ -z $(sg status --porcelain -- "${LEGACY[$f]}" 2>/dev/null) ]] && rm -f -- "$PREFS_GIT/zhimo-prefs-imported/$f"
       done
     fi
   fi
@@ -433,7 +463,12 @@ if [[ -f $G/index.lock ]]; then
 fi
 [[ -f $G/MERGE_HEAD || -d $G/rebase-merge || -d $G/rebase-apply ]] && 没更新 "仓库停在一次没做完的合并或变基里，先处理完再点"
 follow=$(g symbolic-ref -q --short HEAD)
-[[ $follow == (main|dev) ]] || 没更新 "这台现在不在 main 或 dev 分支上"
+if [[ -n $pin ]]; then
+  test_machine && commit_ok "$pin" || 没更新 "预发提交只供指定测试机使用"
+  follow=dev
+else
+  [[ $follow == main ]] || 没更新 "fork 检出需要在 main 上，预发需指定 dev 提交"
+fi
 up=origin/$follow
 print -r -- "线 $follow"
 
@@ -445,12 +480,20 @@ if [[ -f $pending ]]; then
 fi
 进度 "在问 GitHub…"
 if fetch_err=$(g fetch -q origin "$follow" 2>&1); then
+  if [[ -n $pin ]]; then
+    g merge-base --is-ancestor "$pin" "$up" || 没更新 "指定的预发提交不在 fork 的 dev 上"
+    up=$pin
+  fi
   there=$(g rev-parse "$up") || 没更新 "找不到 GitHub 上的 $follow"
 else
-  reason=$(远端失败摘要 "$fetch_err" "$?")
+  reason=$(远端失败摘要 "$fetch_err" "$?" fetch g)
   [[ $baseline != "$here" ]] || 没更新 "$reason"
   there=$here
   进度 "$reason。继续准备已同步的版本…"
+fi
+if [[ -n $pin ]]; then
+  [[ $there == "$pin" ]] || 没更新 "无法取得指定的预发提交"
+  g merge-base --is-ancestor "$here" "$pin" || 没更新 "预发提交要快进当前版本"
 fi
 behind=0
 if ! g merge-base --is-ancestor "$there" "$here"; then
@@ -498,7 +541,7 @@ if (( same )); then synced="Git 已是最新"; else synced="Git 已同步"; fi
 # 骨骼包由下面的「装机.sh 夏目素材」按活动版本补齐，包括同 HEAD 时的组装。
 # 上次补上、还没确认生效的素材：这次照样校验、照样交给面板重载
 filled=()
-[[ -f $assets ]] && filled=("${(@f)$(<"$assets")}")
+[[ -f $assets ]] && filled=("${(@f)$(cat -- "$assets")}")
 filled=(${(u)filled:#})
 if grep -q 'filter=lfs' "$ROOT/.gitattributes" 2>/dev/null; then
   command -v git-lfs >/dev/null || 准备失败 "$synced；缺少 Git LFS，无法准备素材。当前版本暂未生效"
@@ -527,21 +570,43 @@ fi
 if (( ${#filled} )) && [[ ! -f $pending ]]; then
   save_record "$pending" "$after" || 准备失败 "$synced；保存更新记录失败。当前版本暂未生效"
 fi
-app="Hammerspoon-界面设计"
+app="integrations/natsume-hammerspoon"
 renderer="$app/renderer.sh"
 # 桌宠骨骼包每次都核对 SHA-256（#146 Mac 验收：已下载的骨骼包坏了、git lfs ls-files 仍标 *，原来同 HEAD 时会报「最新」）。
 # 同 HEAD、没有要补要确认的素材时先 --dry-run（不写装机日志、不改文件），输出里明确「校验通过」才算好；
 # 其余任何情况（不通过、认不出输出、Git 推进了、有素材）都跑真的 装机.sh 夏目素材（会从 LFS 修复，坏文件先备份）。
 # 同 HEAD 时要修的骨骼包照「补素材」处理：记进素材记录、建更新记录，修好后交给面板重载，确认（--ack）前都算没生效。
-if [[ -f $ROOT/装机.sh && -f $ROOT/$app/hammerspoon/plugins/natsume/natsume.lua ]]; then
+if [[ $PREFS_REPO != "$ROOT" ]]; then
+  git_root "$PREFS_REPO" || 准备失败 "找不到设置检出"
+  private_here=$(sg rev-parse HEAD) || 准备失败 "读不了设置检出的 Git 版本"
+  private_branch=$(sg symbolic-ref -q --short HEAD)
+  [[ $private_branch == main || ( -n $pin && $private_branch == dev ) ]] ||
+    准备失败 "设置检出要在 main 上（预发也可用 dev）"
+  if fetch_err=$(sg fetch -q origin refs/heads/main:refs/remotes/origin/main 2>&1); then
+    private_head=$(sg rev-parse origin/main) || 准备失败 "找不到设置检出的远端 main"
+  else
+    准备失败 "设置检出未同步：$(远端失败摘要 "$fetch_err" "$?")"
+  fi
+  if [[ $private_here != "$private_head" ]]; then
+    sg merge-base --is-ancestor "$private_here" "$private_head" ||
+      准备失败 "设置检出的 main 不能快进"
+    private_status=$(sg status --porcelain --untracked-files=normal) || 准备失败 "查不了设置检出的改动"
+    [[ -z $private_status ]] || 准备失败 "设置检出有本地改动，先处理再更新"
+    [[ -f $private_pending ]] || save_record "$private_pending" "$private_here" ||
+      准备失败 "无法保存设置检出更新记录"
+    sg merge -q --ff-only "$private_head" || 准备失败 "设置检出的 main 未能快进"
+    进度 "设置检出已快进"
+  fi
+fi
+if [[ -f $PREFS_REPO/装机.sh && -f $ROOT/$app/hammerspoon/plugins/natsume/natsume.lua ]]; then
   need=1
   if (( same && ! ${#filled} )); then
-    check=$(zsh "$ROOT/装机.sh" 夏目素材 --dry-run 2>&1)
+    check=$(zsh "$PREFS_REPO/装机.sh" 夏目素材 --dry-run 2>&1)
     if [[ $check == *"不变  本机素材校验通过"* ]]; then
       need=0
     else
       pack=$(print -r -- "$check" | sed -n 's/^  目标  //p' | head -1)
-      pack=${pack#${ROOT:A}/}; pack=${pack#$ROOT/}
+      pack=${pack#${PREFS_REPO:A}/}; pack=${pack#$PREFS_REPO/}
       if [[ -n $pack && $pack != /* ]]; then
         filled=($pack)
         save_record "$assets" $filled || 准备失败 "$synced；保存素材记录失败。当前版本暂未生效"
@@ -551,15 +616,24 @@ if [[ -f $ROOT/装机.sh && -f $ROOT/$app/hammerspoon/plugins/natsume/natsume.lu
   fi
   if (( need )); then
     进度 "在校验桌宠素材…"
-    if ! pack_log=$(zsh "$ROOT/装机.sh" 夏目素材 2>&1); then
+    if ! pack_log=$(zsh "$PREFS_REPO/装机.sh" 夏目素材 2>&1); then
       print -r -- "$pack_log"
       准备失败 "$synced；桌宠素材校验失败。当前版本暂未生效"
     fi
   fi
 fi
+if [[ -f $private_pending ]]; then
+  private_baseline=$(<"$private_pending")
+  private_changes=$(sg diff --name-only "$private_baseline" HEAD -- "$old_app/语音助手") ||
+    准备失败 "无法核对设置检出的素材改动"
+  if [[ -n $private_changes ]]; then
+    filled+=("${(@f)private_changes}")
+    [[ -f $pending ]] || save_record "$pending" "$baseline" || 准备失败 "无法保存更新记录"
+  fi
+fi
 if (( same )); then
   if (( ! ${#filled} )); then
-    rm -f -- "$pending" "$assets"
+    rm -f -- "$pending" "$assets" "$private_pending"
     代码结束 最新
   fi
   # 只补了素材：面板按改到的素材重载，确认后 --ack 删掉两份记录
@@ -579,7 +653,7 @@ for p in $paths; do
 done
 if (( build )); then
   进度 "在构建夏目渲染器…"
-  if ! zsh "$ROOT/$renderer" 2>&1 | while IFS= read -r line; do print -r -- "$line"; done; then
+  if ! NATSUME_ASSETS_ROOT=$(assets_checkout "$PREFS_REPO") zsh "$ROOT/$renderer" 2>&1 | while IFS= read -r line; do print -r -- "$line"; done; then
     准备失败 "Git 和素材已就绪；渲染器构建失败。当前版本暂未生效"
   fi
 fi

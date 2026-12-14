@@ -511,7 +511,7 @@ it("插件页：状态里带插件列表；开关交给 core 停用 / 启用，�
 end)
 
 it("检查更新：按改到的文件决定重载哪些插件，动到 core 这类要整体重载；状态里带更新那一行", function()
-  local H = "Hammerspoon-界面设计/hammerspoon/"
+  local H = "integrations/natsume-hammerspoon/hammerspoon/"
   local plugs, full = P.reloadPlan({ H .. "plugins/natsume/动作引擎/走路.js", H .. "plugins/natsume-roam/roam.lua", "macOS系统-设置/应用.sh" })
   same(plugs, { natsume = true, ["natsume-roam"] = true }); eq(full, false)
   plugs, full = P.reloadPlan({ "Hammerspoon-界面设计/语音助手/桌面宿主.html", "Hammerspoon-界面设计/语音助手/美术工作区/outputs/桌面动作包/3.1.0/清单.json" })
@@ -547,12 +547,12 @@ it("Rust 更新构建失败保留运行态，同一提交补齐后等渲染器�
   services.plugins.list = function() return { { name = "natsume", state = "起了" } } end
   services.plugins.reload = function(name) reloaded[#reloaded + 1] = name; return true end
   services.natsume.renderStatus = function() return phase end
-  local path = "Hammerspoon-界面设计/engine/renderer/src/main.rs"
+  local path = "integrations/natsume-hammerspoon/engine/renderer/src/main.rs"
   local plugs, full = P.reloadPlan({ path })
   same(plugs, { natsume = true }); eq(full, false)
   local function lastTask()
     local task = T.fake.tasks[#T.fake.tasks]
-    ok(task.args[1]:match("更新%.sh$"))
+    ok(task.args[1]:match("/natsume%-hammerspoon/update%.sh$"))
     return task
   end
   P.runUpdate()
@@ -602,7 +602,7 @@ it("Git 已是最新、只补了素材：按素材重载 natsume，重载好了�
 end)
 
 it("别的 Mac 改的设置拉下来：不重载就生效，带上发布结果，照常确认（#145）", function()
-  local H = "Hammerspoon-界面设计/hammerspoon/"
+  local H = "integrations/natsume-hammerspoon/hammerspoon/"
   local source, head = string.rep("c", 40), string.rep("d", 40)
   local reload, vocabReload = services.plugins.reload, services.listen.vocab.reload
   local reloaded, reread = {}, 0
@@ -666,7 +666,7 @@ if not tools then
 else
 it("端到端：这台面板改了停听秒数，点更新发布到 prefs；另一台点更新，运行设置就是新值，main 不动（#145）", function()
   local E = T.tmp .. "/同步"
-  local HSD = "Hammerspoon-界面设计/hammerspoon"
+  local HSD = "integrations/natsume-hammerspoon/hammerspoon"
   local env = "GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=测试 GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=测试 GIT_COMMITTER_EMAIL=t@t HOME='" .. E .. "/home' "
   local _, c = sh(env .. "set -e; rm -rf '" .. E .. "'; mkdir -p '" .. E .. "'; cd '" .. E .. "'; git init -q --bare -b main origin.git; git clone -q origin.git A 2>/dev/null; " ..
     "mkdir -p 'A/" .. HSD .. "'; printf '{\\n  \"说明\": \"x\"\\n}\\n' > 'A/" .. HSD .. "/settings.json'; " ..
@@ -696,7 +696,7 @@ it("端到端：这台面板改了停听秒数，点更新发布到 prefs；另�
   eq(S.get("listen.wakeIdle"), 8, "B 还没拉，是默认值")
   P.runUpdate()
   local run = T.fake.tasks[#T.fake.tasks]
-  ok(run.args[1]:match("更新%.sh$"))
+  ok(run.args[1]:match("/natsume%-hammerspoon/update%.sh$"))
   local progress, rc = update("B", "--面板结果 '" .. run.args[3] .. "'")
   eq(rc, 0)
   has(progress, "进度 在问 GitHub")
