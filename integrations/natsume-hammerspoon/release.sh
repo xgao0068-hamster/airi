@@ -59,5 +59,5 @@ if (( ! yes )); then
   read -q "?Advance main to $target? [y/N] " || exit 1
   print
 fi
-g push origin "$target:refs/heads/main" || fail 'The push failed. Fetch and check the release again.'
+g push origin "${target}:refs/heads/main" || fail 'The push failed. Fetch and check the release again.'
 print -r -- "Released $target on fork main."

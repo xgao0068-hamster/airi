@@ -2266,7 +2266,7 @@ fn try_clip_missing_clip_or_bad_speed_not_done_and_reason_reported() {
     preview_to(&mut sh, &t, 300.0, &mut seen, &mut said);
     assert_eq!(states(&said), ["no", "no"]);
     assert_eq!(said[0]["why"], "包里没有这一段：动作.没有");
-    assert_eq!(said[1]["why"], "speed必须为有限正数");
+    assert_eq!(said[1]["why"], "倍速必须为有限正数");
     assert_eq!(sh.interface_status().unwrap()["override"], Value::Null);
 }
 
@@ -2627,7 +2627,7 @@ fn paper_shell(has: bool, enabled: bool) -> Focus {
     let act = |n: &str| {
         let mut a = json!({(pk::SEGMENT): format!("动作.{n}")});
         if has {
-            a["从姿势"] = json!({"拿纸": format!("动作.{n}.从拿纸")});
+            a[pk::FROM_POSE] = json!({"拿纸": format!("动作.{n}.从拿纸")});
         }
         a
     };
@@ -2643,7 +2643,7 @@ fn paper_shell(has: bool, enabled: bool) -> Focus {
         (pk::WALK): {}
     });
     if has {
-        set["poses"]["拿纸"] = json!({"进入": PAPER_ENTER, "停住": PAPER_STAY, "退出": PAPER_EXIT});
+        set[pk::POSE]["拿纸"] = json!({(pk::POSE_ENTER): PAPER_ENTER, (pk::POSE_STAY): PAPER_STAY, (pk::POSE_EXIT): PAPER_EXIT});
         let back = json!({(pk::POLICY): "播完原段", (pk::SEGMENT): PAPER_CANCEL});
         set[pk::CANCEL_POLICY] = json!({PAPER_STAY: back, PAPER_COPY: back, PAPER_PASTE: back});
     }
@@ -2805,7 +2805,7 @@ fn hold_pose_repo_config_declares_take_paper() {
     let shell: Value = serde_json::from_str(include_str!("../../shell.json")).unwrap();
     assert_eq!(shell["poseActions"]["拿纸"], json!(["复制成功", "粘贴成功"]));
     let table: Value = serde_json::from_str(include_str!("../../../../hammerspoon/plugins/natsume/feedback-table.json")).unwrap();
-    for n in ["复制成功", "粘贴成功", "保存完成"] {
+    for n in ["copySucceeded", "pasteSucceeded", "saveFinished"] {
         assert_eq!(table["feedback"][n]["sustainedPose"], "拿纸", "{n}");
         assert_eq!(table["feedback"][n]["continuationGroup"], "纸张", "{n}");
     }
@@ -2889,7 +2889,7 @@ fn tea_make(has: bool, focus: bool, keep: bool) -> Focus {
     if has {
         // 碰杯：从递茶停住起、自己回候命，不是姿势内动作（shell.json 的姿势内动作表里没有它）
         set[pk::ACTION]["碰杯"] = json!({(pk::SEGMENT): TEA_TOAST, (pk::FROM_POSE): {"递茶": TEA_TOAST}});
-        set["poses"]["递茶"] = json!({"进入": TEA_ENTER, "停住": TEA_STAY, "退出": TEA_EXIT});
+        set[pk::POSE]["递茶"] = json!({(pk::POSE_ENTER): TEA_ENTER, (pk::POSE_STAY): TEA_STAY, (pk::POSE_EXIT): TEA_EXIT});
         let back = json!({(pk::POLICY): "播完原段", (pk::SEGMENT): TEA_CANCEL});
         set[pk::CANCEL_POLICY][TEA_STAY] = back;
         set[pk::CANCEL_POLICY][TEA_ENTER] = json!({(pk::POLICY): "原轨反向"});
@@ -2900,7 +2900,7 @@ fn tea_make(has: bool, focus: bool, keep: bool) -> Focus {
         actions.push("碰杯");
     }
     if focus {
-        set["poses"]["专注陪伴"] = json!({"进入": FOCUS_ENTER, "停住": FOCUS_STAY, "退出": FOCUS_EXIT});
+        set[pk::POSE]["专注陪伴"] = json!({(pk::POSE_ENTER): FOCUS_ENTER, (pk::POSE_STAY): FOCUS_STAY, (pk::POSE_EXIT): FOCUS_EXIT});
         set[pk::CANCEL_POLICY][FOCUS_STAY] = json!({(pk::POLICY): "播完原段", (pk::SEGMENT): "姿势.专注陪伴.取消退出"});
         set[pk::CANCEL_POLICY][FOCUS_RETURN] = json!({(pk::POLICY): "原轨反向"});
         poses.push("专注陪伴");

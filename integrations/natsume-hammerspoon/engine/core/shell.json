@@ -1000,7 +1000,7 @@
  "voicePoseNote": "PRO-564（12-09，美术 0.3.21）：按住说话、麦克风真开始收音的那一轮（Lua turn listen_start 的 payload 带 ear；叫夏目、启动器呼出、坐在窗沿上不带），listen_start 的回话姿势摆「侧耳听」，同一轮松手的 listen_end 摆「等字」。状态仍是 listen / think（Lua 那边认状态名，事件来源、优先级都不变）。包里没有这个姿势或 启用.json 没启用时按状态原来的姿势摆（listen = 轻提裙边、think = 托腮）。下一个别的事件（取消、识别失败、执行开始……）清掉这一轮的记号。引擎：shell/fsm.rs dispatch；用例在 shell/tests.rs「语音_」。",
  "poseDirect": {
   "侧耳听": {
-   "waitChars": "姿势.侧耳听.转等字"
+   "等字": "姿势.侧耳听.转等字"
   }
  },
  "poseDirectNote": "PRO-564（12-09，美术 0.3.21）：停在「从姿势」（进入或停住里）、状态机要换成「到姿势」时，播这一段（首帧是从姿势的停住、末帧是到姿势的停住），不播从姿势的退出和到姿势的进入，不经候命。段不在包里（0.3.20 及以前）时照旧先退出再进入。由宿主声明、不往美术的动作集加字段。引擎：ShellConfig::pose_link → Host::pose_link → play/host.rs sync_return → play/runtime.rs set_link_target / run_pose；用例在 shell/tests.rs「语音_」。"

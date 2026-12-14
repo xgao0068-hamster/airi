@@ -49,6 +49,7 @@ git_root() {
   [[ $1 == /* && -d $1 && $(git -C "$1" rev-parse --show-toplevel 2>/dev/null) == ${1:A} ]]
 }
 lock_switch() {
+  local lock_file="$state_dir/switch.lock"
   mkdir -p -- "$state_dir" && zmodload zsh/system &&
-    zsystem flock -t 0 -f switch_lock "$state_dir/switch.lock"
+    : >> "$lock_file" && zsystem flock -t 0 -f switch_lock "$lock_file"
 }

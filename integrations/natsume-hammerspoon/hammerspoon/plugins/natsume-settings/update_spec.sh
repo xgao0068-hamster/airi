@@ -161,7 +161,7 @@ render=integrations/natsume-hammerspoon/renderer.sh
 engine=integrations/natsume-hammerspoon/engine/fixture.rs
 mkdir -p "$T/other/${engine:h}"
 print 'fixture' > "$T/other/$engine"
-push_other "$render" 'marker="${0:A:h:h}/../render-attempts"
+push_other "$render" 'marker="${0:A:h:h:h:h}/render-attempts"
 if [[ ! -e $marker ]]; then
   print 1 > "$marker"
   print "渲染器 没编成 测试中的暂时失败"
@@ -459,19 +459,25 @@ print -- "--dry-run 的输出认不出：照样跑真的"
 pack_repo; print 乱 > "$T/pack-mode"; run
 ok "真的跑了一次" '[[ $(cat $T/pack-real) == 1 ]]'
 
+publish_lfs_asset() {
+  gh other lfs install --local &&
+    cp "$T/asset" "$T/other/asset.sample" &&
+    gh other add -- asset.sample &&
+    cmp -s "$T/asset" "$T/other/.git/lfs/objects/${oid[1,2]}/${oid[3,4]}/$oid" &&
+    gh other commit -qm 'Add LFS fixture asset' &&
+    gh other push -q origin main
+}
+
 if (export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; command -v git-lfs >/dev/null); then
   new
   print -n 'fixture asset' > "$T/asset"
   oid=$(shasum -a 256 < "$T/asset" | cut -d' ' -f1)
-  size=$(wc -c < "$T/asset" | tr -d ' ')
   gh here config filter.lfs.process ''
   gh here config filter.lfs.smudge cat
   gh here config filter.lfs.clean cat
   gh here config lfs.url "file://$T/missing-lfs"
   push_other .gitattributes '*.sample filter=lfs -text'
-  push_other asset.sample "version https://git-lfs.github.com/spec/v1
-oid sha256:$oid
-size $size"
+  publish_lfs_asset || exit 1
   run
   ok "指针保留素材的 SHA-256" 'grep -Fq "$oid" "$T/here/asset.sample"'
   ok "Git 推进后，下载失败的素材仍是指针" '[[ $res == *素材没下载全* ]] && grep -Fq "$oid" "$T/here/asset.sample"'
@@ -499,9 +505,7 @@ print $n > "$marker"
 (( n > 1 )) || { print "  校验 测试中的暂时失败"; exit 1; }
 print "  不变  本机素材校验通过"'
     fi
-    push_other asset.sample "version https://git-lfs.github.com/spec/v1
-oid sha256:$oid
-size $size"
+    publish_lfs_asset || exit 1
     gh here pull -q origin main 2>/dev/null
     same_head=$(gh here rev-parse HEAD)
     object="$T/here/.git/lfs/objects/${oid[1,2]}/${oid[3,4]}/$oid"
