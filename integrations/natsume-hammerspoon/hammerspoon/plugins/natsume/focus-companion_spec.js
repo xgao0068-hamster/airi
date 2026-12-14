@@ -38,11 +38,11 @@ it('shell.json study 的回话姿势、姿势名称是专注陪伴（不是 0.3.
   const st = shell.stateMachine?.state?.study;                      // shell.json：状态机.状态.<标识>
   assert(st, 'shell.json 里没有 study 状态');
   assert.equal(st.replyPose, POSE);
-  assert.equal(st.poses名称, POSE);
+  assert.equal(st.poseNames, POSE);
 });
 it('shell.json「姿势内动作」：专注陪伴 → 专注翻页、专注换重心；专注完成不在表里（播完回候命）', () => {
-  assert.deepEqual(shell.poses内动作?.[POSE], ['专注翻页', '专注换重心']);
-  assert(!shell.poses内动作[POSE].includes('专注完成'));
+  assert.deepEqual(shell.poseActions?.[POSE], ['专注翻页', '专注换重心']);
+  assert(!shell.poseActions[POSE].includes('专注完成'));
 });
 it('enabled.json：姿势有专注陪伴，动作有三个专注动作，「日常」「窗口上」里都没有', () => {
   assert(E.poses.includes(POSE), '姿势没启用专注陪伴');
@@ -81,7 +81,7 @@ if (source) {
   });
   it('专注陪伴的进入 / 停住 / 退出都在包里；shell.json 姿势内动作的每个动作都给姿势登记了从姿势段、段在包里', () => {
     for (const k of ['进入', '停住', '退出']) assert(has(set.姿势?.[POSE]?.[k]), '专注陪伴缺' + k);
-    for (const [pose, list] of Object.entries(shell.poses内动作 || {})) {
+    for (const [pose, list] of Object.entries(shell.poseActions || {})) {
       for (const n of list) {
         const clip = set.动作?.[n]?.从姿势?.[pose];
         assert(has(clip), `${n} 没有从姿势「${pose}」的段，或段不在包里：${clip}`);

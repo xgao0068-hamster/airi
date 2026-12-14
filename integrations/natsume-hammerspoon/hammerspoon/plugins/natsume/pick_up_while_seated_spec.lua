@@ -13,7 +13,11 @@ local function stub() local o = {}; return setmetatable(o, { __index = function(
 hs.socket = { new = function()
   local s = {}
   function s:setCallback(fn) self.cb = fn; return self end
-  function s:connect(path, fn) fn(); return self end
+  function s:connect(_, fn)
+    fn()
+    self.cb('{"type":"status","interface":2}\n')
+    return self
+  end
   function s:read() return self end
   function s:write(line)
     for l in line:gmatch("[^\n]+") do
@@ -80,7 +84,7 @@ local function boot(caps)
   N.stop()
   N.shellOff = nil
   for k in pairs(F) do F[k] = nil end
-  N.start({ nativeBin = "/x/natsume-render", idle = { 77, 77 }, stand = true }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render", idle = { 77, 77 }, stand = true }, ctx)
   connect()
   N._nativeMessage({ type = "ready", box = { w = 118, h = 141 }, gap = 8 })
   N._nativeMessage({ type = "engine", state = "ready", ["interface"] = 2, ["capabilities"] = caps or OLD_CAPS })

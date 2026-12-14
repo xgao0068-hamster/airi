@@ -666,18 +666,18 @@ if not tools then
 else
 it("端到端：这台面板改了停听秒数，点更新发布到 prefs；另一台点更新，运行设置就是新值，main 不动（#145）", function()
   local E = T.tmp .. "/同步"
-  local HSD = "integrations/natsume-hammerspoon/hammerspoon"
-  local env = "GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=测试 GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=测试 GIT_COMMITTER_EMAIL=t@t HOME='" .. E .. "/home' "
-  local _, c = sh(env .. "set -e; rm -rf '" .. E .. "'; mkdir -p '" .. E .. "'; cd '" .. E .. "'; git init -q --bare -b main origin.git; git clone -q origin.git A 2>/dev/null; " ..
+  local HSD = "Hammerspoon-界面设计/hammerspoon"
+  local env = "GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=测试 GIT_AUTHOR_EMAIL=user@example.com GIT_COMMITTER_NAME=测试 GIT_COMMITTER_EMAIL=user@example.com HOME='" .. E .. "/home' "
+  local setup, c = sh("export " .. env .. "; set -e; rm -rf '" .. E .. "'; mkdir -p '" .. E .. "'; cd '" .. E .. "'; git init -q --bare -b main origin.git; git clone -q origin.git A 2>/dev/null; " ..
     "mkdir -p 'A/" .. HSD .. "'; printf '{\\n  \"说明\": \"x\"\\n}\\n' > 'A/" .. HSD .. "/settings.json'; " ..
     "git -C A add -A; git -C A commit -qm 初始; git -C A push -q origin main; " ..
     "git init -q -b prefs 种子; cp 'A/" .. HSD .. "/settings.json' 种子/; printf 'settings.json merge=zhimo-prefs\\n' > 种子/.gitattributes; " ..
     "git -C 种子 add -A; git -C 种子 commit -qm 共享偏好; git -C 种子 push -q \"$PWD/origin.git\" prefs; git clone -q origin.git B")
-  eq(c, 0, "临时仓库建好了")
+  eq(c, 0, "临时仓库建好了\n" .. setup)
   local main0 = sh("git -C '" .. E .. "/origin.git' rev-parse main")
   local script = HERE_DIR .. "update.sh"
   local function update(at, args)
-    return sh(env .. "ZHIMO_ROOT='" .. E .. "/" .. at .. "' ZHIMO_PREFS='" .. E .. "/" .. at .. "-偏好' '" .. zsh .. "' '" .. script .. "' " .. (args or ""))
+    return sh(env .. "NATSUME_CODE_REPO='" .. E .. "/" .. at .. "' ZHIMO_ROOT='" .. E .. "/" .. at .. "' ZHIMO_PREFS='" .. E .. "/" .. at .. "-偏好' '" .. zsh .. "' '" .. script .. "' " .. (args or ""))
   end
   has(update("A"), "设置迁移"); has(update("B"), "设置迁移")   -- 两台各自第一次同步
   sh("touch '" .. E .. "/A-偏好.在用' '" .. E .. "/B-偏好.在用'")     -- 两台都重载过、读上了新位置（真机上是 P.pref 记的）

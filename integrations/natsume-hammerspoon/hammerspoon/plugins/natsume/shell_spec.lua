@@ -182,7 +182,7 @@ local function natsumeShell(pluginContext)
   sent, every, handlers = {}, {}, {}
   N.stop()
   N.shellOff = nil
-  N.start({ nativeBin = "/x/natsume-render" }, pluginContext or ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render" }, pluginContext or ctx)
   connect()
   feed({ type = "status", interface = 2 })
   N._nativeMessage({ type = "ready", box = { w = 118, h = 141 }, gap = 8 })
@@ -614,7 +614,7 @@ it("一条命令：先 react failure 带 pose 网络未接通（进入、停住�
   eq(#r, 1); eq(r[1].kind, "failure"); eq(r[1].pose, "网络未接通"); eq(r[1].text, "网断了。")
   eq(r[1].feedback, nil, "进姿势这一下不带反馈（带了引擎就不进姿势）")
   eq(#natsumeCalls("feedback"), 0, "停住期间不发恢复")
-  eq(netOrder(), "试姿势:false react:failure", "先还原调试叠加层（之前 debug.pose 留下的），再进姿势")
+  eq(netOrder(), "tryPose:false react:failure", "先还原调试叠加层（之前 debug.pose 留下的），再进姿势")
   -- 停住期间渲染器照常报状态、收气泡、稳了：Lua 这边没有哪条会提前把她收回候命（收早了恢复就成了普通 动作.网络恢复）
   fsm("failure"); feed({ type = "bubble", w = 0, h = 0 }); feed({ type = "settled" })
   local fired = 0
@@ -623,9 +623,9 @@ it("一条命令：先 react failure 带 pose 网络未接通（进入、停住�
     if t.running and t.sec < 6 then t.running = false; fired = fired + 1; t.fn() end
   end
   ok(fired > 0, "确实跑到了停住期间排的计时器")
-  eq(netOrder(), "试姿势:false react:failure", "停住期间不发 cancel / 别的反应")
+  eq(netOrder(), "tryPose:false react:failure", "停住期间不发 cancel / 别的反应")
   eq(runAfter(6), 1, "默认停住 6 秒")
-  eq(netOrder(), "试姿势:false react:failure feedback:netUp react:cancel say:网好了。", "恢复先发 feedback（引擎还停在姿势里才按 从姿势 接），再 cancel")
+  eq(netOrder(), "tryPose:false react:failure feedback:netUp react:cancel say:网好了。", "恢复先发 feedback（引擎还停在姿势里才按 从姿势 接），再 cancel")
   eq(#natsumeCalls("tryAction") + #natsumeCalls("gesture"), 0, "不走试动作 / 直接 gesture")
   eq(natsumeCalls("tryPose")[1].name, false, "试姿势只用来还原，不拿它摆网络未接通")
 end)
@@ -677,7 +677,7 @@ it("没有渲染器（没编）：发一条通知叫跑 renderer.sh，她不显�
   hs.webview.new = function(...) made = true; return realNew(...) end
   local realAttr2 = hs.fs.attributes
   hs.fs.attributes = function(p, what) if tostring(p):match("natsume%-render$") then return nil end; return realAttr2(p, what) end
-  N.start({ nativeBin = "/x/natsume-render" }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render" }, ctx)
   hs.fs.attributes = realAttr2
   hs.webview.new = realNew
   ok(not made, "没开网页")
