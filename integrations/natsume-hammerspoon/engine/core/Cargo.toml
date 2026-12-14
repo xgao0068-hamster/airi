@@ -1,0 +1,22 @@
+[package]
+name = "natsume_core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+# 只出 rlib（渲染器、bin、回归核按 Rust 库依赖）。给美术的 wasm 由 wasm/build.sh 用 `cargo rustc --crate-type cdylib` 单独编，
+# 原生构建不再产出动态库（原来的 C ABI ffi.rs 没有使用方，11-20 删了，#104）
+crate-type = ["rlib"]
+
+[profile.release]
+# wasm 体积和速度：整体链接优化、单代码单元、出错直接中止（不带展开表）
+lto = true
+codegen-units = 1
+panic = "abort"
+# 去掉符号表（wasm 体积约小三成；调试时可注释掉）
+strip = true
+
+[dependencies]
+serde = { version = "1.0.229", default-features = false, features = ["std"] }
+# JSON 解析（float_roundtrip：数字解析和 JS 一样精确；preserve_order：对象保持键序，五官 / 眨眼等按 JS 迭代序）
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order", "raw_value"] }

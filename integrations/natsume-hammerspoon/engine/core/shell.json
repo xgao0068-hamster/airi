@@ -1,0 +1,1007 @@
+{
+ "stateMachine": {
+  "version": 2,
+  "state": {
+   "idle": {
+    "id": "idle",
+    "name": "安静待机",
+    "expression": "normal",
+    "poses": "chin",
+    "reply": "",
+    "priority": 0,
+    "poseNames": "托腮"
+   },
+   "wait": {
+    "id": "wait",
+    "name": "端庄候命",
+    "expression": "normal",
+    "poses": "wait",
+    "reply": "",
+    "priority": 0,
+    "poseNames": "端庄候命"
+   },
+   "listen": {
+    "id": "listen",
+    "name": "开始听",
+    "expression": "serious",
+    "poses": "down",
+    "reply": "……嗯，你说。",
+    "priority": 80,
+    "poseNames": "轻提裙边"
+   },
+   "think": {
+    "id": "think",
+    "name": "正在想",
+    "expression": "thinking",
+    "poses": "chin",
+    "reply": "等一下。",
+    "priority": 60,
+    "poseNames": "托腮"
+   },
+   "process": {
+    "id": "process",
+    "name": "正在处理",
+    "expression": "thinking",
+    "poses": "process",
+    "reply": "……还在核对。",
+    "priority": 60,
+    "fallbackPose": "chin",
+    "poseNames": "核对账单"
+   },
+   "speak": {
+    "id": "speak",
+    "name": "说话",
+    "expression": "normal",
+    "poses": "down",
+    "reply": "窗口放左边了。",
+    "priority": 60,
+    "speaking": true,
+    "poseNames": "轻提裙边"
+   },
+   "success": {
+    "id": "success",
+    "name": "办成了",
+    "expression": "smile",
+    "poses": "wait",
+    "reply": "好了。",
+    "priority": 60,
+    "dwellMs": 1500,
+    "poseNames": "端庄候命"
+   },
+   "coffee": {
+    "id": "coffee",
+    "name": "咖啡待机",
+    "expression": "happy",
+    "poses": "tray",
+    "reply": "午饭呢？咖啡不算。",
+    "priority": 0,
+    "dwellMs": 1500,
+    "fallbackPose": "wait",
+    "poseNames": "咖啡托盘"
+   },
+   "study": {
+    "id": "study",
+    "name": "专注陪伴",
+    "expression": "normal",
+    "poses": "wait",
+    "reply": "",
+    "priority": 0,
+    "replyPose": "专注陪伴",
+    "poseNames": "专注陪伴"
+   },
+   "tea": {
+    "id": "tea",
+    "name": "递茶",
+    "expression": "normal",
+    "poses": "wait",
+    "reply": "",
+    "priority": 0,
+    "replyPose": "递茶",
+    "poseNames": "递茶"
+   },
+   "unclear": {
+    "id": "unclear",
+    "name": "没听懂",
+    "expression": "confused",
+    "poses": "chin",
+    "reply": "……再说一遍。",
+    "priority": 60,
+    "dwellMs": 3000,
+    "bubbleAutoCollapse": {
+     "minMs": 2500,
+     "startChars": 10,
+     "msPerExtraChar": 200,
+     "maxMs": 8000,
+     "afterCollapseMs": 500
+    },
+    "poseNames": "托腮"
+   },
+   "failure": {
+    "id": "failure",
+    "name": "做不到",
+    "expression": "wry",
+    "poses": "chin",
+    "reply": "这个我做不了。",
+    "priority": 60,
+    "dwellMs": 3000,
+    "bubbleAutoCollapse": {
+     "minMs": 2500,
+     "startChars": 10,
+     "msPerExtraChar": 200,
+     "maxMs": 8000,
+     "afterCollapseMs": 500
+    },
+    "poseNames": "托腮"
+   },
+   "confirm": {
+    "id": "confirm",
+    "name": "等待确认",
+    "expression": "serious",
+    "poses": "down",
+    "reply": "真的要删？说确定。",
+    "priority": 80,
+    "poseNames": "轻提裙边"
+   },
+   "late": {
+    "id": "late",
+    "name": "深夜提醒",
+    "expression": "annoyed",
+    "poses": "chin",
+    "reply": "几点了。明天再弄。",
+    "priority": 0,
+    "poseNames": "托腮"
+   },
+   "praise": {
+    "id": "praise",
+    "name": "被夸",
+    "expression": "flustered",
+    "poses": "wait",
+    "reply": "……这有什么。",
+    "priority": 0,
+    "dwellMs": 2600,
+    "poseNames": "端庄候命"
+   },
+   "touch": {
+    "id": "touch",
+    "name": "被戳中心事",
+    "expression": "embarrassed",
+    "poses": "chin",
+    "reply": "……别说了。",
+    "priority": 0,
+    "dwellMs": 2600,
+    "poseNames": "托腮"
+   },
+   "panic": {
+    "id": "panic",
+    "name": "被拖动的表情",
+    "expression": "panicked",
+    "poses": "down",
+    "reply": "喂，放我下来。",
+    "priority": 0,
+    "poseNames": "轻提裙边"
+   },
+   "black": {
+    "id": "black",
+    "name": "脸黑吐槽",
+    "expression": "blackface",
+    "poses": "wait",
+    "reply": "……你是认真的吗。",
+    "priority": 0,
+    "dwellMs": 1700,
+    "poseNames": "端庄候命"
+   },
+   "walk_right": {
+    "name": "向右走",
+    "poses": "walk_settle",
+    "expression": "normal",
+    "walkDirection": "right",
+    "priority": 0,
+    "poseNames": "侧身收步"
+   },
+   "walk_left": {
+    "name": "向左走",
+    "poses": "walk_settle",
+    "expression": "normal",
+    "walkDirection": "left",
+    "priority": 0,
+    "poseNames": "侧身收步"
+   }
+  },
+  "events": {
+   "listen_start": {
+    "name": "收到新语音",
+    "source": [
+     "*"
+    ],
+    "to": "listen",
+    "receipt": false,
+    "newTurn": true,
+    "auto": false,
+    "immediate": false
+   },
+   "listen_end": {
+    "name": "识别结束",
+    "source": [
+     "listen"
+    ],
+    "to": "think",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "recognition_failed": {
+    "name": "识别失败",
+    "source": [
+     "listen"
+    ],
+    "to": "unclear",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "task_started": {
+    "name": "执行开始",
+    "source": [
+     "think"
+    ],
+    "to": "process",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "reply_ready": {
+    "name": "准备答复",
+    "source": [
+     "think",
+     "process"
+    ],
+    "to": "speak",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "task_ok": {
+    "name": "执行成功",
+    "source": [
+     "think",
+     "process",
+     "speak"
+    ],
+    "to": "success",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "task_failed": {
+    "name": "执行失败",
+    "source": [
+     "think",
+     "process"
+    ],
+    "to": "failure",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "confirm_needed": {
+    "name": "需要确认",
+    "source": [
+     "think",
+     "process"
+    ],
+    "to": "confirm",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "confirm_yes": {
+    "name": "确认执行",
+    "source": [
+     "confirm"
+    ],
+    "to": "process",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "confirm_no": {
+    "name": "取消确认",
+    "source": [
+     "confirm"
+    ],
+    "to": "wait",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "reply_end": {
+    "name": "答复结束",
+    "source": [
+     "speak"
+    ],
+    "to": "wait",
+    "receipt": true,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "cancel": {
+    "name": "用户取消",
+    "source": [
+     "*"
+    ],
+    "to": "wait",
+    "receipt": false,
+    "newTurn": true,
+    "auto": false,
+    "immediate": true
+   },
+   "idle_chin": {
+    "name": "待机托腮",
+    "source": [
+     "idle",
+     "wait"
+    ],
+    "to": "idle",
+    "receipt": false,
+    "newTurn": false,
+    "auto": true,
+    "immediate": false
+   },
+   "idle_walk": {
+    "name": "待机走动",
+    "source": [
+     "idle",
+     "wait"
+    ],
+    "to": "walk_right",
+    "receipt": false,
+    "newTurn": false,
+    "auto": true,
+    "immediate": false
+   },
+   "praise": {
+    "name": "被夸",
+    "source": [
+     "idle",
+     "wait"
+    ],
+    "to": "praise",
+    "receipt": false,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   },
+   "touch": {
+    "name": "触碰头部",
+    "source": [
+     "idle",
+     "wait"
+    ],
+    "to": "touch",
+    "receipt": false,
+    "newTurn": false,
+    "auto": false,
+    "immediate": false
+   }
+  },
+  "poseEdges": [
+   {
+    "from": "wait",
+    "to": "walk_settle",
+    "ms": 220,
+    "name": "候命 → 侧身收步：先转身、再收步；正侧之间转头和转胯中间帧待补",
+    "artPending": true
+   },
+   {
+    "from": "walk_settle",
+    "to": "wait",
+    "ms": 220,
+    "name": "侧身收步 → 候命：先转身、再收步；正侧之间转头和转胯中间帧待补",
+    "artPending": true
+   },
+   {
+    "from": "walk_settle",
+    "to": "walk0",
+    "ms": 140,
+    "name": "侧身收步 → 近侧落脚：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk0",
+    "to": "walk_settle",
+    "ms": 140,
+    "name": "近侧落脚 → 侧身收步：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk_settle",
+    "to": "walk1",
+    "ms": 140,
+    "name": "侧身收步 → 近侧缓冲：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk1",
+    "to": "walk_settle",
+    "ms": 140,
+    "name": "近侧缓冲 → 侧身收步：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk_settle",
+    "to": "walk2",
+    "ms": 140,
+    "name": "侧身收步 → 远侧经过：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk2",
+    "to": "walk_settle",
+    "ms": 140,
+    "name": "远侧经过 → 侧身收步：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk_settle",
+    "to": "walk3",
+    "ms": 140,
+    "name": "侧身收步 → 远侧落脚：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk3",
+    "to": "walk_settle",
+    "ms": 140,
+    "name": "远侧落脚 → 侧身收步：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk_settle",
+    "to": "walk4",
+    "ms": 140,
+    "name": "侧身收步 → 远侧缓冲：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk4",
+    "to": "walk_settle",
+    "ms": 140,
+    "name": "远侧缓冲 → 侧身收步：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk_settle",
+    "to": "walk5",
+    "ms": 140,
+    "name": "侧身收步 → 近侧经过：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "walk5",
+    "to": "walk_settle",
+    "ms": 140,
+    "name": "近侧经过 → 侧身收步：双脚收稳、速度归零",
+    "artPending": false
+   },
+   {
+    "from": "wait",
+    "to": "process",
+    "ms": 320,
+    "name": "候命 → 核对账单：取出、展开或收回账单；取放动作待补",
+    "artPending": true
+   },
+   {
+    "from": "process",
+    "to": "wait",
+    "ms": 320,
+    "name": "核对账单 → 候命：取出、展开或收回账单；取放动作待补",
+    "artPending": true
+   },
+   {
+    "from": "wait",
+    "to": "tray",
+    "ms": 360,
+    "name": "候命 → 咖啡托盘：接取、放回托盘；手与托盘一起收放的中间帧待补",
+    "artPending": true
+   },
+   {
+    "from": "tray",
+    "to": "wait",
+    "ms": 360,
+    "name": "咖啡托盘 → 候命：接取、放回托盘；手与托盘一起收放的中间帧待补",
+    "artPending": true
+   },
+   {
+    "from": "chin",
+    "to": "hand_mid",
+    "ms": 65,
+    "name": "托腮 → 离腮下降：手离开下巴",
+    "artPending": false
+   },
+   {
+    "from": "hand_mid",
+    "to": "chin",
+    "ms": 65,
+    "name": "离腮下降 → 托腮：手离开下巴",
+    "artPending": false
+   },
+   {
+    "from": "hand_mid",
+    "to": "chest",
+    "ms": 60,
+    "name": "离腮下降 → 胸前下降：沿胸前下降",
+    "artPending": false
+   },
+   {
+    "from": "chest",
+    "to": "hand_mid",
+    "ms": 60,
+    "name": "胸前下降 → 离腮下降：沿胸前下降",
+    "artPending": false
+   },
+   {
+    "from": "chest",
+    "to": "waist",
+    "ms": 75,
+    "name": "胸前下降 → 前臂舒展：前臂轻轻展开",
+    "artPending": false
+   },
+   {
+    "from": "waist",
+    "to": "chest",
+    "ms": 75,
+    "name": "前臂舒展 → 胸前下降：前臂轻轻展开",
+    "artPending": false
+   },
+   {
+    "from": "waist",
+    "to": "lower",
+    "ms": 65,
+    "name": "前臂舒展 → 腰侧下降：手落到腰侧",
+    "artPending": false
+   },
+   {
+    "from": "lower",
+    "to": "waist",
+    "ms": 65,
+    "name": "腰侧下降 → 前臂舒展：手落到腰侧",
+    "artPending": false
+   },
+   {
+    "from": "lower",
+    "to": "relax",
+    "ms": 65,
+    "name": "腰侧下降 → 松开裙边：手移向裙边",
+    "artPending": false
+   },
+   {
+    "from": "relax",
+    "to": "lower",
+    "ms": 65,
+    "name": "松开裙边 → 腰侧下降：手移向裙边",
+    "artPending": false
+   },
+   {
+    "from": "relax",
+    "to": "down",
+    "ms": 75,
+    "name": "松开裙边 → 轻提裙边：轻捏或松开裙边",
+    "artPending": false
+   },
+   {
+    "from": "down",
+    "to": "relax",
+    "ms": 75,
+    "name": "轻提裙边 → 松开裙边：轻捏或松开裙边",
+    "artPending": false
+   },
+   {
+    "from": "relax",
+    "to": "release",
+    "ms": 80,
+    "name": "松开裙边 → 腰侧收手：双手向身前收回",
+    "artPending": false
+   },
+   {
+    "from": "release",
+    "to": "relax",
+    "ms": 80,
+    "name": "腰侧收手 → 松开裙边：双手向身前收回",
+    "artPending": false
+   },
+   {
+    "from": "release",
+    "to": "clasp_mid",
+    "ms": 65,
+    "name": "腰侧收手 → 双手靠拢：双手靠拢",
+    "artPending": false
+   },
+   {
+    "from": "clasp_mid",
+    "to": "release",
+    "ms": 65,
+    "name": "双手靠拢 → 腰侧收手：双手靠拢",
+    "artPending": false
+   },
+   {
+    "from": "clasp_mid",
+    "to": "wait",
+    "ms": 80,
+    "name": "双手靠拢 → 端庄候命：双手轻轻交叠",
+    "artPending": false
+   },
+   {
+    "from": "wait",
+    "to": "clasp_mid",
+    "ms": 80,
+    "name": "端庄候命 → 双手靠拢：双手轻轻交叠",
+    "artPending": false
+   },
+   {
+    "from": "chest",
+    "to": "release",
+    "ms": 115,
+    "name": "胸前下降 → 腰侧收手：从胸前收手归位",
+    "artPending": false,
+    "pathCost": 200
+   },
+   {
+    "from": "release",
+    "to": "chest",
+    "ms": 115,
+    "name": "腰侧收手 → 胸前下降：从胸前收手归位",
+    "artPending": false,
+    "pathCost": 200
+   }
+  ],
+  "poseNames": {
+   "wait": "端庄候命",
+   "walk0": "近侧落脚",
+   "walk1": "近侧缓冲",
+   "walk2": "远侧经过",
+   "walk3": "远侧落脚",
+   "chin": "托腮",
+   "down": "轻提裙边",
+   "process": "核对账单",
+   "tray": "咖啡托盘",
+   "walk4": "远侧缓冲",
+   "walk5": "近侧经过",
+   "hand_mid": "离腮下降",
+   "release": "腰侧收手",
+   "walk_settle": "侧身收步",
+   "chest": "胸前下降",
+   "lower": "腰侧下降",
+   "relax": "松开裙边",
+   "clasp_mid": "双手靠拢",
+   "waist": "前臂舒展"
+  },
+  "description": "使用固定头身衣裙与独立双臂；动作图按姿态连贯性的路径代价规划，播放时长独立，短帧连续通过，不在每一小帧重新等反应半拍。",
+  "cancelRules": [
+   "每次新动作递增动作代号，清空前一动作全部计时器；回调必须匹配动作代号",
+   "新语音递增会话轮次；模型、执行、确认回执必须携带相同轮次",
+   "打断时从正在显示的过渡帧重新规划，不能闪回候命再开始",
+   "走路先减速收步；方向翻转只在停止后进行",
+   "眨眼和口型独立；姿势改变时重新取对应正面或侧脸组件，不贴肤色裁片",
+   "减少动态关闭走路、呼吸、待机和中间帧；保留表情、眨眼、说话口型，仍记录语义状态",
+   "自动待机只在空闲且没有过渡时进入；待补画边不可自动播放"
+  ],
+  "handSwitch": {
+   "reactionMs": 320,
+   "chinToSkirt": [
+    "chin",
+    "hand_mid",
+    "chest",
+    "waist",
+    "lower",
+    "relax",
+    "down"
+   ],
+   "skirtToReady": [
+    "down",
+    "relax",
+    "release",
+    "clasp_mid",
+    "wait"
+   ],
+   "chinToReady": [
+    "chin",
+    "hand_mid",
+    "chest",
+    "release",
+    "clasp_mid",
+    "wait"
+   ],
+   "bodyReuse": "同一固定身体PNG；各帧只换手臂图层",
+   "disabled": "转身与道具过渡本轮按用户要求暂缓"
+  },
+  "continuousArm": {
+   "model": "连续手臂.js",
+   "config": "连续手臂.json",
+   "description": "固定肩肘腕路径继续使用；第五个姿势数值控制搭手阶段，候命时采用同一完整手势拆出的前后手层，双腕不交叉。",
+   "duration": "max(460,路径毫秒总和×1.25)/检查速度，另加一次320毫秒反应",
+   "outOfScopePaths": "转身与道具保持待补画，走动按钮禁用"
+  }
+ },
+ "frontPoses": [
+  "wait",
+  "chin",
+  "down",
+  "process",
+  "tray",
+  "hand_mid",
+  "release",
+  "chest",
+  "lower",
+  "relax",
+  "clasp_mid",
+  "waist"
+ ],
+ "armPoses": [
+  [
+   "chin",
+   [
+    [
+     485,
+     783,
+     -90,
+     0,
+     0
+    ],
+    [
+     747,
+     989,
+     90,
+     2,
+     0
+    ]
+   ]
+  ],
+  [
+   "hand_mid",
+   [
+    [
+     476,
+     826,
+     -55,
+     1,
+     0
+    ],
+    [
+     747,
+     989,
+     90,
+     2,
+     0
+    ]
+   ]
+  ],
+  [
+   "chest",
+   [
+    [
+     454,
+     864,
+     -30,
+     1,
+     0
+    ],
+    [
+     747,
+     989,
+     90,
+     2,
+     0
+    ]
+   ]
+  ],
+  [
+   "waist",
+   [
+    [
+     417,
+     918,
+     20,
+     1,
+     0
+    ],
+    [
+     747,
+     989,
+     90,
+     2,
+     0
+    ]
+   ]
+  ],
+  [
+   "lower",
+   [
+    [
+     383,
+     962,
+     65,
+     1,
+     0
+    ],
+    [
+     747,
+     989,
+     90,
+     2,
+     0
+    ]
+   ]
+  ],
+  [
+   "relax",
+   [
+    [
+     352,
+     987,
+     90,
+     1,
+     0
+    ],
+    [
+     744,
+     981,
+     90,
+     1,
+     0
+    ]
+   ]
+  ],
+  [
+   "down",
+   [
+    [
+     350,
+     993,
+     90,
+     2,
+     0
+    ],
+    [
+     747,
+     989,
+     90,
+     2,
+     0
+    ]
+   ]
+  ],
+  [
+   "release",
+   [
+    [
+     430,
+     968,
+     65,
+     1,
+     0
+    ],
+    [
+     658,
+     965,
+     115,
+     1,
+     0
+    ]
+   ]
+  ],
+  [
+   "clasp_mid",
+   [
+    [
+     458,
+     953,
+     55,
+     1,
+     1
+    ],
+    [
+     620,
+     951,
+     125,
+     1,
+     1
+    ]
+   ]
+  ],
+  [
+   "wait",
+   [
+    [
+     480,
+     945,
+     45,
+     1,
+     1
+    ],
+    [
+     595,
+     945,
+     135,
+     1,
+     1
+    ]
+   ]
+  ]
+ ],
+ "expression": [
+  "normal",
+  "smile",
+  "serious",
+  "thinking",
+  "happy",
+  "shy",
+  "embarrassed",
+  "doubtful",
+  "troubled",
+  "annoyed",
+  "panicked",
+  "blackface",
+  "surprised",
+  "flustered",
+  "sad",
+  "wry",
+  "agreeing",
+  "dismissive",
+  "confused",
+  "teasing",
+  "laughing"
+ ],
+ "standingFrame": "front_wait",
+ "facing": "front",
+ "supportFoot": "双",
+ "initialAnchorX": 58.00956937799043,
+ "layout": {
+  "frameWidth": 118,
+  "frameHeight": 141,
+  "bottomSafeMargin": 2,
+  "topSafeMargin": 1,
+  "offX": 8.299384825700614,
+  "s": 0.09432672590567327,
+  "armRootOrigin": 548,
+  "bubbleGap": 8,
+  "bubbleWidth": 340
+ },
+ "poseActions": {
+  "专注陪伴": [
+   "专注翻页",
+   "专注换重心"
+  ],
+  "拿纸": [
+   "复制成功",
+   "粘贴成功"
+  ]
+ },
+ "holdPoses": ["递茶"],
+ "holdPosesNote": "PRO-635（12-10，美术 0.3.23 递茶）：状态机一直要的、没有姿势内动作的姿势（递茶：tea 没有停留毫秒，停到 Lua 说收；碰杯是「从姿势」直达候命的动作，不是姿势内动作）。world（摆位置）不把她 reset 回候命：Lua 发 world 的地方很多（挪窗口、改大小、换屏），不然一次挪窗口就把递着的茶收了、下一次状态变化再从候命重进；停在它的停住里被叫、被拎起也照动作集「取消接续」登记的取消退出收（先收杯，play/host.rs pose_action_context）。有姿势内动作的姿势（专注陪伴、拿纸）本来就这样，不用列在这里。",
+ "poseActionsNote": "#236（11-30）：姿势 → 能在这个姿势里播、播完回到它停住的动作（不接候命，道具不收）。动作要在动作集「从姿势」里给这个姿势登记段，段文件不在包里时拒；正在做时再来也拒。不在名单上的「从姿势」动作（专注完成）照旧播完回候命。在这些姿势的停住或姿势内动作里被叫、被拎起：先走动作集「取消接续」给当前段登记的路（专注的取消退出），没登记的接到这个姿势的退出段上回候命。扶边坐不在这里：坐稳时任何给坐窗口边沿登记了「从姿势」段的动作都在坐姿里播（play/host.rs SEAT）。包里没有这个姿势或动作时不起作用。PRO-565（12-10，美术 0.3.22）：拿纸登记在这里，但它不是状态机要的姿势：反馈表里写了「持续姿势」=拿纸的动作（复制成功、粘贴成功），站着闲着（候命、托腮）时引擎先进拿纸再播它的「从拿纸」段、停在拿纸停住（play/host.rs HoldPose），之后复制、粘贴在停住里照上面的老路播；保存没登记，在拿纸里走「从姿势」直达、播完回候命。没有后续约 2.6 秒（HOLD_STAY_MS，美术未规定，体验验收再定）退出，被叫、被拎起走取消退出。",
+ "returnSegments": {
+  "专注陪伴": "姿势.专注陪伴.返场"
+ },
+ "returnSegmentsNote": "#280（12-02，美术 0.3.18）：姿势 → 返场段。这个姿势进过一次以后再进，不播进入段、播这一段（从候命直接接回停住，不重做进入段里的事：专注陪伴不重翻沙漏，直接拿起写字板和在漏的沙漏）。哪些算再进：状态机一直要这个姿势时第二次起（被拎起放下、动作播完接回），以及 Lua 返场发的 react study 带 again（被叫、点她后回来，重载后接着专注）。段不在包里（0.3.17 及以前）时照旧走进入段。引擎：play/runtime.rs set_return_target / next_enter_clip，play/host.rs sync_return；用例在 shell/tests.rs「返场_」。",
+ "voicePose": {
+  "listen_start": "侧耳听",
+  "listen_end": "等字"
+ },
+ "voicePoseNote": "PRO-564（12-09，美术 0.3.21）：按住说话、麦克风真开始收音的那一轮（Lua turn listen_start 的 payload 带 ear；叫夏目、启动器呼出、坐在窗沿上不带），listen_start 的回话姿势摆「侧耳听」，同一轮松手的 listen_end 摆「等字」。状态仍是 listen / think（Lua 那边认状态名，事件来源、优先级都不变）。包里没有这个姿势或 启用.json 没启用时按状态原来的姿势摆（listen = 轻提裙边、think = 托腮）。下一个别的事件（取消、识别失败、执行开始……）清掉这一轮的记号。引擎：shell/fsm.rs dispatch；用例在 shell/tests.rs「语音_」。",
+ "poseDirect": {
+  "侧耳听": {
+   "waitChars": "姿势.侧耳听.转等字"
+  }
+ },
+ "poseDirectNote": "PRO-564（12-09，美术 0.3.21）：停在「从姿势」（进入或停住里）、状态机要换成「到姿势」时，播这一段（首帧是从姿势的停住、末帧是到姿势的停住），不播从姿势的退出和到姿势的进入，不经候命。段不在包里（0.3.20 及以前）时照旧先退出再进入。由宿主声明、不往美术的动作集加字段。引擎：ShellConfig::pose_link → Host::pose_link → play/host.rs sync_return → play/runtime.rs set_link_target / run_pose；用例在 shell/tests.rs「语音_」。"
+}

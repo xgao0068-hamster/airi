@@ -1,0 +1,22 @@
+[
+  { "name": "launcher", "enabled": true, "core": true },
+  { "name": "launcher-daily", "enabled": true },
+  { "name": "launcher-player", "enabled": true },
+  { "name": "launcher-fx", "enabled": true },
+  { "name": "launcher-terminal", "enabled": true },
+  { "name": "launcher-color", "enabled": true },
+  { "name": "launcher-procs", "enabled": true },
+  { "name": "launcher-files", "enabled": true },
+  { "name": "launcher-browser", "enabled": true },
+  { "name": "launcher-clipboard", "enabled": true },
+  { "name": "launcher-records", "enabled": true },
+  { "name": "natsume-reminders", "enabled": true },
+  { "name": "natsume-listen", "enabled": true },
+  { "name": "natsume-ask", "enabled": true },
+  { "name": "natsume-chat", "enabled": true },
+  { "name": "natsume", "enabled": true, "core": true },
+  { "name": "natsume-roam", "enabled": true },
+  { "name": "natsume-desktop", "enabled": true },
+  { "name": "natsume-settings", "enabled": true, "core": true },
+  { "name": "menuclock", "enabled": true }
+]

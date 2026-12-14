@@ -1,0 +1,1694 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>夏目设置</title>
+<!-- 夏目设置面板（计划：~/.claude/plans/drifting-imagining-newell.md）。版式照设计规范 5.0（11-05 用户：「夏目设置页面需要分页，滚动条太长了」）：
+     页头「设置 · 夏目」；左边 184 宽的墨绿目录（规范 P10），页和页里的组照 settings-catalog.json（PRO-662），右边一次只放一页，切页时回到顶；
+     页头 36 号 900 粗标题 + 一行说明 + 2px rule；记住上次看的页（Lua 存在 hs.settings 的 zhimo.settings.page）；
+     设置项一行一项，行与行 1px 细线；组名照表头；两选一照 CellSwitch（规范 P9）：一圈正文色 1px 描边，当前那格墨绿实底、bg 色字；
+     数字、文字框只画 1px 下沿，聚焦时变 2px 墨绿；按钮 1px 线框、直角。页脚照启动器底栏。
+     Lua 用 window.settings.load(状态) 整页画；用户每改一处 postMessage 给 Lua（type: set / vocab / pickFolder / testKey / promptKey / open / clearCache / natsume）。 -->
+<link rel="stylesheet" href="../../../design/zhimo.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--zm-bg)}
+body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(--zm-font-ui);color:var(--zm-fg);-webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;border:var(--zm-stroke-rule) solid var(--zm-rule);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0;outline:0}
+.hd{flex:none;padding:var(--zm-space-3) var(--zm-grid-pad);border-bottom:var(--zm-stroke-hair) solid var(--zm-line);font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);color:var(--zm-muted)}
+.hd b{font-weight:var(--zm-weight-bold)}
+/* 分页（规范 P10）：左边墨绿目录，右边一次一页。墨绿 #1f2e28 是设计系统的墨色，只给侧边栏，不进 tokens */
+.settingsLayout{flex:1;min-height:0;display:grid;grid-template-columns:184px minmax(0,1fr)}
+.side{background:#1f2e28;border-right:var(--zm-stroke-hair) solid #33413b;overflow:auto;padding:var(--zm-space-2) 0 var(--zm-space-4)}
+.side .g{padding:var(--zm-space-4) var(--zm-space-4) 6px;font-size:var(--zm-size-label);line-height:var(--zm-line-label);font-weight:var(--zm-weight-bold);letter-spacing:var(--zm-tracking-label);color:var(--zm-muted)}
+.side a{display:flex;gap:var(--zm-space-2);padding:6px var(--zm-space-4);font-size:var(--zm-size-body);line-height:var(--zm-line-body);color:var(--zm-fg);cursor:pointer;text-decoration:none}
+.side a b{font-weight:var(--zm-weight-heavy);color:var(--zm-accent);font-variant-numeric:tabular-nums;min-width:18px}
+.side a:hover{background:#2a3933}
+.side a.on{background:var(--zm-accent);color:var(--zm-bg);font-weight:var(--zm-weight-bold)}.side a.on b{color:var(--zm-bg)}
+main{overflow:auto;padding:0 var(--zm-space-5) var(--zm-space-6)}
+h1{margin:20px 0 var(--zm-space-1);font-size:var(--zm-size-display);line-height:var(--zm-line-display);font-weight:var(--zm-weight-black);letter-spacing:-.01em}
+.pg>.note{margin:0 0 var(--zm-space-4)}
+.pg>.body{border-top:var(--zm-stroke-rule) solid var(--zm-rule);padding-top:var(--zm-space-1)}
+.pg>.body>.items:first-child,.pg>.body>.grp:first-child{margin-top:var(--zm-space-2)}
+.note{color:var(--zm-muted);font-size:var(--zm-size-small);line-height:var(--zm-line-small);margin-top:var(--zm-space-1)}
+
+/* 一项设置：左边名字（下面一行小字说明），右边控件 */
+.item{display:grid;grid-template-columns:240px minmax(0,1fr);column-gap:var(--zm-space-4);align-items:start;
+  padding:var(--zm-space-2) 0;border-bottom:var(--zm-stroke-hair) solid var(--zm-line);min-height:var(--zm-grid-row)}
+.items{margin-top:var(--zm-space-3);border-top:var(--zm-stroke-hair) solid var(--zm-line)}
+.item .nm{padding-top:var(--zm-space-1)}
+.item .nm small{display:block;color:var(--zm-muted);font-size:var(--zm-size-small);line-height:var(--zm-line-small)}
+.ctl{display:flex;align-items:center;gap:var(--zm-space-3);min-height:28px;flex-wrap:wrap}
+/* 文件路径：等宽 12 号，放在控件列，只在「/」后面折行（第五轮批评第 11 条） */
+.path{flex:1 1 100%;font-family:var(--zm-font-mono);font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted)}
+.unit{color:var(--zm-muted)}
+/* 走动那一组：组名照表头（12 号粗体 muted）；总开关关着时分项淡一点 */
+.grp{margin-top:var(--zm-space-5);font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted)}
+.grp span{font-weight:var(--zm-weight-regular)}
+/* 组里的一小节（PRO-662 第 2 步，比如「聊天输入与回复朗读」里的「全局声音」）：同字号，正文粗细，和上面隔得近一点 */
+.grp.sub{margin-top:var(--zm-space-4);font-weight:var(--zm-weight-regular);color:var(--zm-fg)}
+.grp.sub span{color:var(--zm-muted)}
+/* 专注格子：7 行（一周七天）× 5 列；没专注的格是 raised 底，越久墨绿越深（accent-block 分四档透明度），直角 */
+.fgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,10px);grid-auto-columns:10px;gap:3px}
+.fgrid i{display:block;background:var(--zm-raised)}
+.fgrid i.l1,.fgrid i.l2,.fgrid i.l3,.fgrid i.l4{background:var(--zm-accent-block)}
+.fgrid i.l1{opacity:.35}.fgrid i.l2{opacity:.55}.fgrid i.l3{opacity:.8}
+/* 总开关关着时：名字、说明、两选一的字换成 faint，不用半透明（C1）；出错行不受影响，始终 error（第五轮批评第 12 条） */
+.item.off .nm,.item.off .nm small,.item.off .unit,.item.off .seg button,.item.off .seg button.on,.item.off .num{color:var(--zm-faint)}
+.item.off .seg button.on{background:none}
+/* 行内提示（PRO-663）：为什么用不了、去哪里打开、两台改冲突了选哪边。和出错行一样在控件下面单占第二列、能折行；
+   不跟着「关着」变淡（上面那条 faint 规则不管它），按钮照常是真按钮。状态色只用在字上（S2） */
+.hint{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--zm-space-1) var(--zm-space-3);margin-top:var(--zm-space-1);
+  font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted)}
+.hint>span{min-width:0}
+/* 「仅本机」（PRO-663）：只存在这台 Mac 的行，名字后面一个中文小标签（T5：12 号粗体 muted、不加字距）；没标的就是三台同步 */
+.loc{margin-left:var(--zm-space-2);font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted);white-space:nowrap}
+.grp .loc{font-weight:var(--zm-weight-bold);color:var(--zm-muted)}
+.err{grid-column:2;color:var(--zm-error);font-size:var(--zm-size-small);line-height:var(--zm-line-small);font-weight:var(--zm-weight-bold)}
+
+/* 两选一照 CellSwitch（规范 P9）：一圈正文色 1px 描边，当前那格墨绿实底、bg 色字 */
+.seg{display:inline-flex;border:var(--zm-stroke-hair) solid var(--zm-fg)}   /* 按钮 26 + 上下各 1px 框 = 28，和文字框、按钮一样高（G1，第 28 条） */
+.seg button{height:26px;padding:0 var(--zm-space-3);cursor:pointer;color:var(--zm-muted);white-space:nowrap}   /* 字不折行：折了掉到 26 高的框外（PRO-662 验收退回）；一行放不下的选项画成下拉框，见 segFits */
+.seg button+button{border-left:var(--zm-stroke-hair) solid var(--zm-fg)}
+.seg button.on{color:var(--zm-bg);font-weight:var(--zm-weight-bold);background:var(--zm-accent)}
+/* 纯键盘（11-07 晚）：右边选着的那行左边一条 2px 墨绿；焦点在左边目录时，当前那页描一圈 */
+.item.kb,tr.kb,.tools.kb{box-shadow:inset var(--zm-stroke-rule) 0 0 var(--zm-accent);background:#202a26}
+.item.kb,.tools.kb{margin-left:calc(-1 * var(--zm-space-3));padding-left:var(--zm-space-3)}   /* 条往外挪，字不动 */
+.side.kbon a.on{outline:var(--zm-stroke-rule) solid var(--zm-fg);outline-offset:calc(-1 * var(--zm-stroke-rule))}
+.side a:focus-visible{outline:2px solid var(--zm-accent);outline-offset:-2px}
+/* 搜索（11-12 用户：找不到声纹重录的按钮，要有搜索）：目录最上面常驻一个框，不随换页重画（重画会打断中文输入法）；
+   结果列在框下面（名字 + 在哪页），点一条跳过去、高亮那一行；/ 也能进框 */
+.side .sq{padding:var(--zm-space-2) 0 var(--zm-space-1);border-bottom:var(--zm-stroke-hair) solid #33413b}
+.side .kbq{margin:0 var(--zm-space-4);width:calc(100% - 2 * var(--zm-space-4));height:28px;border-bottom:var(--zm-stroke-hair) solid var(--zm-muted);color:var(--zm-fg)}
+.side .kbq:focus{border-bottom:var(--zm-stroke-rule) solid var(--zm-accent)}
+.side .kbq::placeholder{color:var(--zm-faint)}
+.side .hit{padding:var(--zm-space-1) var(--zm-space-4) 2px;font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted)}
+.side .res a{display:block;padding:3px var(--zm-space-4);font-size:var(--zm-size-small);line-height:var(--zm-line-small)}
+.side .res a span{color:var(--zm-muted);margin-left:var(--zm-space-2)}
+.side .res a.at{background:#2a3933}
+.side .res a.gone{color:var(--zm-faint)}   /* 搜到的项现在不在（插件停用、没起来）：淡一点，↩ / n 跳过它 */
+.seg button:focus-visible{outline:var(--zm-stroke-rule) solid var(--zm-accent);outline-offset:calc(-1 * var(--zm-stroke-rule))}
+/* 数字、文字：只画下沿 */
+.num,.txt,select{height:28px;border-bottom:var(--zm-stroke-hair) solid var(--zm-rule);padding:0 var(--zm-space-1)}
+.num{width:64px;font-family:var(--zm-font-mono);font-variant-numeric:tabular-nums}
+.txt{flex:1;min-width:0}
+.num:focus,.txt:focus,select:focus{border-bottom:var(--zm-stroke-rule) solid var(--zm-accent)}
+.bad{border-bottom-color:var(--zm-error)!important}
+select{appearance:none;-webkit-appearance:none;padding-right:var(--zm-space-6);min-width:200px;cursor:pointer}
+/* 下拉角标：2px 线、直角端点的线条图标（规范 I1） */
+.sel{position:relative;display:inline-block}
+.sel::after{content:"";position:absolute;right:6px;top:8px;width:6px;height:6px;border-right:var(--zm-stroke-rule) solid var(--zm-muted);border-bottom:var(--zm-stroke-rule) solid var(--zm-muted);transform:rotate(45deg);pointer-events:none}
+textarea{width:100%;min-height:72px;resize:vertical;border:var(--zm-stroke-hair) solid var(--zm-line);padding:var(--zm-space-1);line-height:var(--zm-line-body)}   /* 左内边距和文字框一样，字起在同一条线（G2） */
+textarea:focus{border-color:var(--zm-accent);outline:var(--zm-stroke-hair) solid var(--zm-accent)}   /* 1px 框 + 1px 外线 = 2px 墨绿，布局不跳（K1） */
+/* 滑块：2px 线的轨道，方形把手 */
+input[type=range]{-webkit-appearance:none;appearance:none;width:240px;height:28px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--zm-rule)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;background:var(--zm-fg)}
+input[type=range]:focus::-webkit-slider-thumb{background:var(--zm-accent)}
+.val{font-family:var(--zm-font-mono);font-variant-numeric:tabular-nums;min-width:64px}
+/* 按钮：1px 线框 */
+.btn{height:28px;padding:0 var(--zm-space-3);border:var(--zm-stroke-hair) solid var(--zm-rule);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--zm-raised)}
+.btn[disabled]{color:var(--zm-muted);cursor:default}.btn[disabled]:hover{background:none}
+.btn.far{margin-left:auto}
+.btn.danger{color:var(--zm-error);font-weight:var(--zm-weight-bold)}   /* 状态色只用在字上（S2） */
+td.del.txt4{padding-top:var(--zm-space-1)}   /* 纯文字的表（她记得的事）：「删」和同一行的字对齐（第 8 条） */
+/* 一节里的小标题（聊天 · 她记得的事）：标签字号、粗体、和上面隔开 */
+h3.sub{margin-top:var(--zm-space-5);font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted)}
+.btn:focus-visible{border:var(--zm-stroke-rule) solid var(--zm-accent)}
+.link{color:var(--zm-muted);cursor:pointer;font-size:var(--zm-size-small)}.link:hover{color:var(--zm-fg)}
+
+/* 表格（预设、快捷指令、别名）：行间 1px 线，格子平时没框，聚焦才有下沿 */
+table{width:100%;border-collapse:collapse;margin-top:var(--zm-space-3);table-layout:fixed}
+th{text-align:left;font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted);padding:0 var(--zm-space-2) var(--zm-space-1) 0}
+td{border-top:var(--zm-stroke-hair) solid var(--zm-line);padding:var(--zm-space-1) var(--zm-space-2) var(--zm-space-1) 0;vertical-align:top}
+tr:last-child td{border-bottom:var(--zm-stroke-hair) solid var(--zm-line)}
+td input,td select{width:100%;height:28px;padding:0;border-bottom:var(--zm-stroke-hair) solid transparent}   /* 字和表头起在同一条线（G2） */
+td input:focus,td select:focus{border-bottom:var(--zm-stroke-rule) solid var(--zm-accent)}
+td input:hover{border-bottom-color:var(--zm-line)}
+td.app{padding-top:var(--zm-space-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td.del{width:40px;text-align:left;padding-top:var(--zm-space-2)}   /* 一律左对齐（A1，第 29 条） */
+.tools{display:flex;gap:var(--zm-space-3);align-items:center;margin-top:var(--zm-space-3)}
+/* 快捷轮盘（日常那页，11-12 照预览「轮盘配置」）：左边轮盘、右边改选中的那格，下面工具行和「可选功能」；拖的时候跟着鼠标一个小牌子 */
+.weditor{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:var(--zm-space-5);margin-top:var(--zm-space-3);align-items:start}
+.wkb.kb{box-shadow:inset var(--zm-stroke-rule) 0 0 var(--zm-accent)}
+svg.wheel{display:block;width:100%;max-width:320px;height:auto;user-select:none;-webkit-user-select:none}
+.wseg{fill:var(--zm-bg);stroke:var(--zm-rule);stroke-width:2;cursor:pointer;touch-action:none}
+.wseg:hover{fill:var(--zm-raised)}
+.wseg.sel{fill:var(--zm-accent-block)}
+.wseg.pend{stroke-dasharray:4 3}
+.wseg.drop{fill:var(--zm-raised);stroke:var(--zm-accent);stroke-width:3}
+.wseg:focus-visible{outline:none;stroke:var(--zm-accent);stroke-width:3}
+.wlbl{fill:var(--zm-fg);font:var(--zm-weight-regular) 12px var(--zm-font-ui);pointer-events:none;text-anchor:middle;dominant-baseline:central}
+.wlbl.sel{fill:var(--zm-on-accent);font-weight:var(--zm-weight-bold)}
+.wnum{fill:var(--zm-muted);font:var(--zm-weight-bold) 9px var(--zm-font-ui);pointer-events:none;text-anchor:middle;dominant-baseline:central}
+.wnum.sel{fill:var(--zm-on-accent)}
+.whub{fill:var(--zm-bg);stroke:var(--zm-rule);stroke-width:2}
+.whubt{fill:var(--zm-muted);font:var(--zm-weight-regular) 11px var(--zm-font-ui);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.wempty{fill:none;stroke:var(--zm-line);stroke-dasharray:3 4}
+.wins{stroke:var(--zm-accent);stroke-width:5;stroke-linecap:square;pointer-events:none}
+.counts{display:flex;gap:var(--zm-space-4);flex-wrap:wrap;font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);margin-top:var(--zm-space-1)}
+.counts b{color:var(--zm-fg)}
+.wpane{border-top:var(--zm-stroke-hair) solid var(--zm-line);min-width:0}
+.item.wrow{grid-template-columns:96px minmax(0,1fr)}
+.wpane select{min-width:160px;max-width:100%}
+.mono{font-family:var(--zm-font-mono);font-size:var(--zm-size-small)}
+.pal{margin-top:var(--zm-space-3);display:grid;gap:var(--zm-space-2)}
+.pal .g{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pal .g>span{font-size:var(--zm-size-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted);min-width:80px}
+.chip{border:var(--zm-stroke-hair) solid var(--zm-fg);padding:2px var(--zm-space-2);font-size:var(--zm-size-small);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:var(--zm-bg)}
+.chip:hover{background:var(--zm-raised)}
+.chip.have{color:var(--zm-faint);border-color:var(--zm-line)}
+.ghost{position:fixed;z-index:20;pointer-events:none;border:var(--zm-stroke-rule) solid var(--zm-accent);background:var(--zm-bg);padding:2px 10px;font-size:var(--zm-size-small);font-weight:var(--zm-weight-bold);transform:translate(-50%,-130%)}
+.ghost.del{border-color:var(--zm-error);color:var(--zm-error)}
+.ghost[hidden]{display:none}
+.search{flex:none;width:240px}
+.more{color:var(--zm-muted);font-size:var(--zm-size-small);margin-top:var(--zm-space-2)}
+
+/* 动作预览（PRO-671）：慢放、循环、现在在播的那一栏钉在内容区顶上，往下翻列表时停止按钮一直看得见；停止按钮墨绿实底（同两选一的当前格），比「播」显眼 */
+.pvbar{position:sticky;top:0;z-index:2;background:var(--zm-bg)}
+.btn.stop{background:var(--zm-accent);border-color:var(--zm-accent);color:var(--zm-bg);font-weight:var(--zm-weight-bold)}
+/* 密钥：状态字用状态色（规范 3.3）；#232 起不再给命令行命令，「配置密钥 / 更换密钥」由 Lua 弹系统密码框 */
+.ok{color:var(--zm-ok)}.warn{color:var(--zm-warn)}.no{color:var(--zm-error)}
+
+.ft{flex:none;border-top:var(--zm-stroke-hair) solid var(--zm-line);height:32px;padding:0 var(--zm-grid-pad);display:flex;justify-content:space-between;align-items:center;
+  font-size:var(--zm-size-small);color:var(--zm-muted);white-space:nowrap}
+.ft .src{font-size:var(--zm-size-small);letter-spacing:0}   /* 中文小字不加字距（T5）；「设置」和页头重复，删了（第五轮批评第 9 条） */
+.hk{display:flex;gap:var(--zm-space-4)}.hk em{font-style:normal}.hk b{color:var(--zm-fg);font-weight:var(--zm-weight-bold);margin-right:var(--zm-space-1)}
+</style>
+</head>
+<body>
+<div class="hd"><b>设置</b> · 夏目</div>
+<div class="settingsLayout"><nav class="side" id="side"><div class="sq"><input class="txt kbq" id="kbq" placeholder="搜设置（/）" autocomplete="off" spellcheck="false"><div id="kbres"></div></div><div id="navlist"></div></nav><main id="main"></main></div>
+<div class="ghost" id="mghost" hidden></div>
+<div class="ft"><span class="src" id="where">改了马上生效 · 存在 settings.json</span><span class="hk"><em><b>j k</b>上下</em><em><b>h l</b>目录 / 内容</em><em><b>␣</b>切换</em><em><b>i</b>改</em><em><b>/</b>搜</em><em><b>q</b>关</em></span></div>
+<script>
+(() => {
+  const post = m => {
+    try {
+      webkit.messageHandlers.settings.postMessage(m);
+      if (m.type === 'set' || m.type === 'resolveSetting') {
+        // 在另一次消息里读回冲突编号。整页 load 漏送时也能补回按钮，不再提交改动。
+        setTimeout(() => post({ type: 'readSettingConflict', key: m.key, id: S?.settingConflicts?.[m.key]?.id || '' }), 150);
+      }
+    } catch (e) { console.log('→lua', JSON.stringify(m)); }
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const $ = document.getElementById('main');
+  let S = null, appFilter = '', appLimit = 20;
+
+  // ---- 小部件
+  const seg = (key, cur, opts) => `<span class="seg" data-key="${key}">` +
+    opts.map(([v, t]) => `<button data-v="${esc(v)}" class="${String(cur) === String(v) ? 'on' : ''}">${esc(t)}</button>`).join('') + '</span>';
+  // 两选一一行放得下吗（PRO-662 验收退回：插件工坊「照 dev-tools.json 的默认 / Claude Code / Codex / DeepSeek Harness」折成两行、掉到框外）。
+  // 控件那一列约 400 宽（面板 900 − 目录 184 − 边距 − 名字 240 − 间隔）；字宽往宽了估（汉字 14、别的 8，当前那格是粗体），
+  // 每格加左右各 12 的内边距和 1 的分隔线。放不下的画成下拉框
+  const SEG_MAX = 380;
+  const segFits = labels => labels.reduce((w, t) => w + 25 + [...String(t)].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e7f ? 14 : 8), 0), 2) <= SEG_MAX;
+  const num = (key, v, unit, min, max, step) =>
+    `<input class="num${S.errors[key] ? ' bad' : ''}" data-key="${key}" data-min="${min}" data-max="${max}" value="${esc(v)}" inputmode="decimal">` +
+    (unit ? `<span class="unit">${unit}</span>` : '');   // 范围不常挂着（读着像值的一部分），填错时出错行会写（第 30 条）
+  // find：这一行的固定标识（#157 搜索按它落到这一行，常用叫法表 FIND_WORDS 也按它记，不按页名）；fold：这一行在收着的组里（搜到时先展开）
+  // x（PRO-663）：{ off：总开关关着，这一行变淡；local：只存在这台，名字后面标「仅本机」；hint：控件下面那行提示（hintHtml 画的） }
+  const LOCAL_TAG = '<span class="loc">仅本机</span>';
+  const item = (name, small, ctl, key, find, fold, x) => { x = x || {};
+    return `<div class="item${x.off ? ' off' : ''}"${find ? ` data-find="${esc(find)}"` : ''}${fold ? ` data-fold="${esc(fold)}"` : ''}><div class="nm">${esc(name)}${x.local ? LOCAL_TAG : ''}${small ? `<small>${esc(small)}</small>` : ''}</div>` +
+    `<div class="ctl">${ctl}</div>${x.hint || ''}${key && S.errors[key] ? `<div class="err">${esc(S.errors[key])}</div>` : ''}</div>`; };
+  // 行内提示（PRO-663）：一句小字（调用的地方已经转义好），后面可以跟真按钮（去打开、去配密钥、去插件页、保留哪边）。cls：warn / no，只染字
+  const hintHtml = (text, btn, cls) => `<div class="hint"><span${cls ? ` class="${cls}"` : ''}>${text}</span>${btn || ''}</div>`;
+  // 「去打开」这类按钮：data-act 写去哪（gate:设置键 / goto:块|行的标识），data-from 写从哪一行来（key:设置键 / find:行的标识），那一页顶上给「回到」
+  const goBtn = (act, from, label) => `<button class="btn" data-act="${esc(act)}" data-from="${esc(from)}">${label}</button>`;
+  // 按声明画（11-07）：插件声明可调项时写了 label 的，在「更多」那页照类型画，不用来这里加。
+  // 按钮上的值按 Lua 给的类型（S.kinds）换成真值：bool 的「on / off」→ true / false，数字 → Number（以前是一串写死的键名）
+  const typed = (key, v) => { const k = (S.kinds || {})[key]; return k === 'bool' ? v === 'on' : (k === 'num' || k === 'int') ? Number(v) : v; };
+  const ctlFor = m => {
+    if (m.kind === 'bool') return seg(m.key, m.value === false ? 'off' : 'on', [['on', '开'], ['off', '关']]);
+    if (m.kind === 'enum') {
+      const vs = m.values || [], name = v => (m.labels && m.labels[v]) || v;
+      if (vs.length <= 4 && segFits(vs.map(name))) return seg(m.key, m.value, vs.map(v => [v, name(v)]));
+      return `<span class="sel"><select data-key="${esc(m.key)}">` +
+        vs.map(v => `<option value="${esc(v)}"${String(v) === String(m.value) ? ' selected' : ''}>${esc(name(v))}</option>`).join('') + `</select></span>`;
+    }
+    if (m.kind === 'num' || m.kind === 'int') return num(m.key, m.value, m.unit ? esc(m.unit) : '', m.min, m.max);
+    if (m.long) return `<textarea data-key="${esc(m.key)}" placeholder="${esc(m.placeholder || '')}">${esc(m.value)}</textarea>`;
+    return `<input class="txt" data-key="${esc(m.key)}" value="${esc(m.value)}" placeholder="${esc(m.placeholder || '')}">`;   // text / str
+  };
+  const moreHtml = list => {
+    let out = '', g = null;
+    for (const m of list) {
+      if (m.group !== g) { out += (g === null ? '' : '</div>') + `<h3 class="sub">${esc(m.group)}</h3><div class="items">`; g = m.group; }
+      out += item(m.label, m.help, ctlFor(m), m.key);
+    }
+    return out + (g === null ? '' : '</div>');
+  };
+  // 声纹（11-07 晚）：口令插件 vpenroll.lua 的固定流程。录的时候这一行写着念哪句；没有模型时给下载按钮（点了才下）
+  function saveError(key) {
+    const error = S.errors[key];
+    return error ? '<div class="err">' + esc(error) + '</div>' : '';
+  }
+  const whisperRow = status => {
+    if (!status) return '';
+    const enabled = status.state === 'missing' || status.state === 'failed';
+    const label = status.state === 'failed' ? '重新下载' : status.state === 'downloading' ? '下载中…' : '下载模型';
+    const button = status.state === 'ready' ? '' :
+      '<button class="btn" data-act="downloadWhisper"' + (enabled ? '' : ' disabled') + '>' + label + '</button>';
+    // 缺本机语音环境（PRO-663 方案 5）：下载按钮灰着，写明要先修环境，按钮去上面「本机语音环境」那一行
+    const hint = status.state === 'env_missing' || status.state === 'env_incomplete'
+      ? hintHtml('要先修好本机语音环境才能下载、识别', goBtn('goto:listen.env|listen.env', 'find:listen.whisper', '去修本机语音环境'), 'warn') : '';
+    return item('本机 Whisper 模型', '', '<span class="unit">' + esc(status.text) + '</span>' + button, null, 'listen.whisper', null, { hint });
+  };
+  // 本机语音环境（#154 第 1 条）：Python、两种本机识别模型、声纹模型各自在不在。缺的是 env.sh 能补的才给「修复」：
+  // 后台跑，按钮换成「停」、旁边写跑到哪了；跑完 Lua 重新检查、推新状态过来，这一行和下面的 Whisper、声纹跟着变。Whisper 在下一行手动下载（#67）
+  const envRow = (env, x) => {
+    if (!env) return '';
+    const list = (env.items || []).map(x => `<div class="mt"><span class="${x.ok ? 'ok' : 'no'}">${esc(x.name)}：${esc(x.text)}</span></div>`).join('');
+    const last = env.last && !env.running ? `<span class="${env.last.ok ? 'ok' : 'no'}">${esc(env.last.text)}</span>` : '';
+    const ctl = env.running
+      ? `<span class="unit">在修：${esc(env.line || '…')}</span><button class="btn" data-act="voiceEnvFixCancel">停</button>`
+      : env.fixable ? `<button class="btn" data-act="voiceEnvFix">${env.last && !env.last.ok ? '再修一次' : '修复'}</button>` : '';
+    const note = env.running ? '在后台跑 env.sh，可以关掉设置；停了也不要紧，再点修复会接着补'
+      : env.fixable ? '修复会在后台跑 env.sh：建虚拟环境、装 Python 包、补 SenseVoice 和声纹模型（要联网，可能要几分钟）' +
+        (env.clone ? `；项目目录不在，会从 GitHub 拉夏目项目到 ${env.clone}` : '') : '';
+    return item('本机语音环境', note, `<div>${list}<div class="ctl">${last}${ctl}</div></div>`, 'listen.env', 'listen.env', null, x);
+  };
+  const vpRow = (vp, x) => {
+    if (!vp) return item('声纹', '口令插件没起来', '', null, 'listen.vp');
+    const last = vp.last ? (vp.last.ok ? '<span class="ok">' : '<span class="no">') + esc(vp.last.msg) + '</span>' : '';
+    if (vp.phase === 'prep' || vp.phase === 'rec')
+      return item('声纹', `给「${vp.device || vp.mic || ''}」录 · 第 ${vp.i}/${vp.total} 句 · ${vp.phase === 'rec' ? '在录，念完等下一句' : '准备'}`,
+        `<span class="ok">念：「${esc(vp.line)}」</span><button class="btn" data-act="vpCancel">停</button>`, 'listen.vp', 'listen.vp', null, x);
+    if (vp.phase === 'enroll') return item('声纹', '5 句录好了', '<span class="unit">在算…</span>', 'listen.vp', 'listen.vp', null, x);
+    if (vp.phase === 'download') return item('声纹', 'sherpa-onnx 官方发布页 · 27 MB', '<span class="unit">在下载声纹模型…</span><button class="btn" data-act="vpCancel">停</button>', 'listen.vp', 'listen.vp', null, x);
+    if (!vp.model) return item('声纹', '这台 Mac 还没有声纹模型（27 MB，sherpa-onnx 官方发布页）；下好以后念 5 句录你的声音',
+      `${last}<button class="btn" data-act="vpDownload">下载声纹模型</button>`, 'listen.vp', 'listen.vp', null, x);
+    // 按麦克风分开存（11-07 晚）：列出录过的，现在用的这个标出来；每份能删
+    const devs = vp.devices || [];
+    const mic = vp.mic || '';
+    const list = devs.length ? devs.map(d => `<div class="mt">${esc(d.name)}${d.name === mic ? '（现在用的）' : ''} · ${esc(d.date || '?')} · ${d.n || '?'} 句 ` +
+      `<span class="link" data-vp-forget="${esc(d.name)}">删</span></div>`).join('') : '';
+    const note = devs.length ? `叫「夏目」时只认你（${vp.on ? '开着' : '关着'}），和每个麦克风那份比、取最像的。` +
+      (vp.profile ? '' : `现在用的「${mic}」还没录，换着用的话给它也录一份`) : '还没录：叫「夏目」时不看声纹';
+    return item('声纹', note, `<div>${list}<div class="ctl">${last}<button class="btn" data-act="vpEnroll">` +
+      `${vp.profile ? '重新录这个麦克风' : '给现在这个麦克风录'}（念 5 句）</button></div></div>`, 'listen.vp', 'listen.vp', null, x);
+  };
+  // 插件管理（11-07 晚）：一行一个插件，名字 + 第一行注释的介绍；起了 / 关了 / 跳过 / 报错写在小字里；核心的写「核心」不给开关
+  const STATE_NOTE = { '起了': '', '关了': '关着', '停了': '停了', '跳过': '没起来', '报错': '出错了' };
+  const pluginsHtml = list => {
+    if (!list) return '<div class="note">插件管理没起来（core 太旧，整体重载 Hammerspoon 一次）。</div>';
+    return '<div class="items">' + list.map(p => {
+      const st = STATE_NOTE[p.state] ?? p.state;
+      const small = [p.about || '', st && (st + (p.reason ? '：' + p.reason : '')),
+        p.errors ? `最近出错 ${p.errors} 次：${p.lastError || ''}` : ''].filter(Boolean).join(' · ');
+      const ctl = p.core ? '<span class="unit">核心</span>' :
+        seg('plugin:' + p.name, p.state === '关了' ? 'off' : 'on', [['on', '开'], ['off', '关']]);
+      return item(p.name, small, ctl, 'plugin.' + p.name, 'plugin:' + p.name);   // 行的标识：插件停了的占位行按它跳过来（PRO-663）
+    }).join('') + '</div>';
+  };
+  // 动作预览（PRO-671）：Lua 给 { list: { total, groups: [{ name, note, clips: [{ name, short, ms, loop, wired }] }] } 或 null + why,
+  //   status: { playing, state, speed, loop, last: { name, state, why } }, speed, loop（这台记的慢放、循环）, msg（上一次点了没播成的原因） }。
+  // 上面一栏钉住：慢放三档、循环开关、现在在播什么和停止按钮；下面按动作包的段名分组列全部段，没接进日常的标「未接入」，每行一个「播」
+  const secs = ms => (Math.round(ms / 100) / 10).toFixed(1) + ' 秒';
+  const pvShort = name => { const m = /^姿势\.(.+)\.([^.]+)$/.exec(name); return m ? m[1] + ' · ' + m[2] : name.replace(/^[^.]+\./, ''); };
+  function previewHtml(pv) {
+    if (!pv) return '<div class="note">夏目本体没起来，预览不了。</div>';
+    const st = pv.status || {}, list = pv.list;
+    const SPEEDS = [['0.25', '0.25×'], ['0.5', '0.5×'], ['1', '1×']];
+    let now;
+    if (st.playing) {
+      const what = st.state === 'waiting' ? '等她停下来再播' : st.state === 'starting' ? '在准备' : '在播';
+      now = `<span class="ok">${what}「${esc(pvShort(st.playing))}」 · ${esc(st.speed)}×${st.loop ? ' · 循环' : ''}</span><button class="btn stop" data-act="previewStop">停止</button>`;
+    } else if (pv.msg) now = `<span class="no">没播：${esc(pv.msg)}</span>`;
+    else if (st.last && st.last.state === 'no') now = `<span class="no">没播「${esc(pvShort(st.last.name || ''))}」：${esc(st.last.why || '')}</span>`;
+    else if (st.last) now = `<span class="unit">${st.last.state === 'done' ? '播完了' : '停了'}「${esc(pvShort(st.last.name || ''))}」，她回到了原来的样子</span>`;
+    else now = '<span class="unit">点下面任何一段的「播」</span>';
+    let unwired = 0;
+    for (const g of (list && list.groups) || []) for (const c of g.clips) if (!c.wired) unwired++;
+    const bar = `<div class="pvbar"><div class="items">` +
+      item('慢放', '看新素材时放慢；这台 Mac 自己记', seg('preview:speed', String(pv.speed ?? 1), SPEEDS), 'preview.speed') +
+      item('循环', '开着时一直重复同一段，点「停止」或关掉设置就停', seg('preview:loop', pv.loop ? 'on' : 'off', [['on', '开'], ['off', '关']]), 'preview.loop') +
+      item('现在', list ? `动作包里一共 ${list.total} 段${unwired ? `，${unwired} 段还没接进日常` : ''}` : '', now) + `</div></div>`;
+    if (!list) return bar + `<div class="note">${esc(pv.why || '还没拿到动作包的段表')}</div>`;
+    const body = list.groups.map(g => {
+      const off = g.clips.filter(c => !c.wired).length;
+      return `<div class="grp">${esc(g.name)} <span>· ${g.clips.length} 段${off ? ` · ${off} 段未接入` : ''}${g.note ? ' · ' + esc(g.note) : ''}</span></div><div class="items">` +
+        g.clips.map(c => {
+          const on = st.playing === c.name;
+          const ctl = (c.wired ? '' : '<span class="warn">未接入</span>') +
+            (on ? `<span class="ok">${st.state === 'playing' ? '在播' : '在准备'}</span><button class="btn" data-act="previewStop">停</button>`
+              : `<button class="btn" data-preview="${esc(c.name)}">播</button>`);
+          return item(c.short || pvShort(c.name), `${c.name} · ${secs(c.ms)}${c.loop ? ' · 本身循环' : ''}`, ctl);
+        }).join('') + '</div>';
+    }).join('');
+    return bar + body;
+  }
+  // 一页：页头 36 号 900 粗标题 + 一行说明 + 2px rule，下面是这一页的设置（规范 P10）
+  const pageHtml = (title, note, body) => `<div class="pg"><h1>${esc(title)}</h1>` +
+    (note ? `<div class="note">${esc(note)}</div>` : '') + `<div class="body">${body}</div></div>`;
+  let page = null;                    // 现在看的那页（页的 id）；第一次 load 用 Lua 记着的上次那页
+
+  const KIND = [['url', '网址'], ['file', '文件或文件夹'], ['shortcuts', '快捷指令 App'], ['launcher', '填进启动器'], ['natsume', '夏目命令']];
+  const kindOf = d => Object.keys(d || {})[0] || 'url';
+  const pathHtml = p => esc(p).replace(/\//g, '/<wbr>');   // 只在「/」后面折行
+  const MEMK = { fact: '你的事', event: '最近', her: '她自己' };
+  let memOpen = false;
+  // 「高级」（settings-catalog.json 里写了「折叠」的组，PRO-662）：默认收着，这次打开面板里点开过的记在这里（不存，下次打开又收着）
+  const advOpen = new Set();
+  // 收着的「高级」里出错时自己展开（PRO-663）：advAuto 是这次画的时候因为出错展开的组；用户在上面点了「收起」的记进 advShut，不再自己弹开，关了面板再开才清
+  const advShut = new Set();
+  const PRIVACY_FIX = new Set(['denied', 'write']);   // 日历、提醒事项授权回来是这两种：那一行给「打开系统设置」（PRO-663 方案 5）
+  let advAuto = new Set();
+  // 点了跳转行：从哪页来、去了哪页（那一页顶上给「回到」，Esc 也回去）；自己在目录里换页就作废
+  let jumpBack = null;                // 「看看她记得什么」点开才列（桌面互动第三批乙，照预览 02）
+  let forgetArmed = false;            // 「全部忘掉」要点两下（页面里不能弹确认框）
+
+  // 桌面互动（插件 natsume-desktop）：照预览「桌面互动第一批」第 04 节，放在「走动」后面，三组；数字填 0 就关掉那一条
+  let focusHelp = false;
+  const FOCUS_HELP = ['打开「快捷指令」→ 自动化 → 新建 →「专注模式」→ 选你用的那个，勾「打开时」，选「立即运行」',
+    '动作选「运行 Shell 脚本」，内容：mkdir -p ~/Library/Caches/zhimo-natsume && echo on > ~/Library/Caches/zhimo-natsume/focus',
+    '再建一条，勾「关闭时」，内容：echo off > ~/Library/Caches/zhimo-natsume/focus',
+    '「快捷指令」设置 → 高级 → 打开「允许运行脚本」'];
+  // 按应用换方式：改一行 / 删一行 / 加一行，都把整张表交给 Lua（settings.json 的 desktop.appModes）
+  // 她说的话：改一句 / 关一句，把整张表（只有和默认不一样的）交给 Lua（desktop.lineOverrides；"-" = 不说）
+  let linesOpen = false;
+  let searching = false;              // 搜索在拿各页单独画的行：收着的组（她说的话）也画出来，好让里面的行搜得到（#157）
+  function postLine(key, text, off) {
+    const map = {};
+    for (const l of (S.desktop && S.desktop.lines) || []) {
+      if (l.off) map[l.key] = '-'; else if (l.text !== l.default) map[l.key] = l.text;
+    }
+    if (off === true) map[key] = '-';
+    else {
+      const l = ((S.desktop && S.desktop.lines) || []).find(x => x.key === key);
+      const t = text != null ? text : (l ? l.text : '');
+      if (!t || (l && t === l.default)) delete map[key]; else map[key] = t;
+    }
+    post({ type: 'set', key: 'desktop.lineOverrides', value: map });
+  }
+  function postApps(id, mode) {
+    const map = {};
+    for (const a of (S.desktop && S.desktop.apps) || []) map[a.id] = a.mode;
+    if (mode) map[id] = mode; else delete map[id];
+    post({ type: 'set', key: 'desktop.appModes', value: map });
+  }
+  // 快捷轮盘（11-12 用户看过预览「轮盘配置」定，取代 11-07 的列表）：左边轮盘点一格选中，右边改选中的那格；
+  // 鼠标拖：从「可选功能」拖进来（落在格子中间换掉、落在分界线上插进去），轮盘里拖到别的格子上互换、拖到分界线上插进去（能跨圈），拖出轮盘松手删掉。
+  // Lua 给 { rows: [{ t: item / sep / custom / bad, key, label, short, desc, name, cmd, sub }], catalog: [{ key, label, short, group, desc }],
+  //          gestures: [动作名]（她现在动作包能做的）, apps: [{ name, path }]（启动器认的应用，常用在前）, factory }；
+  // 每改一处把整份（外圈、"-"、内圈；内置项写名字，自己加的写 { 名字, 命令 }）交给 Lua 存回 context-menu.json（type desktopMenu，格式没变）。
+  // 还没填好的格子（网址、命令空着）只在页面里，填了才存；Lua 存好回来的那份和刚交出去的一样时，页面上的这份（连同没填好的）留着不重建。
+  const WMAX = { out: 10, in: 4 }, WMIN = { out: 3, in: 0 }, WKEYS = { out: '1234567890', in: 'QWER' };
+  const WGEO = { out: [72, 144], in: [36, 70] }, WC = 150, RING = { out: '外圈', in: '内圈' };
+  let W = null, wSent = null, wSel = { ring: 'out', i: 0 }, wMsg = '', wDrag = null, wJust = false;
+  const wm = () => (S.desktop && S.desktop.menu) || {};
+  const catBy = () => Object.fromEntries((wm().catalog || []).map(c => [c.key, c]));
+  const baseName = p => String(p || '').replace(/\/+$/, '').split('/').pop().replace(/\.app$/i, '');
+  const appOf = p => (wm().apps || []).find(a => a.path === p);
+  const shortUrl = u => String(u || '').replace(/^[a-z][\w+.-]*:\/\//i, '').replace(/^www\./, '').split(/[/?#]/)[0] || baseName(u);
+  // 自己加的格子：命令是 gesture:… / open:<应用> / open:<网址或文件> / 别的夏目命令
+  function wFromRow(r) {
+    if (r.t === 'item') return { k: 'item', key: r.key };
+    if (r.t === 'bad') return { k: 'bad', key: r.key };
+    const c = String(r.cmd || ''), o = { name: r.name || '', sub: r.sub || '' };
+    if (c.startsWith('gesture:')) return Object.assign(o, { k: 'gesture', g: c.slice(8) });
+    if (c.startsWith('open:')) {
+      const t = c.slice(5), app = /\.app\/*$/i.test(t) || (!t.includes('/') && !/^[a-z][\w+.-]*:/i.test(t) && !t.startsWith('~'));
+      return Object.assign(o, app ? { k: 'app', path: t } : { k: 'url', url: t });
+    }
+    return Object.assign(o, { k: 'cmd', cmd: c });
+  }
+  function wFromState(m) {
+    const out = [], inn = [];
+    let cut = false;
+    for (const r of (Array.isArray(m.rows) ? m.rows : [])) { if (r.t === 'sep') cut = true; else (cut ? inn : out).push(wFromRow(r)); }
+    return { out, in: inn };
+  }
+  // 自己加的格子没写名字时用的名字（动作名、应用名、网址的域名、命令本身）
+  const wAuto = e => e.k === 'gesture' ? (e.g || '') : e.k === 'app' ? ((appOf(e.path) || {}).name || baseName(e.path)) : e.k === 'url' ? shortUrl(e.url) : e.k === 'cmd' ? (e.cmd || '') : '';
+  const wCmd = e => e.k === 'gesture' ? (e.g ? 'gesture:' + e.g : '') : e.k === 'app' ? (e.path ? 'open:' + e.path : '') : e.k === 'url' ? (e.url ? 'open:' + e.url : '') : (e.cmd || '');
+  const wLabel = e => {
+    if (e.k === 'item') { const c = catBy()[e.key]; return c ? (c.short || c.label) : e.key; }
+    if (e.k === 'bad') return e.key;
+    return e.name || wAuto(e) || ({ gesture: '动作', app: '应用', url: '网址', cmd: '命令' })[e.k];
+  };
+  const wPending = e => e.k !== 'item' && e.k !== 'bad' && !wCmd(e);
+  const wOne = e => {
+    if (e.k === 'item' || e.k === 'bad') return e.key;
+    const cmd = wCmd(e);
+    if (!cmd) return null;
+    const o = { name: e.name || wAuto(e) || cmd, command: cmd };
+    if (e.sub) o.description = e.sub;
+    return o;
+  };
+  const wList = w => { const a = w.out.map(wOne).filter(Boolean), b = w.in.map(wOne).filter(Boolean); return b.length ? a.concat(['-'], b) : a; };
+  // 只在 Lua 送来新的一份时对一次（页面自己重画时 S 还是旧的，不能拿它冲掉刚改的）
+  let wFrom = null;
+  function wSync(m) {
+    if (m !== wFrom || !W) {
+      wFrom = m;
+      const fresh = wFromState(m), sig = JSON.stringify(wList(fresh));
+      if (!W || sig !== wSent) { W = fresh; wSent = sig; }
+    }
+    if (!W[wSel.ring][wSel.i]) wSel = W[wSel.ring].length ? { ring: wSel.ring, i: W[wSel.ring].length - 1 } : { ring: 'out', i: 0 };
+  }
+  function wSave(msg) {
+    const list = wList(W);
+    wSent = JSON.stringify(list); wMsg = msg || '';
+    post({ type: 'desktopMenu', value: list });
+    redraw();
+  }
+  const wSay = t => { wMsg = t; redraw(); };
+  const wWhere = (ring, i) => `${RING[ring]}第 ${i + 1} 格`;
+  // 内置项一样的只能放一格（右键时第二个不显示）：在哪儿
+  const wFind = key => { for (const r of ['out', 'in']) { const i = W[r].findIndex(e => e.k === 'item' && e.key === key); if (i >= 0) return { ring: r, i }; } return null; };
+  const wNew = k => k === 'gesture' ? { k, g: (wm().gestures || [])[0] || '', name: '' } : k === 'app' ? { k, path: ((wm().apps || [])[0] || {}).path || '', name: '' } :
+    k === 'url' ? { k, url: '', name: '' } : k === 'cmd' ? { k, cmd: '', name: '' } : { k: 'item', key: k };
+  // 「做什么」下拉、「可选功能」共用的分组：照预览的顺序（她、专注和休息、语音、档位、动作、打开、其他）；自带的按 catalog 的 group 归组，
+  // 认不得的组名排在「其他」前面；动作、打开、自己写命令是自己加的格子
+  const WGROUPS = ['她', '专注和休息', '语音', '档位', '动作', '打开', '其他'];
+  function wGroups(withHave) {
+    const have = new Set(W.out.concat(W.in).filter(e => e.k === 'item').map(e => e.key)), by = {};
+    for (const c of (wm().catalog || [])) (by[c.group || '其他'] = by[c.group || '其他'] || []).push([c.key, c.label, withHave && have.has(c.key)]);
+    by['动作'] = (by['动作'] || []).concat([['gesture', '她做一个动作']]);
+    by['打开'] = (by['打开'] || []).concat([['app', '打开一个应用'], ['url', '打开网址或文件']]);
+    by['其他'] = (by['其他'] || []).concat([['cmd', '夏目命令（自己写）']]);
+    const names = WGROUPS.slice(0, -1).concat(Object.keys(by).filter(g => !WGROUPS.includes(g)), ['其他']);
+    return names.filter(g => by[g] && by[g].length).map(g => ({ g, items: by[g] }));
+  }
+
+  // ---- 轮盘（SVG 字符串；拖的时候只换 #mwheel 里面，不重画整页）
+  const wpt = (r, a) => [WC + r * Math.cos(a), WC + r * Math.sin(a)];
+  const n2 = x => Math.round(x * 100) / 100;
+  const warc = (r0, r1, a0, a1) => {
+    if (a1 - a0 >= 2 * Math.PI - 1e-6) return `M${WC + r1} ${WC}A${r1} ${r1} 0 1 1 ${WC - r1} ${WC}A${r1} ${r1} 0 1 1 ${WC + r1} ${WC}Z` +
+      `M${WC + r0} ${WC}A${r0} ${r0} 0 1 0 ${WC - r0} ${WC}A${r0} ${r0} 0 1 0 ${WC + r0} ${WC}Z`;
+    const [x0, y0] = wpt(r1, a0), [x1, y1] = wpt(r1, a1), [x2, y2] = wpt(r0, a1), [x3, y3] = wpt(r0, a0), b = a1 - a0 > Math.PI ? 1 : 0;
+    return `M${n2(x0)} ${n2(y0)}A${r1} ${r1} 0 ${b} 1 ${n2(x1)} ${n2(y1)}L${n2(x2)} ${n2(y2)}A${r0} ${r0} 0 ${b} 0 ${n2(x3)} ${n2(y3)}Z`;
+  };
+  // 格子上的字（和 natsume-desktop/menu.html 一样按宽度算：汉字 1、字母数字 0.6）：5 个字宽以内一行，带空格的在空格处断两行，长的截掉加「…」
+  const wWid = t => [...t].reduce((n, c) => n + (c.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0);
+  const wFit = (t, max) => { if (wWid(t) <= max) return t; let o = ''; for (const c of t) { if (wWid(o + c) > max - 1) break; o += c; } return o + '…'; };
+  // 内圈只有 34 宽：一行 3 个字宽，长的断两行
+  const wParts = (name, max = 5) => {
+    if (wWid(name) <= max) return [name];
+    if (name.includes(' ')) return [wFit(name.slice(0, name.indexOf(' ')), max + 1), wFit(name.slice(name.indexOf(' ') + 1), max + 1)];
+    if (max >= 5) return [wFit(name, 5.5)];
+    let a = '';
+    for (const c of name) { if (wWid(a + c) > max) break; a += c; }
+    return [a, wFit(name.slice(a.length), max + 1)];
+  };
+  function wheelSvg() {
+    let s = '';
+    const hit = wDrag && wDrag.hit;
+    const ring = r => {
+      const items = W[r], [r0, r1] = WGEO[r];
+      if (!items.length) { s += `<circle cx="${WC}" cy="${WC}" r="${r1}" class="wempty"></circle>`; return; }
+      const step = 2 * Math.PI / items.length, start = -Math.PI / 2 - step / 2;
+      items.forEach((e, i) => {
+        const a0 = start + i * step, a1 = a0 + step, mid = (a0 + a1) / 2, on = wSel.ring === r && wSel.i === i, name = wLabel(e);
+        const drop = hit && hit.kind === 'on' && hit.ring === r && hit.i === i;
+        s += `<path d="${warc(r0, r1, a0, a1)}" class="wseg${on ? ' sel' : ''}${drop ? ' drop' : ''}${wPending(e) ? ' pend' : ''}${e.k === 'bad' ? ' bad' : ''}" ` +
+          `data-w="${r}:${i}" tabindex="0" role="option" aria-selected="${on}" aria-label="${esc(wWhere(r, i) + '：' + name)}"></path>`;
+        const [lx, ly] = wpt((r0 + r1) / 2, mid), parts = wParts(name, r === 'in' ? 3 : 5);
+        parts.forEach((t, k) => { s += `<text x="${n2(lx)}" y="${n2(ly + 3 + (k - (parts.length - 1) / 2) * 14)}" class="wlbl${on ? ' sel' : ''}">${esc(t)}</text>`; });
+        const [nx, ny] = r === 'in' ? wpt((r0 + r1) / 2, mid + step * 0.36) : wpt(r1 - 8, mid);   // 内圈窄，键放在字旁边（同 menu.html）
+        s += `<text x="${n2(nx)}" y="${n2(ny)}" class="wnum${on ? ' sel' : ''}">${WKEYS[r][i] || ''}</text>`;
+      });
+    };
+    ring('out'); ring('in');
+    if (hit && hit.kind === 'ins') {        // 插进去的位置：两格之间一条墨绿粗线
+      const n = Math.max(W[hit.ring].length, 1), step = 2 * Math.PI / n, a = -Math.PI / 2 - step / 2 + hit.i * step, [r0, r1] = WGEO[hit.ring];
+      const [x0, y0] = wpt(r0 + 3, a), [x1, y1] = wpt(r1 - 3, a);
+      s += `<line x1="${n2(x0)}" y1="${n2(y0)}" x2="${n2(x1)}" y2="${n2(y1)}" class="wins"></line>`;
+    }
+    return s + `<circle cx="${WC}" cy="${WC}" r="34" class="whub"></circle><text x="${WC}" y="${WC}" class="whubt">夏目</text>`;
+  }
+  // 右边：选中的那一格
+  function wPane() {
+    const m = wm(), e = W[wSel.ring][wSel.i];
+    const row = (k, ctl) => `<div class="item wrow"><div class="nm">${k}</div><div class="ctl">${ctl}</div></div>`;
+    if (!e) return row('这一格', '<span class="unit">点左边轮盘里的一格来改它。</span>');
+    const cur = e.k === 'item' ? e.key : e.k === 'bad' ? 'bad:' + e.key : e.k;
+    const opts = (e.k === 'bad' ? `<option value="${esc(cur)}" selected>${esc(e.key)}（这台不认识）</option>` : '') +
+      wGroups(false).map(g => `<optgroup label="${esc(g.g)}">` + g.items.map(([k, n]) =>
+        `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(n)}${['gesture', 'app', 'url', 'cmd'].includes(k) ? '…' : ''}</option>`).join('') + '</optgroup>').join('');
+    const select = (f, options) => `<span class="sel"><select data-wf="${f}">${options}</select></span>`;
+    let extra = '';
+    if (e.k === 'gesture') {
+      const all = m.gestures || [], gs = all.slice();
+      if (e.g && !gs.includes(e.g)) gs.unshift(e.g);
+      extra = row('哪个动作', gs.length ? select('g', gs.map(g => `<option value="${esc(g)}"${g === e.g ? ' selected' : ''}>${esc(g)}${all.includes(g) ? '' : '（动作包里没有）'}</option>`).join(''))
+        : '<span class="unit">她现在的动作包没有能做的动作</span>');
+    }
+    if (e.k === 'app') {
+      const apps = (m.apps || []).slice();
+      if (e.path && !apps.some(a => a.path === e.path)) apps.unshift({ name: baseName(e.path) + '（这台没装）', path: e.path });
+      extra = row('哪个应用', apps.length ? select('app', apps.map(a => `<option value="${esc(a.path)}"${a.path === e.path ? ' selected' : ''}>${esc(a.name)}</option>`).join(''))
+        : '<span class="unit">没读到本机的应用</span>');
+    }
+    if (e.k === 'url') extra = row('网址或文件', `<input class="txt mono" data-wf="url" value="${esc(e.url)}" placeholder="https://… 或 ~/Documents/…">`);
+    if (e.k === 'cmd') extra = row('夏目命令', `<input class="txt mono" data-wf="cmd" value="${esc(e.cmd)}" placeholder="比如 study:50">`);
+    const custom = !['item', 'bad'].includes(e.k), c = e.k === 'item' ? catBy()[e.key] : null;
+    return row('位置', `<span>${wWhere(wSel.ring, wSel.i)}（键 ${WKEYS[wSel.ring][wSel.i] || '无'}）</span>`) + row('做什么', select('kind', opts)) + extra +
+      row('显示的名字', custom ? `<input class="txt" data-wf="name" value="${esc(e.name)}" placeholder="${esc(wAuto(e) || '格子上写的字')}">` +
+        (wPending(e) ? '<span class="unit">填好上面那格才存</span>' : '')
+        : `<span>${esc(wLabel(e))}</span><span class="unit">${e.k === 'bad' ? '这台不认识，右键时不显示' : '（自带的，按状态换字）'}</span>`) +
+      (c && c.desc && c.desc !== c.label ? row('说明', `<span class="unit">${esc(c.desc)}</span>`) : '') +
+      row('挪', `<button class="btn" data-wmove="ccw">逆时针</button><button class="btn" data-wmove="cw">顺时针</button>` +
+        `<button class="btn" data-wmove="ring">挪到${wSel.ring === 'out' ? '内圈' : '外圈'}</button><button class="btn danger" data-wmove="del">删掉这一格</button>`);
+  }
+  function menuHtml(m) {
+    if (!m) return '';
+    wSync(m);
+    const pal = wGroups(true).map(g => `<div class="g"><span>${esc(g.g)}</span>` +
+      g.items.map(([k, n, h]) => `<span class="chip${h ? ' have' : ''}" data-wk="${esc(k)}"${h ? ' title="已经在轮盘上"' : ''}>${esc(n)}</span>`).join('') + '</div>').join('');
+    const over = W.in.length > WMAX.in ? '<span class="no">内圈超过 4 格，右键时多的不显示</span>' : '';
+    return `<div class="weditor"><div class="wkb" data-find="desktop.menu" data-name="快捷轮盘"><svg class="wheel" id="mwheel" viewBox="0 0 300 300" role="listbox" aria-label="快捷轮盘，点一格编辑">${wheelSvg()}</svg>` +
+      `<div class="counts"><span>外圈 <b>${W.out.length}</b> / 10 格</span><span>内圈 <b>${W.in.length}</b> / 4 格</span><span>数字是键盘上按的键</span>${over}</div></div>` +
+      `<div class="wpane" aria-live="polite">${wPane()}</div></div>` +
+      `<div class="tools"><button class="btn" data-wact="addOut">外圈加一格</button><button class="btn" data-wact="addIn">内圈加一格</button>` +
+      `<button class="btn" data-act="menuReset">回到出厂</button>${m.factory ? '<span class="unit">现在用的是出厂那份</span>' : ''}<span class="unit wmsg">${esc(wMsg)}</span></div>` +
+      (S.errors['desktop.menu'] ? `<div class="err">${esc(S.errors['desktop.menu'])}</div>` : '') +
+      '<div class="note">外圈 3 到 10 格、内圈 0 到 4 格。改了马上存进 context-menu.json，下次右键就是新的。</div>' +
+      '<div class="grp">可选功能 <span>· 拖到轮盘上：落在一格中间就换掉它，落在两格之间的线上就插进去；轮盘上的格子也能拖着挪，拖出轮盘松手就删掉</span></div>' +
+      `<div class="pal">${pal}</div>`;
+  }
+  // ---- 改：点格子选中、右边各项、挪、加、拖
+  function wSet(i, e, ring) {   // 把 W[ring][i] 换成 e；内置项已经在别的格子里就不换
+    ring = ring || wSel.ring;
+    if (e.k === 'item') {
+      const at = wFind(e.key);
+      if (at && !(at.ring === ring && at.i === i)) { wSay(`「${wLabel(e)}」已经在${wWhere(at.ring, at.i)}了，拖那一格去挪。`); return false; }
+    }
+    W[ring][i] = e; return true;
+  }
+  function wKind(v) {
+    if (v.startsWith('bad:')) return;
+    const e = wNew(v);
+    if (wSet(wSel.i, e)) wSave(wPending(e) ? '这一格填好才存。' : '');
+  }
+  function wField(f, v) {
+    const e = W[wSel.ring][wSel.i];
+    if (!e) return;
+    const auto = wAuto(e);
+    if (f === 'name') e.name = v.trim();
+    else if (f === 'g' || f === 'app' || f === 'url' || f === 'cmd') {
+      if (e.name && e.name === auto) e.name = '';            // 名字原来是自动起的：跟着换
+      e[f === 'app' ? 'path' : f] = v.trim();
+    }
+    wSave();
+  }
+  function wMove(how) {
+    const r = wSel.ring, list = W[r], i = wSel.i;
+    if (!list[i]) return;
+    if (how === 'cw' || how === 'ccw') {
+      if (list.length < 2) return;
+      const j = (i + (how === 'cw' ? 1 : -1) + list.length) % list.length;
+      [list[i], list[j]] = [list[j], list[i]]; wSel = { ring: r, i: j }; return wSave();
+    }
+    if (how === 'ring') {
+      const to = r === 'out' ? 'in' : 'out';
+      if (W[to].length >= WMAX[to]) return wSay(`${RING[to]}满了（最多 ${WMAX[to]} 格）。`);
+      if (list.length <= WMIN[r]) return wSay(`${RING[r]}至少留 ${WMIN[r]} 格。`);
+      W[to].push(list.splice(i, 1)[0]); wSel = { ring: to, i: W[to].length - 1 }; return wSave();
+    }
+    if (how === 'del') {
+      if (list.length <= WMIN[r]) return wSay(`${RING[r]}至少留 ${WMIN[r]} 格。`);
+      list.splice(i, 1); wSel = list.length ? { ring: r, i: Math.min(i, list.length - 1) } : { ring: 'out', i: 0 }; return wSave();
+    }
+  }
+  function wAdd(r) {
+    if (W[r].length >= WMAX[r]) return wSay(`${RING[r]}满了（最多 ${WMAX[r]} 格）。`);
+    const free = (wm().catalog || []).find(c => !wFind(c.key));       // 先放一个还没用上的自带功能，再在右边改成想要的
+    W[r].push(free ? { k: 'item', key: free.key } : wNew('app'));
+    wSel = { ring: r, i: W[r].length - 1 }; wSave();
+  }
+  function wPick(w) { const [r, i] = w.split(':'); if (!W || !W[r] || !W[r][+i]) return; wSel = { ring: r, i: +i }; wMsg = ''; redraw(); }
+  // 落点：按到圆心的距离和角度算在哪一圈、哪一格、格子中间还是分界线上；圈外远一点是「拖出去」
+  function wHit(x, y) {
+    const svg = document.getElementById('mwheel');
+    if (!svg || !svg.getBoundingClientRect) return null;
+    const b = svg.getBoundingClientRect(), k = 300 / (b.width || 300), dx = (x - b.left) * k - WC, dy = (y - b.top) * k - WC, d = Math.hypot(dx, dy);
+    const r = d >= WGEO.out[0] - 2 && d <= WGEO.out[1] + 14 ? 'out' : d >= WGEO.in[0] - 2 && d < WGEO.out[0] - 2 ? 'in' : null;
+    if (!r) return d > WGEO.out[1] + 14 ? { kind: 'away' } : null;
+    const n = W[r].length;
+    if (!n) return { kind: 'ins', ring: r, i: 0 };
+    const step = 2 * Math.PI / n;
+    let a = Math.atan2(dy, dx) + Math.PI / 2 + step / 2;
+    a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const i = Math.min(n - 1, Math.floor(a / step)), f = a / step - i, edge = 0.22;
+    if (f < edge) return { kind: 'ins', ring: r, i };
+    if (f > 1 - edge) return { kind: 'ins', ring: r, i: i + 1 };
+    return { kind: 'on', ring: r, i };
+  }
+  function wDrawWheel() { const svg = document.getElementById('mwheel'); if (svg) svg.innerHTML = wheelSvg(); }
+  function wGhost(x, y, text, del) {
+    const g = document.getElementById('mghost');
+    if (!g) return;
+    if (text == null) { g.hidden = true; return; }
+    g.hidden = false; g.className = 'ghost' + (del ? ' del' : ''); g.textContent = text;
+    if (g.style) { g.style.left = x + 'px'; g.style.top = y + 'px'; }
+  }
+  function wDrop(d) {
+    const h = d.hit;
+    if (!h) return;
+    if (h.kind === 'away') {                              // 拖出轮盘：删掉（从「可选功能」拖出来又放在外面的不算）
+      if (!d.src) return;
+      if (W[d.src.ring].length <= WMIN[d.src.ring]) return wSay(`${RING[d.src.ring]}至少留 ${WMIN[d.src.ring]} 格。`);
+      const [gone] = W[d.src.ring].splice(d.src.i, 1);
+      wSel = W[d.src.ring].length ? { ring: d.src.ring, i: Math.min(d.src.i, W[d.src.ring].length - 1) } : { ring: 'out', i: 0 };
+      return wSave(`删掉了「${wLabel(gone)}」。`);
+    }
+    if (!d.src) {                                          // 从「可选功能」拖进来
+      if (h.kind === 'on') { if (wSet(h.i, d.item, h.ring)) { wSel = { ring: h.ring, i: h.i }; wSave(wPending(d.item) ? '这一格填好才存。' : ''); } return; }
+      if (W[h.ring].length >= WMAX[h.ring]) return wSay(`${RING[h.ring]}满了（最多 ${WMAX[h.ring]} 格）。`);
+      if (d.item.k === 'item') { const at = wFind(d.item.key); if (at) return wSay(`「${wLabel(d.item)}」已经在${wWhere(at.ring, at.i)}了，拖那一格去挪。`); }
+      W[h.ring].splice(h.i, 0, d.item); wSel = { ring: h.ring, i: h.i }; return wSave(wPending(d.item) ? '这一格填好才存。' : '');
+    }
+    const from = W[d.src.ring];                            // 轮盘里挪
+    if (h.kind === 'on') {
+      if (h.ring === d.src.ring && h.i === d.src.i) return;
+      const to = W[h.ring], t = to[h.i]; to[h.i] = from[d.src.i]; from[d.src.i] = t;
+      wSel = { ring: h.ring, i: h.i }; return wSave();
+    }
+    if (h.ring !== d.src.ring) {
+      if (W[h.ring].length >= WMAX[h.ring]) return wSay(`${RING[h.ring]}满了（最多 ${WMAX[h.ring]} 格）。`);
+      if (from.length <= WMIN[d.src.ring]) return wSay(`${RING[d.src.ring]}至少留 ${WMIN[d.src.ring]} 格。`);
+    } else if (h.i === d.src.i || h.i === d.src.i + 1) return;   // 插回原处：没变
+    let at = h.i;
+    const [it] = from.splice(d.src.i, 1);
+    if (h.ring === d.src.ring && d.src.i < at) at--;
+    W[h.ring].splice(at, 0, it); wSel = { ring: h.ring, i: at }; wSave();
+  }
+  function wStart(e, t) {
+    if (e.button != null && e.button !== 0) return;
+    wDrag = null;
+    if (t.dataset.w != null) { const [r, i] = t.dataset.w.split(':'); const it = W && W[r] && W[r][+i]; if (it) wDrag = { src: { ring: r, i: +i }, item: it }; }
+    else if (t.dataset.wk != null) { const k = t.dataset.wk; wDrag = { src: null, item: catBy()[k] ? { k: 'item', key: k } : wNew(k) }; }
+    if (wDrag) Object.assign(wDrag, { x0: e.clientX, y0: e.clientY, moved: false, hit: null });
+  }
+  document.addEventListener('pointermove', e => {
+    if (!wDrag) return;
+    if (!wDrag.moved && Math.hypot(e.clientX - wDrag.x0, e.clientY - wDrag.y0) < 5) return;
+    wDrag.moved = true;
+    if (e.preventDefault) e.preventDefault();
+    const h = wHit(e.clientX, e.clientY), del = !!(h && h.kind === 'away' && wDrag.src);
+    wDrag.hit = h;
+    wGhost(e.clientX, e.clientY, del ? `松手删掉「${wLabel(wDrag.item)}」` : wLabel(wDrag.item), del);
+    wDrawWheel();
+  });
+  document.addEventListener('pointerup', () => {
+    const d = wDrag;
+    if (!d) return;
+    wDrag = null; wGhost();
+    if (!d.moved) return;                                  // 没拖：交给 click（选中那一格）
+    wJust = true;                                          // 这次松手要是引起一下 click，不算选中（click 里用掉；没来的话下次按下时清掉）
+    wDrawWheel();
+    wDrop(d);
+  });
+  // ---- 按目录画（PRO-662；11-07 晚用户：每个插件的配置项都在设置里能改）
+  // S.pages = 每页 { id, title, note, category, groups: [{ id, name, note, items, entries }] }（panel.lua 照 settings-catalog.json 排好）。
+  // entries 是这一组从上往下画的东西：{ key } 设置项（详情在 items 里）、{ block, after } 单独画的块（见 blockHtml）；CTL[键] 换掉那一项的控件。
+  const VALUES = {};
+  const onoffKV = (key, on) => seg(key, on ? 'on' : 'off', [['on', '开'], ['off', '关']]);
+  const CTL = {
+    'ask.model': m => `<span class="sel"><select data-key="ask.model">${((S.ask || {}).models || [m.value]).map(x => `<option${x === m.value ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></span>`,
+    'desktop.focus': m => onoffKV('desktop.focus', m.value !== false) + `<button class="btn" data-act="focusHelp">怎么配</button>`,
+  };
+  const ctlOf = m => CTL[m.key] ? CTL[m.key](m) : ctlFor(m);
+  // 表格行的身份（PRO-394）：data-tbl 记是哪张表，data-row 记这张表里的主键（快捷指令、预设的「说」，中文应用别名的应用名，应用别名的应用）；
+  // 重画后 rowId 按它找回高亮的那行。主键空着（刚加的空行）或同一张表里重名的不给 data-row，按没有身份的行处理。
+  // data-rec 记这一行的全部内容（第一项是主键）：没有身份的表格行靠它认是不是同一条。两行都「没有身份」不等于是同一条，
+  // 重名的几条里同一位置换进来的另一条不能接着高亮（MBP M1 黑盒 414a6bf6 独立审查）
+  const REC = {
+    sc: c => [c.say, kindOf(c.do), (c.do || {})[kindOf(c.do)], c.reply],
+    la: x => [x.name, x.words],
+    preset: p => [p.say, p.hint],
+    app: x => [x.name, ...(x.aliases || [])],
+  };
+  const recOf = (tbl, x) => JSON.stringify(REC[tbl](x).map(v => String(v ?? '').trim()));
+  const keyOf = (tbl, x) => String(REC[tbl](x)[0] ?? '').trim();
+  // 计数用 Map：普通对象会把 constructor、toString 这类名字当成继承来的属性，这些名字的行就拿不到身份
+  function tblRows(tbl, list) {
+    const n = new Map();
+    list.forEach(x => { const k = keyOf(tbl, x); if (k) n.set(k, (n.get(k) || 0) + 1); });
+    return x => {
+      const k = keyOf(tbl, x);
+      return ` data-tbl="${tbl}"` + (k && n.get(k) === 1 ? ` data-row="${esc(k)}"` : '') + ` data-rec="${esc(recOf(tbl, x))}"`;
+    };
+  }
+  // 单独画的块（settings-catalog.json 里的「块:标识」，PRO-662）：表格、按钮这类不是单个设置项的，按块的标识画，不按页名（以前按页名挂在 custom() 里，分 top / bottom / after）。
+  // 行块画出来是一行或几行 .item，和前后的设置项放在同一个 .items 里；RAW_BLOCK 里的整块自己带表格、小标题，单独放。返回空字符串就是这会儿不画（插件没起来、状态还没到）。
+  const RAW_BLOCK = new Set(['preview', 'shortcuts', 'apps', 'launcher.alias', 'plugins', 'chat.memory', 'presets', 'desktop.menu']);
+  // blk：groupHtml 正在画的这一块的 entry（Lua 给的 localOnly 在上面）；只给单独画的行打「仅本机」，搜索时（customRows）是 null
+  let blk = null;
+  function blockHtml(id) {
+    const s = S, n = s.natsume || {}, v = s.voice || {}, l = s.listen || {}, m = s.llm || { presets: [] }, c = s.chat || { items: [] }, ln = s.launcher || { alias: [] }, d = s.desktop;
+    const lo = { local: !!(blk && blk.localOnly) };
+    const apps = (s.apps || []).filter(x => !appFilter || (x.name + ' ' + x.aliases.join(' ')).toLowerCase().includes(appFilter.toLowerCase()));
+    const keyRow = (id, name, k) => {
+      const st = !k.stored ? '<span class="no">没存</span>' : k.test === 'ok' ? '<span class="ok">已存 · 能用</span>' :
+        k.test === 'bad' ? '<span class="no">已存 · 对方不认</span>' : k.test === 'net' ? '<span class="warn">已存 · 连不上</span>' :
+        k.test === 'testing' ? '<span class="unit">在测…</span>' : '<span>已存</span>';
+      // 「配置密钥 / 更换密钥」（#232）：Lua 弹系统的密码框，密钥不经过这个网页；存的结果（note）写在下面，没存上用错误色。
+      // 「测一下」排在前面：键盘在这行按回车按的是第一个按钮，存了的行回车照旧是测一下，不弹框
+      return `<div class="item" data-find="key:${id}"><div class="nm">${esc(name)}${lo.local ? LOCAL_TAG : ''}<small>钥匙串 · ${esc(k.service)}</small></div><div><div class="ctl">${st}` +
+        (k.stored ? `<button class="btn" data-test="${id}">测一下</button>` : '') +
+        `<button class="btn" data-setkey="${id}">${k.stored ? '更换密钥' : '配置密钥'}</button></div>` +
+        (k.note ? `<div class="note${k.bad ? ' no' : ''}">${esc(k.note)}</div>` : '') + `</div></div>`;
+    };
+    // 系统授权（PRO-417）：只有点按钮才向系统申请，打开页面、后台刷新都不申请
+    const permRow = (entity, name) => {
+      const msg = (s.permissionMessages || {})[entity], fix = PRIVACY_FIX.has((s.permissionStatus || {})[entity]);
+      // 点过「授权并刷新」、回来是拒绝或只有写入（PRO-663 方案 5）：原因和「打开系统设置」放进行内提示，键盘 ↩ 按的就是它（和麦克风那一行一样；
+      // 放在 ctl 里当第二个按钮时 ↩ 按到「授权并刷新」，某台 Mac 黑盒 760ff089 G1.5）。已给的、系统限制的（打开也改不了）不给
+      const hint = fix ? hintHtml(esc(msg || ''), `<button class="btn" data-act="privacy" data-what="${entity}">打开系统设置</button>`, 'warn') : '';
+      return item(name + '权限', fix ? '允许夏目读取本机' + name : msg || '允许夏目读取本机' + name,
+        `<button class="btn" data-act="authorizeRefresh" data-entity="${entity}"${s.requestingPermission ? ' disabled' : ''}>授权并刷新</button>`, null, 'perm.' + entity, null, { hint });
+    };
+    switch (id) {
+      // 本机的外观开关（PRO-663 方案 6）：没存上的原因（Lua 改完读回来比）写在各自那一行，键和页面发的消息一样
+      case 'natsume.scale': return item('大小', '也可以按住 ⌥ 在她身上滚滚轮', `<input type="range" data-key="natsume.scale" min="0.75" max="3" step="0.25" value="${n.scale}"><span class="val">${Number(n.scale).toFixed(2)} 倍</span>`, null, null, null, lo);
+      case 'natsume.mode': return item('位置', '桌面层：在所有窗口后面，说话时浮上来', seg('natsume.mode', n.mode, [['desktop', '桌面层'], ['top', '一直在最前']]), 'natsume.mode', null, null, lo);
+      case 'natsume.muted': return item('出声', '全局：她所有说话都管（聊天、提醒、主动开口）；关掉后只出气泡、动嘴', seg('natsume.muted', n.muted ? 'off' : 'on', [['on', '开'], ['off', '关']]), 'natsume.muted', null, null, lo);
+      case 'natsume.hidden': return item('显示', '', seg('natsume.hidden', n.hidden ? 'hide' : 'show', [['show', '显示'], ['hide', '藏起来']]), 'natsume.hidden', null, null, lo);
+      // 留在原桌面（#152 第二步，11-28）：这台 Mac 自己记，默认开
+      case 'natsume.stayDesktop': return item('留在原桌面', '切换 macOS 桌面时她留在原来的桌面，全屏应用里不出现，那时气泡和提醒看不到、只有声音；在别的桌面叫她（⌘空格、右 ⌥、唤醒词、打开聊天），她搬到你眼前的桌面并留下。只在「一直在最前」时有用，桌面层照旧在每个桌面都出现', seg('natsume.stayDesktop', n.stayDesktop === false ? 'off' : 'on', [['on', '开'], ['off', '关']]), 'natsume.stayDesktop', null, null, lo);
+      // 检查更新并更新（11-08 用户）：拉 GitHub 上的新提交、重载改到的插件；#145 起这台改的共享设置先发布上去，两台改了同一项时选一边
+      case 'update': return item('更新', '设置：这台改的发布上去、别的 Mac 改的合进来，马上生效。代码：拉这台所跟的那条线（main / dev）；没提交的改动不会动', (() => { const u = s.update || {};
+            const cs = u.busy ? [] : (u.conflicts || []);
+            const cut = t => t.length > 60 ? t.slice(0, 59) + '…' : t;
+            const val = (c, j) => j === 'null' ? (c.file === 'settings.json' ? '（回到默认）' : '（删掉了）') : cut(j);
+            return `<button class="btn" data-act="update"${u.busy ? ' disabled' : ''}>${u.busy ? '在更新…' : '检查更新并更新'}</button>` +
+              (u.full && !u.busy ? `<button class="btn" data-act="updateReloadAll">重载 Hammerspoon</button>` : '') +
+              (u.text ? `<span class="unit">${esc(u.text)}</span>` : '') +
+              (cs.length ? `<div class="note conflicts">` + cs.map(c => c.key === '（整个文件）'
+                ? `<div class="conflict">${esc(c.file)}：两边都改了，有一边不是合法的 JSON，没法按项合并，只能整份选一边</div>`
+                : `<div class="conflict">${esc(c.file)} · <b>${esc(c.key)}</b>：这台 <code>${esc(val(c, c.mine))}</code> · GitHub 上 <code>${esc(val(c, c.theirs))}</code></div>`).join('') +
+                `<button class="btn" data-act="updatePrefer" data-v="ours">保留这台的</button><button class="btn" data-act="updatePrefer" data-v="theirs">用 GitHub 上的</button></div>` : ''); })(), null, 'update');
+      // 同步范围（PRO-663 方案 7）：没标「仅本机」的都三台同步；每台各记的照 Lua 给的 localNames 列（和各行的标记同一个来源：settings-manifest.json）
+      case 'sync': { const names = arr(s.localNames);
+        const each = names.length ? `每台各记（各页标了「仅本机」的那些）：${names.map(esc).join('、')}。` : '每台各记：大小、位置、出声、聊天朗读、显隐、家、插件开关。';
+        return item('同步范围', '跟着「检查更新并更新」在几台 Mac 之间同步的', `<span class="unit sync-scope">没标「仅本机」的设置都随你走、三台同步（GitHub 上单独的 prefs 分支，不经过 main / dev）：各页的数字和开关（settings.json）、应用别名和快捷指令（语音词表）、快捷轮盘。口令词表跟着代码走。` +
+            each + `密钥只在本机钥匙串，声纹和系统授权每台各录各给，都不上传。</span>`); }
+      case 'roam.home': return item('家', '每块屏幕各一个，这台 Mac 自己记', `<button class="btn" data-roam="home">现在走回家</button><button class="btn" data-roam="setHome">把她现在站的地方设成家</button>` +
+          ((s.roam || {}).homeMsg ? `<span class="unit">${esc(s.roam.homeMsg)}</span>` : ''), null, 'roam.home', null, lo);
+      case 'perm.events': return permRow('events', '日历');
+      case 'perm.reminders': return permRow('reminders', '提醒事项');
+      case 'voice.cache': return item('语音缓存', '念过的句子存在本机，再念不用等', `<span class="val">${esc(v.cache)}</span><button class="btn" data-act="clearCache">清空</button>`, 'voice.cache', null, null, lo);
+      case 'listen.env': return envRow(l.env, lo);
+      case 'listen.whisper': return whisperRow(l.whisper);
+      case 'listen.vp': return vpRow(l.vp, lo);
+      // 回声消除状态（PRO-663 方案 5）：关着给「去打开」；编不出 micrec 写明缺什么
+      case 'listen.aecStatus': { const a = l.aecStatus;
+        if (!a) return '';
+        const hint = a.text === '已关闭' ? hintHtml('「回声消除」关着，现在用的是 ffmpeg', goBtn('gate:listen.aec', 'find:listen.aecStatus', '去打开'))
+          : /编译失败/.test(a.text || '') ? hintHtml('编 micrec 要 Xcode 命令行工具：在命令行里跑 xcode-select --install', '', 'warn') : '';
+        return item('实际录音方式', '', esc(a.recorder || '未录音') + ' · ' + esc(a.text || ''), null, 'listen.aecStatus', null, { hint }); }
+      // 识别建议第一次打开（PRO-693）：Lua 没改值，先在这一项下面问一次；「取消」在前，键盘在这行按 ␣ / ↩ 按的是它
+      case 'listen.chatFixAsk': return l.chatFixAsk ? item('打开识别建议？', '打开后，每段话说完、你还没按发送，转写的字和最近几句对话就会发给 DeepSeek。只问这一次',
+          '<button class="btn" data-act="chatFixNo">取消</button><button class="btn" data-act="chatFixYes">打开</button>', null, 'listen.chatFixAsk') : '';
+      case 'shortcuts': { const tr = tblRows('sc', s.shortcuts || []); return saveError('vocab.shortcuts') +
+        `<table><thead><tr><th style="width:136px">说</th><th style="width:120px">做</th><th>内容</th><th style="width:120px">回话</th><th style="width:40px"></th></tr></thead><tbody>` +
+        ((s.shortcuts || []).length ? s.shortcuts.map((c, i) => `<tr${tr(c)}><td><input data-sc="${i}" data-f="say" value="${esc(c.say)}"></td>` +
+          `<td><span class="sel" style="display:block"><select data-sc="${i}" data-f="kind" style="min-width:0">${KIND.map(([k, t]) => `<option value="${k}"${kindOf(c.do) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></span></td>` +
+          `<td><input data-sc="${i}" data-f="val" value="${esc((c.do || {})[kindOf(c.do)])}"></td><td><input data-sc="${i}" data-f="reply" value="${esc(c.reply || '')}"></td>` +
+          `<td class="del"><span class="link" data-del-sc="${i}">删</span></td></tr>`).join('')
+          : `<tr><td colspan="5" class="unit" style="padding:8px 0">还没有。点「加一条」。</td></tr>`) +
+        `</tbody></table><div class="tools"><button class="btn" data-act="addShortcut">加一条</button></div>`; }
+      case 'apps': { const tr = tblRows('app', apps); return saveError('vocab.apps') +
+        `<div class="tools"><input class="txt search" id="appq" placeholder="搜应用或别名" value="${esc(appFilter)}"><span class="unit">${(s.apps || []).length} 个应用，常用的在前</span></div>` +
+        `<table><thead><tr><th style="width:224px">应用</th><th>别名</th></tr></thead><tbody>` +
+        apps.slice(0, appLimit).map(x => `<tr${tr(x)}><td class="app">${esc(x.name)}</td><td><input data-app="${esc(x.name)}" value="${esc(x.aliases.join('，'))}" placeholder="—"></td></tr>`).join('') +
+        `</tbody></table>${apps.length > appLimit ? `<div class="more">还有 ${apps.length - appLimit} 个 · <span class="link" data-act="moreApps">都显示</span></div>` : ''}`; }
+      case 'launcher.alias': { const tr = tblRows('la', ln.alias); return (saveError('launcher.appAlias') +
+        `<h3 class="sub">启动器搜索用的中文别名</h3><div class="note">只有中文名的应用，补几个英文、拼音叫法，打字时能搜到（不显示在名字里）。名字按 .app 文件名写。</div>` +
+        `<table><thead><tr><th style="width:224px">应用</th><th>别名（空格分开）</th><th style="width:40px"></th></tr></thead><tbody>` +
+        (ln.alias.length ? ln.alias.map((x, i) => `<tr${tr(x)}><td><input data-la="${i}" data-f="name" value="${esc(x.name)}" placeholder="哔哩哔哩"></td>` +
+          `<td><input data-la="${i}" data-f="words" value="${esc(x.words)}" placeholder="bilibili blbl"></td><td class="del"><span class="link" data-del-la="${i}">删</span></td></tr>`).join('')
+          : `<tr><td colspan="3" class="unit" style="padding:8px 0">还没有。点「加一条」。</td></tr>`) +
+        `</tbody></table><div class="tools"><button class="btn" data-act="addAlias">加一条</button></div>`); }
+      case 'plugins': return pluginsHtml(s.plugins);
+      case 'preview': return previewHtml(s.preview);
+      case 'keys': return s.keys ? keyRow('fish', 'Fish Audio', s.keys.fish) + keyRow('deepseek', 'DeepSeek', s.keys.deepseek) + keyRow('soniox', 'Soniox', s.keys.soniox) : '';
+      case 'files': return s.files ? (
+        item('设置', '', `<button class="btn" data-open="settings">用文本编辑器打开</button><span class="path">${pathHtml(s.files.settings)}</span>`) +
+        item('语音词表', '', `<button class="btn" data-open="vocab">用文本编辑器打开</button><span class="path">${pathHtml(s.files.vocab)}</span>`) +
+        item('日志', '', `<button class="btn" data-open="logs">在访达中打开</button><span class="path">${pathHtml(s.files.logs)}</span>`)) : '';
+      // 聊天朗读（PRO-664）：这台 Mac 自己记，和聊天卡页头的「朗读 开 / 关」是同一个开关
+      case 'chat.read': return item('聊天朗读', '聊天卡里她的回复自动念出来；关掉后只显示文字。只管聊天卡（和卡顶上的「朗读」是同一个开关），要让她整个不出声用下面「全局声音」的「出声」。这台 Mac 自己记',
+          seg('natsume.chatRead', c.read === false ? 'off' : 'on', [['on', '开'], ['off', '关']]), 'natsume.chatRead', null, null, lo);
+      case 'chat.memory': return (
+        `<div class="tools"><button class="btn" data-act="memToggle">${memOpen ? '收起' : '看看她记得什么'}</button>` +
+          `<span class="unit">${lo.local ? LOCAL_TAG : ''}只存在这台 Mac 上；删掉的她就不记得了，也不会再问</span></div>` +
+        (memOpen ? `<h3 class="sub">她记得的事 · ${c.items.length} 条${c.updated ? ' · 最近整理 ' + esc(c.updated) : ''}</h3>` +
+        `<table><thead><tr><th style="width:72px">哪类</th><th>内容</th><th style="width:72px">日期</th><th style="width:40px"></th></tr></thead><tbody>` +
+        (c.items.length ? c.items.map((x, i) => `<tr><td class="unit">${esc(MEMK[x.kind] || x.kind)}</td><td>${esc(x.text)}` +
+          (x.ask && !x.asked ? ' <span class="unit">· 待问</span>' : '') + `</td>` +
+          `<td class="unit">${esc(String(x.date || '').slice(5))}</td><td class="del txt4"><span class="link" data-forget="${i}" data-id="${esc(x.id || '')}">删</span></td></tr>`).join('')
+          : `<tr><td colspan="4" class="unit" style="padding:8px 0">还没有。聊过以后停一阵，她会整理。</td></tr>`) +
+        `</tbody></table>` : '') + `<div class="tools" data-find="chat.remember"><button class="btn" data-act="chatRemember"${(!c.memory || c.busy) ? ' disabled' : ''}>现在整理</button>` +
+        // 「现在整理」不跟着灰的维护操作不同：记忆关着时整理不了，写出原因、给「去打开」（PRO-663 方案 3）
+        (!c.memory ? `<span class="unit">「记住聊过的事」关着，现在整理不了</span>` + goBtn('gate:chat.memory', 'find:chat.remember', '去打开') : '') +
+        (c.msg ? `<span class="unit">${esc(c.msg)}${c.undo ? ' · <span class="link" data-act="chatUndo">撤销</span>' : ''}</span>` : '') +
+        (c.items.length ? `<button class="btn far${forgetArmed ? ' danger' : ''}" data-act="forgetAll">${forgetArmed ? `再点一下，忘掉 ${c.items.length} 条` : '全部忘掉'}</button>` : '') + `</div>`);
+      case 'llm.prefs': return item('偏好', '每次都告诉它', `<textarea data-vocab="llm.preference">${esc(m.preference)}</textarea>`, 'llm.preference') +
+        item('⌘S 存到', '答案卡上按 ⌘S 存整段的文件夹', `<input class="txt" data-vocab="llm.saveTo" value="${esc(m.saveTo)}"><button class="btn" data-act="pickFolder">选文件夹</button>`, 'llm.saveTo');
+      case 'presets': { const tr = tblRows('preset', m.presets || []); return saveError('llm.presets') +
+        `<table><thead><tr><th style="width:144px">说</th><th>提示</th><th style="width:40px"></th></tr></thead><tbody>` +
+        (m.presets || []).map((p, i) => `<tr${tr(p)}><td><input data-preset="${i}" data-f="say" value="${esc(p.say)}"></td><td><input data-preset="${i}" data-f="hint" value="${esc(p.hint)}"></td>` +
+          `<td class="del"><span class="link" data-del-preset="${i}">删</span></td></tr>`).join('') +
+        `</tbody></table><div class="tools"><button class="btn" data-act="addPreset">加一条</button></div>`; }
+    }
+    if (!d) return '';
+    switch (id) {
+      case 'desktop.tier': return item('她说多少', d.tier === 'custom' ? '自定义（单独改过下面的开关）' : '少说点：一小时最多 1 句，只留日程、电量、Claude 等你点头、提醒、催睡',
+          seg('tier', d.tier, [['quiet', '少说点'], ['normal', '平常'], ['more', '多陪']]), 'desktop.mode');   // 档位存在 desktop.mode：没存上写在这一行（PRO-663）
+      case 'desktop.focusHelp': return focusHelp ? FOCUS_HELP.map((t, i) => `<div class="note">${i + 1}. ${esc(t)}</div>`).join('') : '';
+      // 按应用换方式（PRO-663 方案 2）：「按应用换方式」关着时这张表不起作用，各行变淡、照样能改，第一行写明去哪打开；没存上写在「加一行」
+      case 'desktop.apps': { const off = VALUES['desktop.perApp'] === false, apps = d.apps || [];
+        // 从哪来记的是那一行自己（第一个应用那一行；表空着时是「加一行」），「回到」落回那里（某台 Mac 黑盒 c3048c90 退回：以前都记「加一行」）
+        const gate = from => off ? hintHtml('「按应用换方式」关着，这张表现在不起作用', goBtn('gate:desktop.perApp', from, '去打开')) : '';
+        return apps.map((a, i) => item(a.name, a.here ? a.id : a.id + ' · 这台没装', seg('app:' + a.id, a.mode, [['quiet', '安静'], ['normal', '照常'], ['more', '多陪']]) +
+            `<button class="btn" data-app-del="${esc(a.id)}">删</button>`, null, null, null, { off, hint: i === 0 ? gate('key:app:' + a.id) : '' })).join('') +
+          item('加一行', '从最近在前台的应用里挑', `<span class="sel"><select data-app-add="1"><option value="">选一个应用…</option>` +
+            (d.recent || []).filter(r => !apps.some(a => a.id === r.id)).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('') + `</select></span>`,
+            'desktop.appModes', 'apps.add', null, { hint: apps.length ? '' : gate('find:apps.add') }); }
+      case 'desktop.lines': return (
+          `<div class="tools"><button class="btn" data-act="linesToggle">${linesOpen ? '收起' : '看看她说的话'}</button></div>` + saveError('desktop.lineOverrides') +
+          ((linesOpen || searching) ? (d.lines || []).map(l => item(l.label, l.off ? '这句不说' : (l.text !== l.default ? '改过 · 原来：' + l.default : ''),
+            `<input class="txt" data-line="${esc(l.key)}" value="${esc(l.text)}" style="width:300px">` +
+            seg('line:' + l.key, l.off ? 'off' : 'on', [['on', '说'], ['off', '不说']]), null, 'line:' + l.key, 'lines')).join('') : ''));
+      case 'desktop.focusGrid': return (d.grid || []).length ? item('专注格子', '最近 5 周，每完成一次专注记一格；她不会因为格子说话',
+          `<span class="fgrid">${d.grid.map(g => `<i class="l${g.level}" title="${esc(g.date.slice(5))} · ${g.min} 分钟"></i>`).join('')}</span>`) : '';
+      case 'desktop.menu': return menuHtml(d.menu);
+    }
+    return '';
+  }
+
+  // 一组：小标题（有名字才有）+ 照目录的顺序画设置项和块。连着的行（设置项、行块）放进同一个 .items，整块（RAW_BLOCK）单独放。
+  // 设置项按键到 g.items 里找（没声明的、被拿掉的就不画）；块写了「跟着」的，那个设置键不在这页上时不画（以前的 after：家跟着走动）。
+  // here：这页上有的设置键
+  const arr = x => (Array.isArray(x) ? x : []);
+  const entriesOf = g => (Array.isArray(g.entries) ? g.entries : arr(g.items).map(m => ({ key: m.key })));
+  const pageKeys = pg => new Set(arr(pg.groups).flatMap(g => arr(g.items).map(m => m.key)));
+  const pid = pg => (pg ? pg.id || pg.title : undefined);   // 页的标识（PRO-662）；没带 id 的老状态用页名
+  // 跳转行（PRO-662 第 2 步）：settings-catalog.json 里写了「跳」的块。按钮的 data-act 带上块的标识，键盘 ↩ 按的也是它
+  const jumpHtml = e => item(e.name || e.jump.title, e.note || '', `<button class="btn" data-act="jump:${esc(e.block)}">去「${esc(e.jump.title)}」</button>`, null, 'jump:' + e.block);
+  // 插件停了、没起来（PRO-663 方案 4）：Lua 在原来那组、它第一项的位置给一条 { gone: 插件名, state, reason, find }。
+  // 写明停了还是没起来、原值还在，按钮去「系统与维护 › 插件」它那一行（那一行的标识是 plugin:名字）
+  const GONE = { '关了': '停了', '停了': '停了', '跳过': '没起来', '报错': '出错了' };
+  const goneHtml = e => {
+    const st = GONE[e.state] || '停了', why = st !== '停了' && e.reason ? e.reason + '。' : '';
+    return item(`${e.gone} 插件${st}`, why + '这里的设置暂时用不了（原值还在）',
+      goBtn('goto:plugins|plugin:' + e.gone, 'find:' + e.find, '去「插件」打开'), null, e.find);
+  };
+  // 一行受哪个开关管（PRO-663 方案 2）：顺着声明的 dim 往外找，多层的指向最外面那个关着的开关；那个开关不在面板上（插件停了）不算
+  let IDX = {};                       // 设置键 → { page, group, fold, label, dim }：render 时按 S.pages 重建
+  const gateOf = key => {
+    let k = (IDX[key] || {}).dim, out = null;
+    for (let n = 0; k && n < 8; n++) { if (IDX[k] && VALUES[k] === false) out = k; k = (IDX[k] || {}).dim; }
+    return out;
+  };
+  // 要密钥的行（PRO-663 方案 5）：值是这样时要哪把密钥。Lua 查过钥匙串、确实没存（known）才提示，还没查完、钥匙串锁着不提示
+  const NEED = { 'voice.engine': v => v === 'fish' && 'fish', 'listen.asr': v => v === 'soniox' && 'soniox',
+    'listen.deepseek': v => v !== false && 'deepseek', 'listen.chatFix': v => v === true && 'deepseek', 'ask.model': () => 'deepseek' };
+  const KEY_NAME = { fish: 'Fish Audio', deepseek: 'DeepSeek', soniox: 'Soniox' };
+  const WX_COUNT = new Set(['wechat.backlog', 'wechat.glance', 'wechat.report', 'wechat.chat']);   // 要读未读数的微1–微4
+  // 两台改了同一项（PRO-663 方案 6）：提示落在那一行；这页上没有那一行的（插件停了、在别的页）照旧列在页顶
+  const showV = v => v === undefined ? '默认值（文件中已删除）' : JSON.stringify(v);
+  const choiceBtn = (key, c, choice, label) => `<button class="btn" data-choice="${choice}" data-setting="${esc(key)}" data-id="${esc(c.id)}">${label}</button>`;
+  const choiceBtns = (key, c) => choiceBtn(key, c, 'mine', '保留本次修改') + choiceBtn(key, c, 'disk', '保留磁盘值');
+  let drawn = new Set();              // 这次画出来的设置行（render 里清空）：冲突落到行上的就不在页顶重复
+  function rowHint(m, gate) {
+    const c = (S.settingConflicts || {})[m.key], from = 'key:' + m.key;
+    const conflict = c ? hintHtml(`两台改了这一项 · 本次修改 ${esc(showV(c.mine))} · 磁盘上的值 ${esc(showV(c.disk))}`, choiceBtns(m.key, c), 'warn') : '';
+    if (gate) return conflict + hintHtml(`「${esc(IDX[gate].label || gate)}」关着，现在不起作用`, goBtn('gate:' + gate, from, '去打开'));
+    const need = NEED[m.key] && NEED[m.key](m.value), k = need && (S.keys || {})[need];
+    if (k && k.known === true && !k.stored) return conflict + hintHtml(`没存 ${KEY_NAME[need]} 密钥，这一项现在用不了`, goBtn('goto:keys|key:' + need, from, '去配密钥'), 'warn');
+    if (WX_COUNT.has(m.key) && S.desktop && S.desktop.wxReadable === false) return conflict + hintHtml('这台读不到微信 Dock 图标上的未读数，这一项现在不起作用', '', 'warn');
+    const w = m.key === 'listen.wake' && m.value !== false && (S.listen || {}).wakeState;
+    if (w && w !== '在听') return conflict + hintHtml('现在：' + esc(w), /麦克风权限/.test(w) ? '<button class="btn" data-act="privacyMic">打开系统设置</button>' : '',
+      /^(出错了|停了|没有|没在跑)/.test(w) ? 'warn' : '');
+    return conflict;
+  }
+  function groupHtml(g, here) {
+    const es = entriesOf(g);
+    // 这一组全是只存在这台的块（插件开关、动作预览）：「仅本机」标在小标题上，不在每一行上重复（PRO-663 方案 7）
+    const allLocal = es.length > 0 && es.every(e => e.block && e.localOnly);
+    // 小标题带上组的标识（data-grp），跳转过来时滚到这里；折叠的组没有小标题，只有「展开」那一行
+    const head = g.name && !g.fold ? `<div class="grp${g.sub ? ' sub' : ''}" data-grp="${esc(g.id)}">${esc(g.name)}${allLocal ? LOCAL_TAG : ''}${g.note ? ` <span>· ${esc(g.note)}</span>` : ''}</div>` : '';
+    let out = '';
+    const by = new Map(arr(g.items).map(m => [m.key, m]));
+    let run = '';
+    const flush = () => { if (run) out += '<div class="items">' + run + '</div>'; run = ''; };
+    const row = m => {
+      drawn.add(m.key);
+      const gate = gateOf(m.key);   // 总开关关着：这一行淡一点，写明受哪个开关影响、给「去打开」
+      return item(m.label, m.help, ctlOf(m), m.key, null, null, { off: !!gate, local: m.localOnly, hint: rowHint(m, gate) });
+    };
+    for (const e of es) {
+      if (e.key) {
+        const m = by.get(e.key);
+        if (m) { run += row(m); by.delete(e.key); }
+      } else if (e.gone) {
+        run += goneHtml(e);
+      } else if (e.jump) {
+        run += jumpHtml(e);
+      } else if (e.block && !(e.after && !here.has(e.after))) {
+        let h;
+        blk = allLocal ? null : e;
+        try { h = blockHtml(e.block); } finally { blk = null; }
+        if (!h) continue;
+        if (RAW_BLOCK.has(e.block)) { flush(); out += h; } else run += h;
+      }
+    }
+    for (const m of by.values()) run += row(m);   // entries 里没排到的项（Lua 总会排上，只防局部更新换了键）放在组末，不丢
+    flush();
+    if (!out) return '';   // 这会儿一行都画不出来的组（插件没起来）连小标题也不出，不留空组
+    if (!g.fold) return head + out;
+    // 折叠的组（「高级」）：默认只露一行，名字下面列前几项，点「展开」（键盘 ␣ / ↩）才画里面的行。
+    // 里面有一行没存上（设置项、块都算：看画出来的出错行）、或两台改冲突了，自己展开，出错的那一行看得见（PRO-663 方案 6）
+    const auto = out.includes('<div class="err">') || arr(g.items).some(m => (S.settingConflicts || {})[m.key]);
+    if (auto) advAuto.add(g.id);
+    const open = advOpen.has(g.id) || (auto && !advShut.has(g.id)),
+      names = arr(g.items).map(m => m.label).filter(Boolean);
+    const list = names.slice(0, 3).join('、') + (names.length > 3 ? ` 等 ${names.length} 项` : '');
+    return `<div class="items"><div class="item" data-find="adv:${esc(g.id)}"><div class="nm">${esc(g.name || '高级')}<small>${open ? '' : esc(list)}</small></div>` +
+      `<div class="ctl"><button class="btn" data-act="adv:${esc(g.id)}">${open ? '收起' : '展开'}</button></div></div></div>` + (open ? out : '');
+  }
+  // 跳转：去目标那一页，滚到目标那一组，高亮它的第一行；记下从哪来，那一页顶上给「回到」
+  function showGroup(gid) {
+    const h = $.querySelector(`[data-grp="${gid}"]`), r = rows();
+    const i = h && h.compareDocumentPosition ? r.findIndex(x => h.compareDocumentPosition(x) & 4) : -1;   // 4：在小标题后面
+    kb.pane = 'main'; kb.i = i < 0 ? 0 : i; sideBlur(); kbPaint();
+    if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start' });
+  }
+  function jumpTo(b) {
+    let j = null;
+    for (const pg of S.pages || []) for (const g of arr(pg.groups)) for (const e of entriesOf(g)) if (e.block === b && e.jump) j = e.jump;
+    if (!j || !(S.pages || []).some(x => pid(x) === j.page)) return;
+    const from = page;
+    goPage(j.page, true);
+    jumpBack = { page: from, to: j.page, row: `[data-find="jump:${b}"]` };
+    render();
+    showGroup(j.group);
+  }
+  // 回到跳过来的那一行：row 是那一行的选择器（[data-find="…"] / [data-key="…"]，PRO-663 起同一页里也能跳）
+  const rowHas = (x, sel) => !!sel && !!((x.matches && x.matches(sel)) || x.querySelector(sel));
+  function jumpBackGo() {
+    const b = jumpBack;
+    if (!b) return;
+    jumpBack = null;                  // 先清：同一页里跳的（PRO-663），goPage 重画时不再画「回到」
+    goPage(b.page, true);
+    const i = rows().findIndex(x => rowHas(x, b.row));
+    kb.pane = 'main'; kb.i = i < 0 ? 0 : i; kbPaint();
+  }
+  // 块在哪页、哪组（「去配密钥」「去插件页」「去修本机语音环境」的目标）
+  const blockAt = b => { for (const pg of S.pages || []) for (const g of arr(pg.groups)) for (const e of entriesOf(g)) if (e.block === b) return { page: pid(pg), group: g.id, fold: !!g.fold }; return null; };
+  // 行的记号（data-from，或键盘选着的那行的 rowId：key:… / find:…）换成选择器；别的（按名字认的行）回不去，给 null
+  const selOf = f => !f ? null : f.startsWith('key:') ? `[data-key="${f.slice(4)}"]` : f.startsWith('find:') ? `[data-find="${f.slice(5)}"]` : null;
+  // 去某一行（PRO-663：「去打开」「去配密钥」「去「插件」打开」）：at = { page, group, fold }，sel 是那一行的选择器，from 是从哪一行来。
+  // 换到那一页（同一页不换），折着的「高级」先展开，高亮那一行、滚到看得见；记下从哪来，那一页顶上给「回到」，Esc 也回去
+  function goRow(at, sel, from) {
+    if (!at || !(S.pages || []).some(x => pid(x) === at.page)) return;
+    const back = selOf(from), r0 = back ? rows().find(x => rowHas(x, back)) : null, nm = r0 && r0.querySelector('.nm');
+    const label = nm && nm.firstChild ? String(nm.firstChild.textContent || '').trim() : '';
+    const was = page;
+    if (at.fold) advOpen.add(at.group);
+    if (at.page !== page) goPage(at.page, true);
+    jumpBack = { page: was, to: at.page, row: back, label };
+    render();
+    const i = rows().findIndex(x => rowHas(x, sel));
+    kb.pane = 'main'; kb.i = i < 0 ? 0 : i; sideBlur(); kbPaint();
+  }
+
+  // 这一页没画那一行的冲突（在别的页、插件停了）照旧列在页顶；画了的落在那一行（rowHint）
+  function settingConflicts() {
+    return Object.entries(S.settingConflicts || {}).filter(([key]) => !drawn.has(key)).map(([key, c]) =>
+      item(key + ' · 设置冲突', '本次修改 ' + showV(c.mine) + ' · 磁盘上的值 ' + showV(c.disk), choiceBtns(key, c))).join('');
+  }
+
+  function render() {
+    const pages = S.pages || [];
+    IDX = {};
+    for (const pg of pages) for (const g of arr(pg.groups)) for (const m of arr(g.items)) {
+      VALUES[m.key] = m.value;
+      IDX[m.key] = { page: pid(pg), group: g.id, fold: !!g.fold, label: m.label, dim: m.dim };
+    }
+    drawn = new Set();
+    advAuto = new Set();
+    // 上次看的那页：Lua 记的是页的标识；旧版本记的是页名，对得上也认（PRO-662）
+    if (!page || !pages.some(x => pid(x) === page)) page = pid(pages.find(x => pid(x) === S.page || x.title === S.page) || pages[0]);
+    // 目录：页照 settings-catalog.json 的顺序；写了分类的，分类变了先出一行分类名
+    let n = 0, nav = '', cat = null;
+    for (const x of pages) {
+      if (x.category && x.category !== cat) nav += `<div class="g">${esc(x.category)}</div>`;
+      cat = x.category; n++;
+      const on = pid(x) === page;
+      nav += `<a href="#" data-page="${esc(pid(x))}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}><b>${String(n).padStart(2, '0')}</b>${esc(x.title)}</a>`;
+    }
+    document.getElementById('navlist').innerHTML = nav;
+    const cur = pages.find(x => pid(x) === page);
+    if (!cur) { $.innerHTML = pageHtml('设置', '还没有能改的项。', settingConflicts()); return; }
+    const here = pageKeys(cur);
+    const from = jumpBack && jumpBack.to === pid(cur) && pages.find(x => pid(x) === jumpBack.page);
+    // 同一页里跳的（「去打开」上面的总开关）：「回到」写原来那一行的名字
+    const there = from && (pid(from) === pid(cur) ? (jumpBack.label || '原来那一行') : from.title);
+    const back = from ? `<div class="items"><div class="item" data-find="jumpBack"><div class="nm">从「${esc(there)}」跳过来<small>Esc 也能回去</small></div>` +
+      `<div class="ctl"><button class="btn" data-act="jumpBack">回到「${esc(there)}」</button></div></div></div>` : '';
+    const body = arr(cur.groups).map(g => groupHtml(g, here)).join('');   // 先画各组：记下画了哪些行，冲突落不到行上的才放页顶
+    $.innerHTML = pageHtml(cur.title, cur.note, back + settingConflicts() + body);
+  }
+  // 切页：右边换成那一页、回到顶；告诉 Lua 记下来，下次打开回到这页
+  document.getElementById('side').addEventListener('click', e => {
+    const hit = e.target.closest('a[data-hit]');
+    if (hit) {
+      e.preventDefault();
+      const i = +hit.dataset.hit;
+      kbGo(i);
+      document.getElementById('kbres').querySelector(`[data-hit="${i}"]`)?.focus();
+      return;
+    }
+    const a = e.target.closest('a[data-page]');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.page !== page) goPage(a.dataset.page);
+    document.getElementById('navlist').querySelector('a.on')?.focus();
+  });
+
+  // ---- 事件：一律交给 Lua，Lua 改完再 load 回来
+  const vnum = el => { const x = Number(el.value), lo = Number(el.dataset.min), hi = Number(el.dataset.max);
+    if (!isFinite(x) || x < lo || x > hi) { el.classList.add('bad'); return null; } return x; };
+  $.addEventListener('click', e => {
+    const t = e.target, b = t.closest('.seg button');
+    if (b && b.parentElement.dataset.key === 'tier') return post({ type: 'set', key: 'desktop.mode', value: b.dataset.v });
+    if (b && b.parentElement.dataset.key.startsWith('app:')) return postApps(b.parentElement.dataset.key.slice(4), b.dataset.v);
+    if (b && b.parentElement.dataset.key.startsWith('line:')) return postLine(b.parentElement.dataset.key.slice(5), null, b.dataset.v === 'off');
+    if (b && b.parentElement.dataset.key.startsWith('plugin:')) return post({ type: 'plugin', name: b.parentElement.dataset.key.slice(7), on: b.dataset.v === 'on' });
+    if (b && b.parentElement.dataset.key === 'preview:speed') return post({ type: 'preview', act: 'speed', v: Number(b.dataset.v) });   // 动作预览：慢放
+    if (b && b.parentElement.dataset.key === 'preview:loop') return post({ type: 'preview', act: 'loop', v: b.dataset.v === 'on' });    // 动作预览：循环
+    if (b) { const k = b.parentElement.dataset.key; let v = b.dataset.v;
+      if (k === 'natsume.muted') v = v === 'off'; else if (k === 'natsume.hidden') v = v === 'hide';
+      else if (k === 'natsume.stayDesktop' || k === 'natsume.chatRead') v = v === 'on';
+      else if (!k.startsWith('natsume.')) v = typed(k, v);
+      return post({ type: k.startsWith('natsume.') ? 'natsume' : 'set', key: k, value: v }); }
+    if (t.dataset.choice) return post({ type: 'resolveSetting', key: t.dataset.setting, id: t.dataset.id, choice: t.dataset.choice });
+    if (t.dataset.roam) return post({ type: 'roam', act: t.dataset.roam });
+    if (t.dataset.preview) return post({ type: 'preview', act: 'play', name: t.dataset.preview });   // 动作预览：播这一段
+    if (t.dataset.test) return post({ type: 'testKey', name: t.dataset.test });
+    if (t.dataset.setkey) return post({ type: 'promptKey', name: t.dataset.setkey });   // 配置 / 更换密钥（#232）
+    if (t.dataset.vpForget != null) return post({ type: 'vpForget', name: t.dataset.vpForget });   // 声纹：删一个麦克风那份
+    if (t.dataset.open) return post({ type: 'open', what: t.dataset.open });
+    if (t.dataset.delPreset != null) { S.llm.presets.splice(+t.dataset.delPreset, 1); return post({ type: 'vocab', section: 'presets', value: S.llm.presets }); }
+    if (t.dataset.delLa != null) { S.launcher.alias.splice(+t.dataset.delLa, 1); return postAlias(); }
+    if (t.dataset.delSc != null) { S.shortcuts.splice(+t.dataset.delSc, 1); return post({ type: 'vocab', section: 'shortcuts', value: S.shortcuts }); }
+    if (t.dataset.forget != null) return post({ type: 'chatForget', id: t.dataset.id || null, i: +t.dataset.forget + 1 });   // 有 id 按 id 删；Lua 的下标从 1 起
+    const act = t.dataset.act;
+    if (act === 'authorizeRefresh') return post({ type: act, entity: t.dataset.entity });
+    if (act === 'focusHelp') { focusHelp = !focusHelp; return redraw(); }
+    if (act && act.startsWith('adv:')) {   // 「高级」展开 / 收起（PRO-662）；出错自己展开的，点「收起」照样收起（PRO-663）
+      const id = act.slice(4), isOpen = advOpen.has(id) || (advAuto.has(id) && !advShut.has(id));
+      // 只有出错自己展开着的才记「点过收起」，之后不再自己弹开；手工展开又收起的不记，同组以后再出错照样自己展开（第二轮独审）
+      if (isOpen) { advOpen.delete(id); if (advAuto.has(id)) advShut.add(id); } else { advOpen.add(id); advShut.delete(id); }
+      return redraw();
+    }   // 「高级」展开 / 收起（PRO-662）
+    if (act && act.startsWith('jump:')) return jumpTo(act.slice(5));   // 跳转行：去相关的那一页（PRO-662）
+    if (act === 'jumpBack') return jumpBackGo();
+    // 行内提示的按钮（PRO-663）：去那个总开关、去配密钥、去插件页、去修本机语音环境；从哪来按 data-from，没有就用键盘选着的那行
+    if (act && (act.startsWith('gate:') || act.startsWith('goto:'))) {
+      const from = t.dataset.from || rowId(rows()[kb.i]);
+      if (act.startsWith('gate:')) { const k = act.slice(5); return goRow(IDX[k], `[data-key="${k}"]`, from); }
+      const [b, f] = act.slice(5).split('|');
+      return goRow(blockAt(b), `[data-find="${f}"]`, from);
+    }
+    if (act === 'privacyMic') return post({ type: 'openPrivacy', what: 'mic' });
+    if (act === 'privacy') return post({ type: 'openPrivacy', what: t.dataset.what });   // 缺日历、提醒事项权限（合回 PRO-417）   // 缺麦克风权限：打开系统设置那一栏
+    if (act === 'previewStop') return post({ type: 'preview', act: 'stop' });   // 动作预览：停止
+    if (act === 'linesToggle') { linesOpen = !linesOpen; return redraw(); }
+    if (t.dataset.appDel) return postApps(t.dataset.appDel, null);
+    if (t.dataset.w != null) { if (wJust) { wJust = false; return; } return wPick(t.dataset.w); }   // 快捷轮盘：点一格选中（刚拖完松手引起的那下不算）
+    if (t.dataset.wmove) return wMove(t.dataset.wmove);                          // 逆时针 / 顺时针 / 挪到另一圈 / 删掉
+    if (t.dataset.wact) return wAdd(t.dataset.wact === 'addIn' ? 'in' : 'out');   // 外圈 / 内圈加一格
+    if (act === 'chatFixYes') return post({ type: 'set', key: 'listen.chatFix', value: true, confirmed: true });   // 识别建议：确认打开（PRO-693）
+    if (act === 'chatFixNo') return post({ type: 'chatFixCancel' });
+    if (act === 'menuReset') return post({ type: 'desktopMenu', act: 'reset' });
+    if (act === 'updatePrefer') return post({ type: 'updatePrefer', v: t.dataset.v });   // 两台改了同一项：ours / theirs
+    if (act === 'memToggle') { memOpen = !memOpen; return redraw(); }
+    if (act === 'forgetAll') { if (!forgetArmed) { forgetArmed = true; redraw(); setTimeout(() => { if (forgetArmed) { forgetArmed = false; redraw(); } }, 4000); return; }
+      forgetArmed = false; return post({ type: 'chatForget' }); }
+    if (act === 'addPreset') { S.llm.presets.push({ say: '', hint: '' }); redraw(); return $.querySelector(`[data-preset="${S.llm.presets.length - 1}"]`).focus(); }
+    if (act === 'addShortcut') { S.shortcuts.push({ say: '', do: { url: '' }, reply: '' }); redraw(); return $.querySelector(`[data-sc="${S.shortcuts.length - 1}"]`).focus(); }
+    if (act === 'moreApps') { appLimit = 1e9; return redraw(); }
+    if (act === 'addAlias') { S.launcher.alias.push({ name: '', words: '' }); redraw(); return $.querySelector(`[data-la="${S.launcher.alias.length - 1}"]`).focus(); }
+    if (act) return post({ type: act });
+  });
+  $.addEventListener('input', e => {
+    const t = e.target;
+    if (t.type === 'range') { t.nextElementSibling.textContent = Number(t.value).toFixed(2) + ' 倍'; return post({ type: 'natsume', key: t.dataset.key, value: Number(t.value) }); }
+    // 搜索框打字重画：滚动位置原样留住（PRO-452：滚到底再打字，页面被拉回顶上）。高亮照 redraw 找回，画完放回焦点再还原滚动；
+    // 这一帧画出来之前再设一次，盖过网页应用在这次按键里自己做的滚动（见下面 appqHold）
+    if (t.id === 'appq') {
+      appFilter = t.value;
+      if (appqY == null) { appqHold = $.scrollTop; appqPage = page; }   // 没经过 beforeinput 的改动：就以眼下为准
+      const y = appqY ?? $.scrollTop, f = grabFocus(), pg = page;
+      appqY = null;
+      $.scrollTop = y;   // 先退回按键前的位置再进 kbKeep：它按这时选着的行在不在眼前，决定重画后要不要滚过去（网页应用先滚过来的话，会被当成「本来就在眼前」）
+      // 选着的是搜索框自己那行：不按「重画前在眼前、重画后被挤出去就滚到看得见」那条（PRO-436）滚。
+      // 列表短到一屏放得下时搜索框总在眼前，删字变长后页面回到原来的位置就会把它挤出去，那一下滚动会把要停的位置改掉（第三轮黑盒：停在 116）
+      const r0 = kb.pane === 'main' && kb.i >= 0 ? rows()[kb.i] : null;
+      const onBox = !!r0 && rowId(r0) === 'id:appq';
+      let drawn = 0;
+      kbKeep(() => { render(); putFocus(f); $.scrollTop = y; drawn = $.scrollTop; }, true, sentRow, onBox);
+      // 选着的是别的行（应用那行），被挤出视口时 kbPaint 滚了一下：以后就留在那儿
+      if ($.scrollTop !== drawn) appqHold = $.scrollTop;
+      appqSet = $.scrollTop;
+      appqPending++;
+      nextFrame(() => {
+        appqPending--;
+        const a = document.activeElement;
+        if (page !== pg || !a || a.id !== 'appq') return;
+        $.scrollTop = appqHold;   // 页面短了网页应用自己夹到页底；appqHold 不跟着夹，列表变长时还回得去
+        appqSet = $.scrollTop;
+      });
+    }
+  });
+  // 搜索框滚动位置（PRO-452）。真 WKWebView（某台 Mac 实测）：beforeinput、input 时还是原位，input 回调之后、下一帧之前 WebKit 把光标滚进视口（回到 0）。
+  // b244f6d0 只在 input 回调里还原，被盖掉；f4726a72 加了下一帧还原，但每下按键都从上一下夹过的位置起算：筛到一屏放得下（只能是 0）再清空，就停在顶上。
+  // 所以记一个「要停的位置」appqHold，不随页面变短被夹：按键前（beforeinput）只有用户自己滚过（scrollTop 不是我们上次设的 appqSet）、
+  // 换了页、或第一次在这个框里打字时才重新读 scrollTop。回调里和下一帧（requestAnimationFrame，画出来之前，不闪）各设一次
+  let appqY = null, appqHold = 0, appqSet = null, appqPage = null, appqPending = 0;
+  const nextFrame = f => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(f) : setTimeout(f, 0));
+  $.addEventListener('beforeinput', e => {
+    if (!e.target || e.target.id !== 'appq') return;
+    if (appqPage !== page || (!appqPending && $.scrollTop !== appqSet)) { appqHold = $.scrollTop; appqPage = page; }
+    appqY = appqHold;
+  });
+  // 本页面刚把哪张能改主键的表的第几行发给了 Lua、发出去时它的主键和内容是什么（PRO-394）。下一次 load 用它认「这一行自己改了名」，用完就清掉；
+  // 没有它，同一位置换进来的另一条（主键、网址、回话都不同）也会被当成改名、高亮落到它上面（某台 Mac 黑盒 da856077 独立审查）
+  let sentRow = null;
+  const markSent = (tbl, i, x) => { sentRow = { tbl, i, key: keyOf(tbl, x), rec: recOf(tbl, x) }; };
+  // 文字框：离开或回车时才生效
+  const editStart = new WeakMap();
+  const cancelling = new WeakSet();
+  const textField = t => t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|number|password|search|email|tel|url)$/.test(t.type));
+  $.addEventListener('focusin', e => {
+    if (textField(e.target)) editStart.set(e.target, e.target.value);
+  });
+  $.addEventListener('change', e => {
+    const t = e.target;
+    if (cancelling.has(t)) return;
+    if (t.classList.contains('num')) { const x = vnum(t); return post(x == null ? { type: 'bad', key: t.dataset.key, value: t.value } : { type: 'set', key: t.dataset.key, value: x }); }
+    if (t.tagName === 'SELECT' && t.dataset.appAdd) return t.value ? postApps(t.value, 'quiet') : undefined;   // 新加的先给「安静」
+    if (t.dataset.wf) return t.dataset.wf === 'kind' ? wKind(t.value) : wField(t.dataset.wf, t.value);   // 快捷轮盘右边：做什么、哪个动作 / 应用、网址、命令、名字
+    if (t.tagName === 'SELECT' && t.dataset.key) return post({ type: 'set', key: t.dataset.key, value: t.value });
+    if (t.dataset.vocab) return post({ type: 'vocab', section: t.dataset.vocab.split('.')[1], value: t.value });
+    if (t.dataset.line) return postLine(t.dataset.line, t.value.trim(), false);
+    if (t.dataset.key && (t.tagName === 'TEXTAREA' || t.classList.contains('txt'))) return post({ type: 'set', key: t.dataset.key, value: t.value.trim() });
+    if (t.dataset.preset != null) {
+      const p = S.llm.presets[+t.dataset.preset]; p[t.dataset.f] = t.value.trim();
+      markSent('preset', +t.dataset.preset, p);
+      return post({ type: 'vocab', section: 'presets', value: S.llm.presets.filter(p => p.say) });
+    }
+    if (t.dataset.sc != null) {
+      const c = S.shortcuts[+t.dataset.sc], f = t.dataset.f;
+      if (f === 'kind') { const old = (c.do || {})[kindOf(c.do)] || ''; c.do = { [t.value]: old }; }
+      else if (f === 'val') c.do = { [kindOf(c.do)]: t.value.trim() };
+      else c[f] = t.value.trim();
+      markSent('sc', +t.dataset.sc, c);
+      return post({ type: 'vocab', section: 'shortcuts', value: S.shortcuts.filter(x => x.say) });
+    }
+    if (t.dataset.la != null) {   // 名字、别名都填了才存（只填一半就存，Lua 那边没有这条，重画时会把它冲掉）
+      const x = S.launcher.alias[+t.dataset.la]; x[t.dataset.f] = t.value.trim();
+      if (!(x.name && x.words)) return;
+      markSent('la', +t.dataset.la, x);
+      return postAlias();
+    }
+    if (t.dataset.app) return post({ type: 'vocab', section: 'apps', app: t.dataset.app, value: t.value.split(/[,，、]\s*/).map(x => x.trim()).filter(Boolean) });
+  });
+  $.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229 || !textField(e.target)) return;
+    if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || !e.shiftKey)) {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
+  // Esc、⌘W 关面板（在文字框里按 Esc 先离开文字框，免得没存）
+  // ---- 纯键盘（11-07 晚用户：要能不用鼠标，熟悉 vim 键位）
+  // 左边目录：j / k 换页、gg / G 第一页 / 最后一页、l 或 ↩ 进右边；右边：j / k 一行一行、gg / G、h 回目录、
+  // ␣ 或 ↩ 切换（开关、选项轮着换；按钮那行按第一个按钮；文字、数字框进去改）、i 进框改字（↩ 存、Esc 不存）、
+  // ⌃A / ⌃X 数字加减（vim 的加一减一）、/ 进目录顶上的搜索框（↑ ↓ 选、↩ 跳过去、n / N 在显示出来的结果里下一个上一个；框常驻，鼠标点也行）、
+  // Esc：搜索开着时先收起、回到搜索前那页，再按才关；q 关。
+  // i = -1：右边哪一行都不高亮（搜到的那项现在不在时，不去高亮别的行）；from：搜索前在哪页（Esc 收起搜索时回去）
+  const kb = { pane: 'nav', i: 0, g: 0, hits: [], at: -1, q: '', from: null };
+  const rows = () => [...$.querySelectorAll('.item, tbody tr, .tools, .wkb')];
+  const editing = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'range'; };
+  // 键盘进了右栏：目录里留着焦点的链接（鼠标点目录时 a.on.focus()）放掉焦点。不放的话按键都发给那个链接，
+  // ␣ 被当成「按这个目录链接」，切不了右栏选着的开关、进不了下拉框（PRO-662 黑盒退回第 10 步）。搜索框不动（输入法）
+  function sideBlur() {
+    const a = document.activeElement;
+    if (a && a.id !== 'kbq' && a.closest && a.closest('#side') && a.blur) a.blur();
+  }
+  // still：只把高亮画回去、不把那一行滚进来（页面自己重画、选着的行本来就不在眼前时用，见 kbKeep、redraw）
+  function kbPaint(still) {
+    $.querySelectorAll('.kb').forEach(x => x.classList.remove('kb'));
+    const side = document.getElementById('side');
+    side.classList.toggle('kbon', kb.pane === 'nav');
+    if (kb.pane !== 'main' || kb.i === -1) return;
+    const r = rows();
+    if (!r.length) { kb.pane = 'nav'; return kbPaint(still); }
+    kb.i = Math.max(0, Math.min(kb.i, r.length - 1));
+    r[kb.i].classList.add('kb');
+    if (!still) r[kb.i].scrollIntoView({ block: 'nearest' });
+  }
+  const pageList = () => [...document.querySelectorAll('#side a[data-page]')].map(a => a.dataset.page);
+  function goPage(id, keepPane) {
+    if (!id) return;
+    page = id; render(); $.scrollTop = 0; appqPage = null;   // 换了页：搜索框要停的位置作废（PRO-452）
+    post({ type: 'page', p: page });
+    kb.from = null;                   // 自己在目录里换了页：Esc 收起搜索时不再回搜索前那页
+    jumpBack = null;                  // 跳转过来的「回到」也作废（jumpTo 换完页再记）
+    if (!keepPane) kb.pane = 'nav';
+    kb.i = 0; kbPaint();
+  }
+  // 搜（#157 搜索定位）：每个词都要对上（空格分开、不分先后，「关掉」「改」这类开头的动词去掉也算）；
+  // 名字和常用叫法对上的排前面，只在说明、页名、小标题、整行字（连按钮上的字）、次要叫法里对上的排后面；同分按页的顺序。
+  // 常用叫法按设置键或单独画的行的固定标识（data-find）记，不按页名：以后重排目录、改页名不用跟着改。
+  // 「关聊天朗读」指向聊天页自己的开关，不指向全局出声（#157 用户定，PRO-664）。
+  const FIND_WORDS = {
+    'roam.enabled': ['固定夏目位置', '固定位置', '停在原地', '别走动', '不让她走'],
+    'roam.home': ['家', '回家', '设成家'],
+    'natsume.muted': ['全局出声', '静音'],
+    'natsume.chatRead': ['聊天朗读'],
+    'natsume.hidden': ['隐藏', '藏起来'],
+    'update': ['检查更新', '升级', '同步设置'],
+    'listen.whisper': ['下载 whisper', '下载模型', 'whisper', '本机识别模型'],
+    'listen.vp': ['录声纹', '重录声纹', '只认我', '下载声纹模型'],
+    'listen.env': ['语音环境', '修复语音环境', '本机 python', 'python', '夏目环境'],
+    'desktop.menu': ['右键轮盘', '右键菜单', '快捷轮盘', '轮盘', '菜单栏菜单'],
+  };
+  const FIND_ALSO = {                 // 次要叫法：搜得到，排在主结果后面（11-29：「固定夏目位置」主目标是走动总开关，家作次要）
+    'roam.home': ['固定夏目位置', '固定位置'],
+  };
+  // 常用叫法表里各项的名字：那一项现在不在（插件停用、没起来）时，结果里照样列出来，写明「现在不在」
+  const FIND_NAME = { 'roam.enabled': '走动', 'roam.home': '家', 'natsume.muted': '出声', 'natsume.chatRead': '聊天朗读', 'natsume.hidden': '显示', 'update': '更新',
+    'listen.whisper': '本机 Whisper 模型', 'listen.vp': '声纹', 'listen.env': '本机语音环境', 'desktop.menu': '快捷轮盘' };
+  const FIND_SHOWN = 12;
+  const FOLD_GROUP = { lines: '她说的话' };   // 收着的组叫什么（同名结果后面带上，分得出是台词）              // 框下面显示几条；↑ ↓、n / N 只在这几条里转
+  const FIND_VERB = /^(关掉|关闭|打开|开启|修改|设置|调整|改成|改|关|开|调|换|找)(?=..)/;
+  const findTokens = q => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // 中文常不打空格：「下载whisper」也要对上「下载 whisper」，所以去掉空白再比一次
+  const tokenIn = (t, hay) => {
+    const tight = hay.replace(/\s+/g, ''), rest = FIND_VERB.test(t) ? t.replace(FIND_VERB, '') : null;
+    return hay.includes(t) || tight.includes(t) || (rest !== null && (hay.includes(rest) || tight.includes(rest)));
+  };
+  function findScore(tokens, id, name, weak) {
+    const strong = (name + ' ' + (FIND_WORDS[id] || []).join(' ')).toLowerCase();
+    if (tokens.every(t => tokenIn(t, strong))) return 2;
+    const all = strong + ' ' + (weak + ' ' + (FIND_ALSO[id] || []).join(' ')).toLowerCase();
+    return tokens.every(t => tokenIn(t, all)) ? 1 : 0;
+  }
+  // 单独画的块里的行（比如声纹、家、快捷轮盘、她说的话）：.item 和带 data-find 的块；
+  // 快捷轮盘右边编辑格里的行（.wrow：位置、做什么、挪）跟着轮盘，不单独算。块跟着的那项不在页上时它也画不出来，不算
+  function customRows(pg) {
+    const here = pageKeys(pg), list = [];
+    searching = true;
+    try {
+      for (const g of arr(pg.groups)) for (const e of entriesOf(g)) {
+        if (e.block && !e.jump && !(e.after && !here.has(e.after))) list.push({ html: blockHtml(e.block), adv: g.fold ? g.id : undefined });
+      }
+    } finally { searching = false; }
+    const out = [];
+    for (const { html, adv } of list) {
+      if (!html) continue;
+      const t = document.createElement('template');
+      t.innerHTML = html;
+      for (const x of t.content.querySelectorAll('.item, [data-find]')) {
+        if (x.classList.contains('wrow')) continue;
+        const nm = x.querySelector('.nm'), k = x.querySelector('[data-key]');
+        const name = x.dataset.name || (nm ? (nm.firstChild && nm.firstChild.textContent || '').trim() : '');
+        if (name) out.push({ name, text: x.textContent, find: x.dataset.find, key: k ? k.dataset.key : undefined, fold: x.dataset.fold, adv });
+      }
+    }
+    return out;
+  }
+  // 名字和搜索词完全一样（不计空白、大小写）：排最前（#237）。
+  // 同名的几条里，收着的组里那一行（她说的话的台词）再往前：开关在目录里点开那页就看得到，收着的台词只有靠搜索直接送到；
+  // 搜一句台词的名字，多半是想改那句话（11-30 新 MBP M1 实测，#237）
+  const tight = t => String(t || '').toLowerCase().replace(/\s+/g, '');
+  const exactBonus = (q, name, fold) => (tight(q) && tight(name) === tight(q) ? (fold ? 1.5 : 1) : 0);
+  function kbSearch(q) {
+    kb.q = q; kb.hits = []; kb.at = -1;
+    const tokens = findTokens(q);
+    if (tokens.length && kb.from == null) kb.from = page;
+    const here = new Set();           // 现在页上有的项（设置键、固定标识）
+    // 结果记页的标识（page，跳过去用）和页名（title，显示用），PRO-662
+    if (tokens.length) for (const pg of S.pages || []) {
+      const p = pid(pg);
+      for (const g of arr(pg.groups)) for (const m of arr(g.items)) {
+        here.add(m.key);
+        let score = findScore(tokens, m.key, m.label, (m.help || '') + ' ' + pg.title + ' ' + (g.name || ''));
+        if (score) score += exactBonus(q, m.label);
+        if (score) kb.hits.push({ page: p, title: pg.title, key: m.key, name: m.label, group: g.name, adv: g.fold ? g.id : undefined, score });
+      }
+      let extra = [];
+      try { extra = customRows(pg); } catch (e) { /* 这页的状态还没到 */ }
+      for (const x of extra) {
+        const id = x.find || x.key;
+        if (id) here.add(id);
+        // 同页同名的设置项已经算过就不重复（块里画的是同一个开关）；收着的组里的行（她说的话的台词）照样算：
+        // PRO-662 第 2 步起台词和同名开关（早上打招呼）在同一页，结果里靠小标题分开
+        if (!x.fold && kb.hits.some(h => h.page === p && h.name === x.name)) continue;
+        let score = findScore(tokens, id, x.name, x.text + ' ' + pg.title);
+        if (score) score += exactBonus(q, x.name, x.fold);
+        if (score) kb.hits.push({ page: p, title: pg.title, name: x.name, find: x.find, key: x.find ? undefined : x.key, fold: x.fold, adv: x.adv,
+          group: x.fold ? FOLD_GROUP[x.fold] : undefined, score });
+      }
+    }
+    // 常用叫法对上、但那一项现在不在（插件停用、没起来）：列出来写明，排在对上名字的后面，↩、n 跳过它
+    if (tokens.length) for (const id of Object.keys(FIND_WORDS)) {
+      if (!here.has(id) && FIND_NAME[id] && findScore(tokens, id, FIND_NAME[id], '') === 2)
+        kb.hits.push({ name: FIND_NAME[id], gone: true, score: 1.5 });
+    }
+    kb.hits.sort((a, b) => b.score - a.score);   // 稳定排序：同分照页的顺序
+    kbRes();
+  }
+  // 面板收到新状态（插件停了、开关变了）：搜索还开着就重算结果，选着的那条还在就接着选着
+  function kbRefresh() {
+    if (!kb.q || !kb.q.trim()) return;
+    const was = kb.hits[kb.at];
+    kbSearch(kb.q);
+    if (was) kb.at = kb.hits.findIndex(h => !h.gone && h.page === was.page && h.name === was.name && h.key === was.key);
+    kbRes();
+  }
+  // 收起搜索：清空框和结果，回到搜索前那页（#157「关闭后回到原页」）
+  function endSearch() {
+    const q = document.getElementById('kbq'), back = kb.from;
+    q.value = '';
+    kb.from = null;
+    kbSearch('');
+    q.blur();
+    if (back && back !== page && (S.pages || []).some(x => pid(x) === back)) {
+      page = back; render(); $.scrollTop = 0; appqPage = null;
+      post({ type: 'page', p: page });
+    }
+    kb.pane = 'nav'; kb.i = 0;
+    kbPaint();
+  }
+  // 框下面的结果：几个对得上 + 前 12 条（名字 · 在哪页），点一条跳过去
+  function kbRes() {
+    const box = document.getElementById('kbres');
+    if (!kb.q || !kb.q.trim()) { box.innerHTML = ''; return; }
+    const n = kb.hits.length;
+    const shown = kb.hits.slice(0, FIND_SHOWN);
+    // 同名的几条：后面带上小标题（和页名一样就不带），分得出哪条是台词、哪条是开关
+    const twin = h => shown.filter(x => x.name === h.name).length > 1 && h.group && h.group !== h.title;
+    box.innerHTML = `<div class="hit">${n ? n + ' 个对得上，↑ ↓ 选、↩ 跳过去' : '没有对得上的'}</div>` +
+      `<div class="res">${shown.map((h, i) => `<a href="#" data-hit="${i}" class="${[i === kb.at ? 'at' : '', h.gone ? 'gone' : ''].join(' ').trim()}">` +
+        `${esc(h.name || h.key)}<span>${h.gone ? '现在不在 · 插件停用或没起来' : esc(h.title) + (twin(h) ? ' › ' + esc(h.group) : '')}</span></a>`).join('')}</div>`;
+  }
+  // 显示出来、现在在的那几条（↑ ↓、n / N 只在这里面转）
+  const liveHits = () => kb.hits.slice(0, FIND_SHOWN).map((h, i) => (h.gone ? -1 : i)).filter(i => i >= 0);
+  function kbJump(step) {
+    const L = liveHits();
+    if (!L.length) return;
+    const cur = L.indexOf(kb.at);
+    const to = cur >= 0 ? L[(cur + step + L.length) % L.length]
+      : step > 0 ? (L.find(i => i > kb.at) ?? L[0]) : ([...L].reverse().find(i => i < kb.at) ?? L[L.length - 1]);
+    kbGo(to);
+  }
+  // 框里 ↑ ↓：只挪选着的那条，不跳
+  function kbPick(step) {
+    const L = liveHits();
+    if (!L.length) return;
+    const cur = L.indexOf(kb.at);
+    kb.at = cur >= 0 ? L[(cur + step + L.length) % L.length] : step > 0 ? L[0] : L[L.length - 1];
+    kbRes();
+  }
+  function kbGo(at) {
+    const h = kb.hits[at];
+    if (!h) return;
+    kb.at = at;
+    // 现在不在：不跳页、不高亮别的行；上一次跳过去的高亮和选着的行也清掉，免得看着像这次的结果、␣ ↩ 还按到那一行（11-30 新 MBP M1 审查）
+    if (h.gone) { kb.i = -1; kbPaint(); return kbRes(); }
+    if (h.fold === 'lines' && !linesOpen) { linesOpen = true; if (h.page === page) render(); }   // 收着的组：先展开
+    if (h.adv && !advOpen.has(h.adv)) { advOpen.add(h.adv); if (h.page === page) render(); }       // 在「高级」里：先展开（PRO-662）
+    if (h.page !== page) { page = h.page; jumpBack = null; render(); post({ type: 'page', p: page }); }
+    kb.pane = 'main';
+    const r = rows();
+    const rowHas = (x, sel) => (x.matches && x.matches(sel)) || x.querySelector(sel);
+    let i = h.key ? r.findIndex(x => x.querySelector(`[data-key="${h.key}"]`)) : -1;
+    if (i < 0 && h.find) i = r.findIndex(x => rowHas(x, `[data-find="${h.find}"]`));
+    // 名字只给没有设置键、也没有固定标识的行兜底；认得身份却找不到，就是那一行现在不在，不落到同名的别的行（11-30 新 MBP M1 审查）
+    if (i < 0 && !h.key && !h.find && h.name) i = r.findIndex(x => { const nm = x.querySelector('.nm'); return nm && nm.firstChild && nm.firstChild.textContent.trim() === h.name; });
+    if (i < 0) h.gone = true;         // 页上没有这一行：标成现在不在，不退回去高亮第一行
+    kb.i = i;
+    kbPaint();
+    kbRes();
+  }
+  // 这一行「做一下」：开关、选项轮着换；数字、文字框进去改；不然按第一个按钮 / 链接。
+  // 开关和按钮在同一行（插件页的「改一改」）：␣ 切开关、↩ 按按钮
+  function kbAct(row, back, enter) {
+    if (row.classList.contains('wkb')) { const g = $.querySelector(`[data-w="${wSel.ring}:${wSel.i}"]`); if (g && g.focus) g.focus(); return; }   // 快捷轮盘那行：焦点进选中的格子
+    // 行内提示里有按钮（PRO-663：去打开、去配密钥、保留哪边）：↩ 按它，␣ 照旧切开关、进框。数字框那行 ↩ 本来是进框，有提示时让给按钮
+    if (enter) { const h = row.querySelector('.hint button.btn:not([disabled])'); if (h) return h.click(); }
+    if (enter && row.querySelector('.seg')) { const b = row.querySelector('button.btn:not([disabled])'); if (b) return b.click(); }
+    const segEl = row.querySelector('.seg');
+    if (segEl) {
+      const bs = [...segEl.querySelectorAll('button')], on = bs.findIndex(b => b.classList.contains('on'));
+      const nb = bs[((on < 0 ? -1 : on) + (back ? -1 : 1) + bs.length) % bs.length];
+      return nb && nb.click();
+    }
+    const f = row.querySelector('input:not([type=range]), textarea, select');
+    if (f) { f.focus(); if (f.select) f.select(); return; }
+    const b = row.querySelector('button:not([disabled]), .link');
+    if (b) b.click();
+  }
+  function kbStep(row, dir) {
+    const f = row.querySelector('input.num, input[type=range]');
+    if (!f) return;
+    const lo = Number(f.dataset.min ?? f.min), hi = Number(f.dataset.max ?? f.max), v = Number(f.value) || 0;
+    const kind = (S.kinds || {})[f.dataset.key];   // 整数一格 1；小数看范围：5 以内一格 0.1
+    const step = Number(f.step) || (kind !== 'int' && (hi - lo) <= 5 ? 0.1 : 1);
+    const x = Math.round(Math.min(hi, Math.max(lo, v + dir * step)) * 100) / 100;
+    f.value = x;
+    f.dispatchEvent(new Event(f.type === 'range' ? 'input' : 'change', { bubbles: true }));
+  }
+  // 搜索框打字：现搜现列结果（只重画框下面那块，不碰框本身，中文输入法不断）
+  document.getElementById('kbq').addEventListener('input', e => kbSearch(e.target.value));
+  // 快捷轮盘：在格子或「可选功能」上按下开始拖（拖动、松手在 document 上听）
+  $.addEventListener('pointerdown', e => { wJust = false; const t = e.target; if (t && t.dataset && (t.dataset.w != null || t.dataset.wk != null)) wStart(e, t); });
+  // 鼠标点了右边哪一行，键盘就从那行接着走。
+  // 只画高亮、不滚（PRO-662 黑盒退回）：那一行被右栏底边切掉一半时，按下就把整行滚进来，按钮在按下和松手之间挪了位置，
+  // 松手时指针下已不是按钮，click 落空（「录音与识别」「应用别名」「高级」第一下点了只高亮）。鼠标点得到的行本来就在眼前。
+  $.addEventListener('mousedown', e => {
+    const row = e.target.closest && e.target.closest('.item, tbody tr, .tools, .wkb');
+    const i = row ? rows().indexOf(row) : -1;
+    if (i >= 0) { kb.pane = 'main'; kb.i = i; sideBlur(); kbPaint(true); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    // 搜索框里：↑ ↓ 选、↩ 跳到选着的（没选就第一个）、Esc 收起并回搜索前那页，别的照常打字
+    if (e.target && e.target.id === 'kbq') {
+      if (e.isComposing || e.keyCode === 229) return;   // 输入法还在选字
+      const q = document.getElementById('kbq');
+      if (e.key === 'Enter') {
+        const L = liveHits();
+        if (L.length) { q.blur(); if (L.includes(kb.at)) kbGo(kb.at); else { kb.at = -1; kbJump(1); } }
+        else if (kb.hits.length) kbGo(0);   // 显示的全是「现在不在」：不跳，但和鼠标点一样清掉上一次的高亮
+        e.preventDefault();
+      }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { kbPick(e.key === 'ArrowDown' ? 1 : -1); e.preventDefault(); }
+      else if (e.key === 'Escape') { endSearch(); e.preventDefault(); }
+      return;
+    }
+    // 快捷轮盘的格子上（Tab 进来的）：↩ / ␣ 选中这格，← → 换到前一格、后一格（外圈接内圈）
+    const wt = e.target && e.target.dataset && e.target.dataset.w;
+    if (wt != null && ['Enter', ' ', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const all = W ? W.out.map((_, i) => 'out:' + i).concat(W.in.map((_, i) => 'in:' + i)) : [];
+      const to = e.key === 'Enter' || e.key === ' ' ? wt : all[(all.indexOf(wt) + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length];
+      if (e.key === 'Enter' || e.key === ' ') wPick(to);
+      const g = $.querySelector(`[data-w="${to}"]`); if (g && g.focus) g.focus();
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (editing()) {
+        const field = document.activeElement;
+        const start = editStart.get(field);
+        if (start !== undefined) field.value = start;
+        cancelling.add(field);
+        field.blur();
+        cancelling.delete(field);
+        kbPaint();
+      } else if (kb.q && kb.q.trim()) endSearch();   // 搜索还开着：先收起、回搜索前那页；再按才关面板
+      else if (jumpBack && jumpBack.to === page) jumpBackGo();   // 跳转过来的：先回原来那页（PRO-662）
+      else post({ type: 'close' });
+      e.preventDefault();
+      return;
+    }
+    if (e.metaKey && (e.key === 'w' || e.key === 'W')) { post({ type: 'close' }); e.preventDefault(); return; }
+    let control = e.target?.closest?.('button, a[href], input[type=range]');
+    // 焦点还留在目录链接上，键盘却在右栏：这一下归右栏选着的行，先把目录链接的焦点放掉（PRO-662 黑盒退回第 10 步）。
+    // 鼠标点过的搜索结果（a[data-hit]）不在这里改：↩ ␣ 照旧再跳一次那条结果
+    if (control && kb.pane === 'main' && control.matches('a[data-page]')) { sideBlur(); control = null; }
+    // 目录里有焦点的是当前页的链接：↩ 和 l 一样进右栏（点了目录再按 ↩ 不该没反应）
+    if (control && e.key === 'Enter' && kb.pane === 'nav' && control.matches('a[data-page]') && control.dataset.page === page) control = null;
+    if (control && (e.key === 'Enter' || e.key === ' ')) {
+      if (e.key === ' ' && control.matches('a[data-page], a[data-hit]')) {
+        e.preventDefault();
+        control.click();
+      }
+      return;
+    }
+    if (editing() || e.metaKey || e.altKey) return;
+    const k = e.key, r = rows();
+    if (e.ctrlKey) {
+      if ((k === 'a' || k === 'x') && kb.pane === 'main' && r[kb.i]) { kbStep(r[kb.i], k === 'a' ? 1 : -1); e.preventDefault(); }
+      return;
+    }
+    const pl = pageList(), pi = pl.indexOf(page);
+    const handled = () => e.preventDefault();
+    if (k === 'q') { post({ type: 'close' }); return handled(); }
+    if (k === '/') { const q = document.getElementById('kbq'); q.focus(); q.select(); return handled(); }
+    if (k === 'n' || k === 'N') { kbJump(k === 'n' ? 1 : -1); return handled(); }
+    if (k === 'g') { if (Date.now() - kb.g < 600) { kb.g = 0; if (kb.pane === 'nav') goPage(pl[0]); else { kb.i = 0; kbPaint(); } } else kb.g = Date.now(); return handled(); }
+    if (k === 'G') { if (kb.pane === 'nav') goPage(pl[pl.length - 1]); else { kb.i = r.length - 1; kbPaint(); } return handled(); }
+    if (kb.pane === 'nav') {
+      if (k === 'j' || k === 'ArrowDown') { goPage(pl[Math.min(pl.length - 1, pi + 1)]); return handled(); }
+      if (k === 'k' || k === 'ArrowUp') { goPage(pl[Math.max(0, pi - 1)]); return handled(); }
+      if (k === 'l' || k === 'Enter' || k === 'ArrowRight') { kb.pane = 'main'; kb.i = 0; sideBlur(); kbPaint(); return handled(); }
+      return;
+    }
+    if (k === 'j' || k === 'ArrowDown') { kb.i++; kbPaint(); return handled(); }
+    if (k === 'k' || k === 'ArrowUp') { kb.i = Math.max(0, kb.i - 1); kbPaint(); return handled(); }   // -1 是「都不高亮」，不能减到那里
+    if (k === 'h' || k === 'ArrowLeft') { kb.pane = 'nav'; kbPaint(); return handled(); }
+    if ((k === ' ' || k === 'Enter') && r[kb.i]) { kbAct(r[kb.i], e.shiftKey, k === 'Enter'); return handled(); }
+    if (k === 'i' && r[kb.i]) { const f = r[kb.i].querySelector('input:not([type=range]), textarea, select'); if (f) { f.focus(); if (f.select) f.select(); } return handled(); }
+  });
+  // 重画时保住正在打字的那个框：记下它是哪一个、里面还没提交的字和光标，画完原样放回去
+  // （macOS 的网页里点按钮不会把焦点从文字框挪走，所以不能用「打字时不画」的办法，按钮会看着不动）
+  const ATTRS = ['key', 'vocab', 'preset', 'sc', 'la', 'f', 'app', 'wf'];
+  // 中文应用别名：整张表交给 Lua（名字或别名空着的那条先不存，填齐了才进 settings.json）
+  function postAlias() {
+    const map = {};
+    S.launcher.alias.forEach(x => { if (x.name && x.words) map[x.name] = x.words; });
+    post({ type: 'set', key: 'launcher.appAlias', value: map });
+  }
+  function grabFocus() {
+    const a = document.activeElement;
+    if (!a || !/INPUT|TEXTAREA/.test(a.tagName) || a.type === 'range') return null;
+    const sel = a.id ? '#' + a.id : ATTRS.filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('');
+    return sel ? { sel, value: a.value, start: editStart.get(a), s: a.selectionStart, e: a.selectionEnd } : null;
+  }
+  // 放回焦点不滚动（preventScroll）：focus() 默认把页面滚到框所在的位置，滚到页底打字时会被拉回搜索框那儿（PRO-452）。
+  // 调用的地方画完还要自己把 scrollTop 设回去：setSelectionRange 在有的 WebKit 上也会滚
+  function putFocus(f) {
+    if (!f) return;
+    const a = document.querySelector(f.sel);
+    if (!a) return;
+    a.focus({ preventScroll: true });
+    if (f.start !== undefined) editStart.set(a, f.start);
+    a.value = f.value;
+    try { a.setSelectionRange(f.s, f.e); } catch (e) { /* 数字框不支持 */ }
+  }
+  // 这一行是谁：固定标识、表格行的主键（PRO-394，见 tblRows）、行里第一个设置键、名字、「她记得的事」那条的 id、按钮那行的第一个按钮或框，按这个顺序；
+  // 都没有（表格里主键空着或重名的行，表里「还没有」那行）给 null。
+  // Lua 回来整页重画后按它找回高亮的那行，不按第几行：插件页停用一个插件，Lua 把它排到最后，
+  // 按第几行找回就高亮到了别的插件，␣ 还会切到那个插件（12-01 新 MBP M1 测 #233 p 步）
+  // 记忆那条、按钮那行要有身份（#270）：记忆那行 ␣ 按的是「删」，她在后台整理会往表里加减条目，按第几行找回就会删掉别的一条；
+  // 按钮那行（「现在整理」「加一条」）在表格下面，表里条数一变就挪位置
+  function rowId(x) {
+    if (!x) return null;
+    if (x.dataset && x.dataset.find) return 'find:' + x.dataset.find;
+    if (x.dataset && x.dataset.tbl) return x.dataset.row ? 'row:' + x.dataset.tbl + ':' + x.dataset.row : null;
+    const k = x.querySelector('[data-key]');
+    if (k) return 'key:' + k.dataset.key;
+    const nm = x.querySelector('.nm');
+    if (nm && nm.firstChild) return 'name:' + nm.firstChild.textContent.trim();
+    const fg = x.querySelector('[data-forget]');
+    if (fg && fg.dataset.id) return 'mem:' + fg.dataset.id;
+    const b = x.querySelector('[data-act], [data-wact], [id]');
+    return b ? (b.id ? 'id:' + b.id : b.dataset.act ? 'act:' + b.dataset.act : 'wact:' + b.dataset.wact) : null;
+  }
+  // 能改主键的表（快捷指令、预设改「说」，中文应用别名改应用名）：改了以后这一行的身份就变了
+  const EDIT_TBL = ['sc', 'la', 'preset'];
+  // 比「这一行变没变」用的记号：有身份的用身份；没有身份的表格行用整行内容；别的没有身份的行是 null
+  const rowMark = x => rowId(x) ?? x.dataset.rec ?? null;
+  // 重画前记下选着的是哪一行，draw() 重画，再按身份把高亮找回来、画上。
+  // Lua 送来新状态（load）和页面自己重画（redraw）都走这里，找行只写这一遍。
+  // sent：本页面刚发给 Lua 的那一行修改（sentRow）。load 传进来时已经把 sentRow 清掉；redraw 传的是还没清的那份，只看不清
+  // quiet：重画后不为选着的行滚动（搜索框打字时选着的是搜索框自己那行，滚动位置归 appqHold 管，PRO-452）
+  function kbKeep(draw, still, sent, quiet) {
+    // 选着的那一行是谁、在哪张表、内容是什么；每一行的记号（没有身份的行要看它上面的行变没变，改了主键的表格行要看别的行变没变）
+    const old = kb.pane === 'main' && kb.i >= 0 ? rows() : null;
+    const was = old ? rowId(old[kb.i]) : null;
+    const marks = old ? old.map(rowMark) : null;
+    const { tbl, rec } = (old && old[kb.i] && old[kb.i].dataset) || {};
+    const above = marks ? JSON.stringify(marks.slice(0, kb.i)) : null;
+    // 页面自己重画（still）：重画前选着的那一行整行都在眼前的，重画后也要看得见。长表里按「加一条」，按钮那行被新空行挤下去一格、
+    // 出了视口，竖条就看不见了（12-04 某台 Mac 独立审查实测，PRO-436）。重画前就不在眼前的不拉回来
+    const seen = !!(still && old && old[kb.i] && inView(old[kb.i]));
+    draw();
+    // 原位还是它就不动（同名的行不会换到前面那个）；挪了就按身份找；那一行没了（停用插件、那一页的几行撤了）就哪行都不选（#270），
+    // 不落到别的行上，␣ ↩ 也不作用到哪一行。
+    // 没有身份的行：上面的行一行不差、原位还是没有身份的行，才留在原位；表格行还要原位那条的内容一个字不差（data-rec）。
+    // 上面有行没了、多了或换了（停用插件撤了上面几行、她整理记忆多了几条），就哪行都不选。
+    // 原位是没有 id 的记忆条（老文件里可能有）也不选：那一行 ␣ 是「删」，认不出是不是原来那条
+    // 表格行改了主键（PRO-394）：按新身份找不到，但还是同一张能改的表、行数没变、别的行一行不差，
+    // 而且是本页面刚把这一行发给了 Lua（sentRow）、原位现在就是发出去的那条（整行内容对得上；主键唯一的还要身份对得上），
+    // 才是这一行自己改了，留在原位。光看行数、别的行一样认不出：Lua 那边把这一行换成了另一条（同一位置），也是这个样子，那时哪一行都不选。
+    // 主键唯一时也比整行（PRO-459）：回传的新主键对得上、网址这类别的格子却和发出去的不一样，就不是这次改名，哪一行都不选
+    if (old) {
+      const r = rows(), at = r[kb.i];
+      const mine = () => !!sent && sent.tbl === tbl && !!at.querySelector(`[data-${tbl}="${sent.i}"]`) &&
+        at.dataset.rec === sent.rec && (rowId(at) === null || rowId(at) === 'row:' + tbl + ':' + sent.key);
+      const edited = () => EDIT_TBL.includes(tbl) && !!at && at.dataset.tbl === tbl && r.length === marks.length &&
+        r.every((x, j) => j === kb.i || rowMark(x) === marks[j]) && mine();
+      if (was) { if (rowId(at) !== was) { const j = r.findIndex(x => rowId(x) === was); kb.i = j >= 0 ? j : edited() ? kb.i : -1; } }
+      else if (edited()) { /* 空行填上了主键，或没有身份的行自己改了内容：留在原位 */ }
+      else if (!at || rowId(at) !== null || at.dataset.rec !== rec || at.querySelector('[data-forget]') ||
+        JSON.stringify(r.slice(0, kb.i).map(rowMark)) !== above) kb.i = -1;
+    }
+    kbPaint(quiet || (still && !seen));
+  }
+  // 这一行整行都在右边那块的可视范围里（差 1 像素以内也算）
+  function inView(x) {
+    const a = x.getBoundingClientRect(), b = $.getBoundingClientRect();
+    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+  }
+  // 页面自己重画（PRO-436）：展开 / 收起「她记得的事」「她说的话」「怎么配」、「全部忘掉」点第一下和 4 秒后复原、加一条、「都显示」、
+  // 快捷轮盘选格和改格（应用搜索框打字也照这个找高亮，但自己调 kbKeep，好把滚动位置留住，PRO-452）。重画后旧节点连同高亮的 .kb 一起没了，要按身份画回去，不然看不见现在选着哪一行；
+  // 「加一条」把按钮那行挤下去一格、搜应用把行筛掉，原来的第几行已经是别的行，所以不能只照 kb.i 再画一遍。
+  // 选着的行本来不在眼前的只补高亮、不滚动（「全部忘掉」4 秒后复原、点「都显示」时不把页面拉回去）；
+  // 本来整行在眼前、重画后被挤出去的，滚到刚好看得见（见 kbKeep 里的 seen）。
+  // 自己接着设 kb.i 的（goPage、kbGo、endSearch）照旧直接 render()
+  function redraw() { kbKeep(render, true, sentRow); }
+  window.settings = {
+    load(state) {
+      const y = $.scrollTop, f = grabFocus();
+      const sent = sentRow; sentRow = null;   // 只在这里用掉；页面自己重画（redraw）只看不清
+      kbKeep(() => { S = state; S.errors = S.errors || {}; render(); putFocus(f); $.scrollTop = y; kbRefresh(); }, false, sent);
+    },
+    syncConflict({ key, previous, conflict, error, value }) {
+      if (!S || (S.settingConflicts?.[key]?.id || '') !== previous) return;
+      const conflicts = { ...S.settingConflicts }, errors = { ...S.errors };
+      if (conflict) conflicts[key] = conflict; else delete conflicts[key];
+      if (error) errors[key] = error; else delete errors[key];
+      for (const page of S.pages || []) for (const group of arr(page.groups)) {
+        const item = arr(group.items).find(m => m.key === key);
+        if (item) item.value = value;
+      }
+      window.settings.load({ ...S, settingConflicts: conflicts, errors });
+    },
+    patch(part) { Object.assign(S, part); redraw(); },
+    // 关了再开（PRO-662 验收退回）：关面板只是把窗口藏起来，页面还是这一个。这次打开里展开的「高级」、跳转的「回到」只算这一次，
+    // 重开时 Lua 先调这里清掉（「高级」又收着，Esc 不再跳回原页、直接关面板）；停在哪页照旧，接着送来的整份状态再画
+    opened() { advOpen.clear(); advShut.clear(); jumpBack = null; if (S) redraw(); },   // 先在窗口亮出来之前画掉展开的「高级」和「回到」
+  };
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

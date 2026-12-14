@@ -1,0 +1,19 @@
+[package]
+# 标准结果回归的数值部分（compare/regress.sh 调）：放在 compare/ 下、单独一个包，不改核心的 src/
+name = "natsume_regress"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "regress_num"
+path = "main.rs"
+
+[dependencies]
+natsume_core = { path = "../.." }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

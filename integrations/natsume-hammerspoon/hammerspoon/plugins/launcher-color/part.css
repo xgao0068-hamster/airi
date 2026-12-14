@@ -1,0 +1,5 @@
+/* 启动器 · 取色（插件 launcher-color），R7 从 launcher/launcher.css 原样搬来 */
+/* 取色「取到之后」：顶上一条铺满整宽的色带，下面四种写法（色值在正文列，写法名 HEX、RGB 在右边类别列） */
+.band{height:var(--hd);box-shadow:inset 0 0 0 1px var(--fr)}
+/* 最近取过的颜色：16 点小色块放在色值前面 */
+.chip{display:inline-block;width:16px;height:16px;vertical-align:-2px;margin-right:8px;box-shadow:inset 0 0 0 1px var(--fr)}

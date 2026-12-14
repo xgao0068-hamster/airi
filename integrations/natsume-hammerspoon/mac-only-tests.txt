@@ -1,0 +1,6 @@
+# These cases require a Mac session or privately installed assets.
+plugins/natsume/action-continuation_native_spec.js
+plugins/natsume/hand-sleeve-occlusion_native_spec.js
+plugins/natsume/enabled-assets_spec.js
+plugins/natsume/hand-sleeve-order_spec.js
+plugins/natsume/cuff-action_spec.js

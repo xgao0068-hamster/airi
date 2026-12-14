@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>纸墨启动器</title>
+<link rel="stylesheet" href="zhimo.css">
+<link rel="stylesheet" href="launcher.css">
+</head>
+<body>
+<div class="win" id="win">
+<div class="hdr" id="hdr"><b>打开</b> · 最近</div>
+<div class="q"><span class="lead"><span class="p">›</span><span class="sw" id="sw" hidden></span><span class="vsq" id="vsq" hidden></span></span><span class="field"><span class="pre" id="pre" hidden></span><input id="q" type="text" placeholder="搜索" autocomplete="off" spellcheck="false"><span class="vg" id="vg" hidden></span></span><span class="vbar" id="vbar" hidden><i></i></span></div>
+<div class="body" id="body"></div>
+<div class="ft"><span class="src" id="ime">ABC</span><span class="hk" id="hk"></span></div>
+</div>
+<script src="launcher.js"></script>
+<script>
+  if (location.protocol === 'file:' && new URLSearchParams(location.search).get('preview') === '1') {
+    const preview = document.createElement('script');
+    preview.src = '../../../tools/launcher-preview.js';
+    document.body.append(preview);
+  }
+</script>
+</body>
+</html>

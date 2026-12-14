@@ -1,0 +1,10 @@
+{
+ "description": "宿主页（桌面宿主.html，生成的，不改）之外，外壳要多认的东西。compare/shell-reference.js 抽配置（config）和跑参考端（run）时都把它补进页面的 DATA，所以 shell.json = 页面 + 这份补丁，对照照样逐条比。11-12：美术 0.3.8 的 9 个新表情（脸部库里有，宿主页只认旧 12 个），接到状态机的反应里。",
+ "newExpressions": ["surprised", "flustered", "sad", "wry", "agreeing", "dismissive", "confused", "teasing", "laughing"],
+ "stateExpressions": {
+  "unclear": "confused",
+  "failure": "wry",
+  "praise": "flustered"
+ },
+ "stateExpressionsNote": "unclear「……再说一遍。」没听懂：doubtful（怀疑）→ confused（困惑）；failure「这个我做不了。」：troubled → wry（苦笑，嘴硬的她做不到时不哭丧脸）；praise「……这有什么。」被夸：shy → flustered（慌了一下又嘴硬）。touch（被戳中心事，embarrassed）、panic（被拖，panicked）、black（脸黑）、success（smile）照旧。sad、surprised、teasing、laughing、agreeing、dismissive 给聊天的 face 和桌面互动的台词用（natsume-chat 人设、natsume-desktop/say.lua）"
+}

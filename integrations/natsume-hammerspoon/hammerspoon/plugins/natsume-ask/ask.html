@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>问大模型</title>
+<!-- 问大模型的答案卡（设计思路-问大模型.md 第 6 节）。设计规范 4.0 P4 的样板（「读内容的浮层」；5.0 起「问」那句是墨色打字条 P8）。版式照规范和启动器：
+     左边 28 宽的标签列 + 12 间隔，正文都起在 x=56 那条竖线上（G2，和启动器列表的字同一条线）；
+     层级只靠字号和字重（T2）：你问的话 16/24 中粗，结果 14/20，标签 12 粗体；muted 只给真正次要的（原文、上几轮）。
+     不用底色框（L5）：代码块、识别出的字只用左边一条 1px 线；分块靠 1px 线和留白；外框 2px（L1）；直角、无投影。
+     Lua 用 window.ask.render(状态) 整张重画，用 window.ask.append(字) 往当前答案后面接字（流式）。
+     11-12 用户：「答案卡改成能对话」——底下常驻一行输入（#in，不随重画，中文输入法不断）：认出的字先放进这行能改，↩ 发；
+     答完后在这行打字 ↩ 就是接着聊（空着 ↩ 照旧把答案放进原来的应用）；卡片拿着键盘时按键都在这里处理，Esc / ⌘W 收起。 -->
+<link rel="stylesheet" href="../../../design/zhimo.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(--zm-font-ui);color:var(--zm-fg);-webkit-font-smoothing:antialiased}
+#card{width:480px;background:var(--zm-bg);border:var(--zm-stroke-rule) solid var(--zm-rule);display:flex;flex-direction:column;max-height:60vh}
+#card.wide{width:560px}
+
+/* 一行 = 标签列 + 正文列 */
+.row{display:grid;grid-template-columns:var(--zm-grid-label) minmax(0,1fr);column-gap:var(--zm-grid-gap);align-items:baseline;padding:0 var(--zm-grid-pad)}   /* 规范 4.0 P0：正文起在 x = 56 */
+.lb{font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted);white-space:nowrap}
+.lb.num{font-size:var(--zm-size-label);letter-spacing:var(--zm-tracking-label);font-variant-numeric:tabular-nums}
+
+/* 页头：哪种结果 · 在哪个应用 */
+.hd{padding:var(--zm-space-3) var(--zm-space-4) 0;font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted)}
+.hd .app{font-weight:var(--zm-weight-regular)}
+
+.top{padding:var(--zm-space-3) 0 var(--zm-space-4);display:grid;row-gap:var(--zm-space-2)}
+/* 「我说的那句」= 墨色打字条 SaidBand（规范 5.0 P8）：canvas 底、正文色、IBM Plex Mono 500 14/20、开头墨绿「› 」。Plex 没有中文，汉字落到苹方 */
+.q:not(.wait),.turn .tq{display:block;background:var(--zm-canvas);color:var(--zm-fg);font-family:"IBM Plex Mono","PingFang SC",monospace;
+  font-weight:var(--zm-weight-medium);font-size:var(--zm-size-body);line-height:var(--zm-line-body);padding:var(--zm-space-2) var(--zm-space-3)}
+.q:not(.wait)::before,.turn .tq::before{content:"› ";color:var(--zm-accent)}
+.q.wait{font-size:var(--zm-size-item);line-height:var(--zm-line-item);font-weight:var(--zm-weight-regular);color:var(--zm-muted)}
+.ctx{font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);display:flex;gap:var(--zm-space-2);min-width:0}
+.ctx .v{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 「展开 / 收起」是链接：正文色 + 1px faint 下划线，悬停才墨绿（K2，第五轮批评第 17 条） */
+.ctx .x{flex:none;font:inherit;padding:0;border:0;background:none;color:var(--zm-fg);cursor:pointer;text-decoration:underline;text-decoration-color:var(--zm-faint);text-decoration-thickness:1px;text-underline-offset:3px}
+.ctx .x:hover{color:var(--zm-accent);text-decoration-color:var(--zm-accent)}
+.ctx .x:focus-visible{outline:2px solid var(--zm-accent);outline-offset:2px}
+.ocr{margin-top:var(--zm-space-1);padding-left:11px;border-left:var(--zm-stroke-hair) solid var(--zm-line);
+  font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);white-space:pre-wrap;max-height:96px;overflow:auto}
+
+/* 结果 */
+.body{border-top:var(--zm-stroke-hair) solid var(--zm-line);padding:var(--zm-space-4) 0;overflow:auto;flex:1 1 auto;min-height:0;display:grid;row-gap:24px}
+.turn .tq{margin-bottom:var(--zm-space-1)}   /* 你说的那句一律是打字条（P8） */
+.turn.old .a,.turn.old .tq{color:var(--zm-muted)}
+.a{word-break:break-word}
+.a.plain{white-space:pre-wrap}
+.a ul,.a ol{padding-left:var(--zm-space-4)}
+.a li+li{margin-top:var(--zm-space-1)}
+.a code{font-family:var(--zm-font-mono);font-size:var(--zm-size-small);line-height:0}   /* 12 号（T1 没有 13）；行高 0 不把那一行撑高（第 16 条） */
+.a pre{font-family:var(--zm-font-mono);font-size:var(--zm-size-small);line-height:var(--zm-line-body);white-space:pre;overflow-x:auto;
+  padding-left:11px;border-left:var(--zm-stroke-hair) solid var(--zm-line)}   /* 1 + 11 = 12，字仍落在 4 的格上 */
+.a pre code{font-size:inherit;line-height:inherit}
+.a strong{font-weight:var(--zm-weight-bold)}
+.a>*+*{margin-top:var(--zm-space-2)}
+.caret{display:inline-block;width:8px;height:16px;background:var(--zm-cursor);vertical-align:-3px;margin-left:2px}
+
+.err{color:var(--zm-error);font-weight:var(--zm-weight-bold);border-top:var(--zm-stroke-rule) solid var(--zm-error);padding-top:var(--zm-space-2)}
+.err .why{color:var(--zm-fg);font-weight:var(--zm-weight-regular);margin-top:var(--zm-space-1)}
+/* 缺 / 错密钥时的「配置密钥 / 更换密钥」（#299）：照设置页的 .btn（28 高、1px 线、直角），点了 Lua 弹系统的密钥框；存好了那行用墨绿 */
+.err .kb{display:block;height:28px;margin-top:var(--zm-space-2);padding:0 var(--zm-space-3);font:inherit;font-weight:var(--zm-weight-regular);
+  color:var(--zm-fg);background:none;border:var(--zm-stroke-hair) solid var(--zm-rule);cursor:pointer;white-space:nowrap}
+.err .kb:hover{background:var(--zm-raised)}
+.err .kb:focus-visible{outline:2px solid var(--zm-accent);outline-offset:2px}
+.err.ok{color:var(--zm-accent);border-top-color:var(--zm-accent)}
+
+/* 输入行（11-12）：照聊天卡，标签列放墨绿「›」，字起在 x = 56；认出的那句放在这里能改 */
+.in{display:grid;grid-template-columns:var(--zm-grid-label) minmax(0,1fr);column-gap:var(--zm-grid-gap);align-items:center;
+  padding:var(--zm-space-2) var(--zm-grid-pad);border-top:var(--zm-stroke-hair) solid var(--zm-line)}
+.in .lb{color:var(--zm-accent);font-size:var(--zm-size-item);line-height:var(--zm-line-item)}
+#q{width:100%;border:0;outline:0;background:transparent;color:var(--zm-fg);font:inherit;line-height:var(--zm-line-item);caret-color:var(--zm-cursor)}
+#q::placeholder{color:var(--zm-faint)}
+#q:read-only{color:var(--zm-muted)}
+.note{font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted)}
+
+/* 页脚：左边来源和耗时，右边按键（照启动器 .ft） */
+.ft{border-top:var(--zm-stroke-hair) solid var(--zm-line);height:32px;padding:0 var(--zm-space-4);display:flex;justify-content:space-between;align-items:center;gap:var(--zm-space-3);
+  font-size:var(--zm-size-small);color:var(--zm-muted);white-space:nowrap}
+.ft .src{flex:none;font-size:var(--zm-size-label);font-weight:var(--zm-weight-bold);letter-spacing:var(--zm-tracking-label)}
+.ft .src .t{font-weight:var(--zm-weight-regular);letter-spacing:0;font-size:var(--zm-size-small);font-variant-numeric:tabular-nums;margin-left:var(--zm-space-2)}
+.hk{display:flex;gap:var(--zm-space-4);min-width:0;overflow:hidden}   /* 兜底：再挤也只是截掉，不压到边框 */.hk em{font-style:normal}
+.hk b{color:var(--zm-fg);font-weight:var(--zm-weight-bold);margin-right:var(--zm-space-1)}
+@media (prefers-reduced-motion:no-preference){.caret.on{animation:blink 1s steps(1) infinite}}
+@keyframes blink{50%{opacity:0}}
+/* 只看的列表（今天的待办） */
+.li{font-size:var(--zm-size-item,14px);line-height:var(--zm-line-item,22px);overflow-wrap:anywhere}
+.li .meta{margin-left:8px;color:var(--zm-muted);font-size:var(--zm-size-small,12px)}
+.lb.warn{color:var(--zm-error,#e08a80)}
+.body.list{row-gap:var(--zm-space-1)}            /* 列表：一条一行，组之间多空一点 */
+.body.list .gap{height:var(--zm-space-2)}
+</style>
+</head>
+<body>
+<div id="card"><div id="view" style="display:contents"></div><div class="in" id="in" hidden><span class="lb">›</span><input id="q" autocomplete="off" spellcheck="false"></div><div id="ftw" style="display:contents"></div></div>
+<script src="../natsume-chat/md.js"></script>
+<script>
+(() => {
+  const $ = document.getElementById('card');
+  const post = m => { try { webkit.messageHandlers.ask.postMessage(m); } catch (e) { /* 网页应用里预览时没有 Lua */ } };
+  let userScrolled = false, lastSize = '';
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // Markdown 在 md.js（和聊天卡共用）
+  const md = src => window.zmMd(src);
+
+  const MODE = { rewrite: '改写选中', write: '写', answer: '回答', list: '今天的待办' };
+  const RESULT = { rewrite: '改后', write: '正文', answer: '答', list: '' };
+  // 页脚按键：回车写 ↩（规范 I2，和 macOS 菜单一样），Esc、「关」照启动器底栏；键名粗体 fg，说明 muted）。回车做什么随结果和场合变
+  function keys(s) {
+    if (s.phase === 'listening' || s.phase === 'thinking' || s.phase === 'streaming') return [['Esc', '停止']];
+    if (s.phase === 'error') return [['↩', '重试'], ['Esc', '关']];
+    if (s.phase === 'confirm') return [['↩', '发出'], ['右⌘', '重说'], ['Esc', '不要']];   // 认出的字先给你看（11-03），在输入行里能改（11-12）
+    if (s.mode === 'list') return [['Esc', '关']];
+    // 最多 4 组、说明两个字以内（第五轮批评：「写」模式 5 组键顶到右边框）。⌘C 复制照样能用，是常识，不写
+    // Lua 按回车真会走的路给 enter（替换 / 贴 / 复制）；没给时照老办法猜
+    const main = s.enter ? (s.enter === '贴' ? '贴上' : s.enter) : s.mode === 'rewrite' ? '替换' : (s.mode === 'write' && s.editable) ? '贴上' : '复制';
+    if (qv().trim()) return [['↩', '发'], ['右⌘', '说'], ['Esc', '关']];   // 输入行里打了字：↩ 是接着聊
+    return [['↩', main], ['右⌘', '说'], ['⌘S', '存'], ['Esc', '关']];
+  }
+
+  const row = (lb, html, cls = '') => `<div class="row"><div class="lb${cls}">${lb}</div><div style="min-width:0">${html}</div></div>`;
+
+  function toggleSource(s) {
+    return `<button class="x" type="button" aria-expanded="${!!s.ocrOpen}" aria-controls="source-text">${s.ocrOpen ? '收起' : '展开'}</button>`;
+  }
+
+  function ctx(s) {
+    // 原文：一行省略；比一行长时给「展开」看全文，好和「改后」逐句对照（第 35 条）
+    if (s.selection) return row('原文', `<div class="ctx"><span class="v">${esc(s.selection)}</span>`
+      + (s.selectionLong ? toggleSource(s) : '') + `</div>`
+      + (s.selectionLong ? `<div id="source-text" class="ocr"${s.ocrOpen ? '' : ' hidden'}>${esc(s.selectionFull)}</div>` : ''));
+    if (s.region) {
+      const r = s.region;
+      if (!r.chars) return row('框选', `<div class="ctx"><span class="v">框里没认出字</span></div>`);
+      return row('框选', `<div class="ctx"><span class="v">${r.chars} 字 · ${esc(r.first)}</span>${toggleSource(s)}</div>`
+        + `<div id="source-text" class="ocr"${s.ocrOpen ? '' : ' hidden'}>${esc(r.text)}</div>`);
+    }
+    return '';
+  }
+
+  function answer(t, s, last) {
+    const caret = last && s.phase === 'streaming' ? '<span class="caret"></span>' : '';
+    if (t.mode === 'answer' || t.mode === 'list') return `<div class="a">${md(t.text || '')}${caret}</div>`;
+    return `<div class="a plain">${esc(t.text || '')}${caret}</div>`;
+  }
+
+  // 出错那一块：标题、原因；缺 / 错密钥时带按钮（key 是按钮上的字，#299）；note 是点了按钮之后的一行（在存…、没存上：…）
+  function errBox(e) {
+    return `<div class="err${e.ok ? ' ok' : ''}">${esc(e.title)}<div class="why">${esc(e.why || '')}</div>`
+      + (e.key ? `<button class="kb" type="button" data-act="promptKey">${esc(e.key)}</button>` : '')
+      + (e.note ? `<div class="why">${esc(e.note)}</div>` : '') + '</div>';
+  }
+
+  function footer(s) {
+    return `<div class="ft"><span class="src">${s.src ? esc(s.src) : 'DEEPSEEK'}<span class="t">${s.src ? '' : esc(s.time || '')}</span></span>`
+      + `<span class="hk">${keys(s).map(([k, v]) => `<em><b>${esc(k)}</b>${esc(v)}</em>`).join('')}</span></div>`;
+  }
+
+  function render(s) {
+    window.__s = s;
+    $.className = s.wide ? 'wide' : '';
+    if (s.maxH) $.style.maxHeight = s.maxH + 'px';
+    if (s.phase === 'listening' || s.phase === 'thinking') userScrolled = false;
+    const old = $.querySelector('.body'), keepTop = old ? old.scrollTop : 0;
+    const turns = s.turns || [];
+    // 认出的那句在输入行里（能改），上面不重复画它
+    const shown = s.phase === 'confirm' ? turns.slice(0, -1) : turns;
+    const cur = turns[turns.length - 1] || {};
+    const many = turns.length > 1;
+    const error = s.phase === 'error' ? errBox(s.error || {}) : '';
+    const hd = `<div class="hd">${esc(MODE[s.mode] || '问')} <span class="app">· ${esc(s.app || '')}</span></div>`;
+    // 只有一轮：上面是「问」；追问后各轮的问题跟着自己的答案走，上面只留原文 / 框选
+    const q = many || s.mode === 'list' || s.phase === 'confirm' ? '' : row('问', s.phase === 'listening' ? `<div class="q wait">识别中</div>` : `<div class="q">${esc(cur.q || '')}</div>`);
+    const inner = q + ctx(s);
+    const top = inner ? `<div class="top">${inner}</div>` : '<div style="height:12px"></div>';   // 追问后上面没东西：只留页头下 12
+    const note = row('', '<div class="note">认出的字在下面，能直接改，改好按 ↩ 发</div>');
+    let body;
+    // 出错时已经收到的回答留着、错误写在下面（#156：回答断在半路，core/ds.lua 报 cut，收到的部分不能被错误盖掉）
+    if (error && !many) {
+      body = cur.text ? row(RESULT[cur.mode || s.mode] ?? '答', answer(cur, s, false) + error) : row('', error);
+    } else if (s.mode === 'list') {
+      body = (s.items || []).length ? s.items.map((it, i) => (it.lb && i ? '<div class="gap"></div>' : '') + row(esc(it.lb || ''), `<div class="li">${esc(it.text)}`
+        + (it.meta ? `<span class="meta">${esc(it.meta)}</span>` : '') + `</div>`, it.warn ? ' warn' : '')).join('')
+        : row('', `<div class="li">${esc(s.empty || '没有。')}</div>`);
+    } else if (many || (s.phase === 'confirm' && shown.length)) {
+      // 多轮：每轮的问题跟着自己的答案；正在说的那轮写「识别中」，等回答时出光标
+      body = shown.map((t, i) => {
+        const last = i === shown.length - 1 && s.phase !== 'confirm';
+        const tq = last && s.phase === 'listening' ? `<div class="q wait">识别中</div>` : `<div class="tq">${esc(t.q)}</div>`;
+        const a = last && error ? (t.text ? answer(t, s, false) + error : error) : last && s.phase === 'listening' ? '' : last && s.phase === 'thinking' && !t.text ? '<span class="caret on"></span>' : answer(t, s, last);
+        return `<div class="turn${last ? '' : ' old'}">` + row(String(i + 1).padStart(2, '0'), tq + a, ' num') + '</div>';
+      }).join('') + (s.phase === 'confirm' ? note : '');
+    } else if (s.phase === 'confirm') {
+      body = note;
+    } else if (s.phase === 'listening' || (s.phase === 'thinking' && !cur.text)) {
+      body = row(RESULT[s.mode] || '答', s.phase === 'listening' ? '' : `<span class="caret on"></span>`);   // 还在识别：先不出光标，识别完、等回答时才出（第 34 条）
+    } else {
+      body = row(RESULT[cur.mode || s.mode] ?? '答', answer(cur, s, true));
+    }
+    const ft = footer(s);
+    const sourceButton = $.querySelector('.ctx .x');
+    const keepSourceFocus = sourceButton && document.activeElement === sourceButton;
+    view.innerHTML = hd + top + `<div class="body${s.mode === 'list' ? ' list' : ''}">${body}</div>`;
+    ftw.innerHTML = ft;
+    inputFor(s);
+    const b = $.querySelector('.body');
+    if (userScrolled) b.scrollTop = keepTop;
+    else if (s.phase === 'streaming' || s.phase === 'done') b.scrollTop = b.scrollHeight;
+    b.addEventListener('wheel', () => { userScrolled = true; }, { passive: true });
+    const x = $.querySelector('.ctx .x');
+    if (x) x.onclick = () => { s.ocrOpen = !s.ocrOpen; post({ type: 'ocr', open: s.ocrOpen }); render(s); };
+    if (x && keepSourceFocus) x.focus();
+    const r = $.getBoundingClientRect(), size = Math.ceil(r.width) + 'x' + Math.ceil(r.height);
+    if (size !== lastSize) { lastSize = size; post({ type: 'size', w: Math.ceil(r.width), h: Math.ceil(r.height) }); }
+  }
+
+  // ---- 输入行（11-12）：Lua 给 draftSeq 变了才换里面的字（重画不冲掉你正在改的）；按键在这里处理，发消息给 Lua
+  const view = document.getElementById('view'), ftw = document.getElementById('ftw'), inp = document.getElementById('in'), qi = document.getElementById('q');
+  function qv() { return qi.value || ''; }
+  let draftSeq = null;
+  function inputFor(s) {
+    inp.hidden = s.mode === 'list';
+    const busy = s.phase === 'listening' || s.phase === 'thinking' || s.phase === 'streaming';
+    qi.readOnly = busy;
+    qi.placeholder = busy ? (s.phase === 'listening' ? '在听…' : '在想…') : s.phase === 'confirm' ? '' : '接着说，打字或按住右⌘说';
+    if (s.draftSeq !== draftSeq) {
+      draftSeq = s.draftSeq;
+      qi.value = s.draft || '';
+      if (s.phase === 'confirm' || s.phase === 'done') { qi.focus(); try { qi.setSelectionRange(qi.value.length, qi.value.length); } catch (e) { /* 没焦点 */ } }
+    }
+  }
+  // 卡上的按钮（重画会换掉元素，所以挂在卡片上）：「配置密钥 / 更换密钥」只发类型，服务名由 Lua 定（#299）
+  $.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+    if (b && b.getAttribute('data-act') === 'promptKey') { e.preventDefault(); post({ type: 'promptKey' }); }
+  });
+  qi.addEventListener('input', () => { if (window.__s) ftw.innerHTML = footer(window.__s); });   // 打了字：页脚的 ↩ 改成「发」
+  qi.addEventListener('focus', () => post({ type: 'focus', on: true }));
+  qi.addEventListener('blur', () => post({ type: 'focus', on: false }));
+  qi.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) return;                     // 中文输入法还在选字：回车是上屏，不是发送
+    const k = e.key;
+    if (k === 'Enter' && !e.metaKey && !e.altKey && !e.ctrlKey) { e.preventDefault(); return post({ type: 'enter', text: qv() }); }
+    if (k === 'Escape' || (e.metaKey && (k === 'w' || k === 'W'))) { e.preventDefault(); return post({ type: 'esc' }); }
+    if (e.metaKey && !e.shiftKey && (k === 's' || k === 'S')) { e.preventDefault(); return post({ type: 'save' }); }
+    if (e.metaKey && e.shiftKey && (k === 'c' || k === 'C')) { e.preventDefault(); return post({ type: 'copyAll' }); }
+    if (e.metaKey && (k === 'c' || k === 'C') && qi.selectionStart === qi.selectionEnd) { e.preventDefault(); return post({ type: 'copy' }); }   // 输入行没选字：复制答案
+  });
+
+  window.ask = {
+    render,
+    focus() { if (!inp.hidden) qi.focus(); },
+    reopen() { lastSize = ''; },
+    append(text) { const s = window.__s; const t = s.turns[s.turns.length - 1]; t.text = (t.text || '') + text; render(s); },
+    size() { const r = $.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) }; },
+    input() { return qv(); },
+  };
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

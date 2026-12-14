@@ -1,0 +1,105 @@
+{
+  "description": "设置面板的目录（#157、PRO-662）：左边目录从上往下就是「页」的顺序，页里按「组」从上往下画，组里「项」的顺序就是画出来的顺序。项写设置键（插件 ctx.settings 声明、写了 label 的那些），或者「块:标识」（settings.html 里单独画的行和表，见下面「块」）。每个设置键、每个块只能出现一次，「目录外」的键和「面板直管」的每一项都要有一个块认领（块的「管」）；settings_inventory_spec.lua 和 settings_page_spec.js 对账，漏放、重复放都红。块写了「跟着」的，那个设置键不在面板上（插件没起来）时它也不画，所以要和那个键放在同一页。块写了「跳」的是跳转行：点了去那个组（或那个设置键、那个块）所在的页，那一页顶上给「回到」。组写了「小节」的是上一组里的一小节（小标题小一号）；写了「折叠」的默认收着，只露一行「展开」，搜到里面的项时自动展开（调参放这里，名字写「高级」）。目录里没列的键（插件学出来的插件）收进「收留」那一组的后面，按插件声明的页名分小节。块写了「插件」的归那个插件：插件停了、没起来时这一块不画（画出来是空表、假的默认值），在原位留一行占位，按钮去「系统与维护 › 插件」（PRO-663）；设置键归谁看 settings-manifest.json「不变」的 owner。页、组、块的标识定下来就不改（面板记上次看的页、搜索、跳转都按它认）；改名、挪位置只改这份文件。",
+  "page": [
+    {"id": "look", "name": "外观与位置", "description": "大小、窗口层级、显示、留在原桌面、家这台 Mac 自己记；走动、气泡三台同步。", "group": [
+      {"id": "look.basic", "name": "显示、大小、窗口层级和落脚点", "items": ["块:natsume.hidden", "块:natsume.scale", "块:natsume.mode", "块:natsume.stayDesktop", "块:look.voice"]},
+      {"id": "roam", "name": "闲逛与回家", "description": "开关三台同步", "items": ["roam.enabled", "块:roam.home", "roam.wander", "roam.wanderAfter", "roam.toEvent", "roam.follow"]},
+      {"id": "roam.tune", "name": "高级", "collapsed": true, "items": ["roam.backHome", "roam.fast"]},
+      {"id": "look.drag", "name": "拖动、落座与躲边", "items": ["desktop.drag", "desktop.stand", "desktop.climb", "roam.dodge", "roam.mouse", "roam.edge"]},
+      {"id": "look.drag.adv", "name": "高级", "collapsed": true, "items": ["roam.stayOn", "roam.hopChance", "roam.covered", "roam.mouseNear", "roam.mouseDwell", "roam.edgeAfter"]},
+      {"id": "bubble", "name": "气泡、日常动作和细调", "items": ["look.daily", "look.dailyChance", "desktop.faceMouse", "roam.lines", "bubble.hold", "bubble.tail"]},
+      {"id": "preview.main", "name": "动作预览", "description": "点一段，她就在桌面上当场做一遍；没接进日常的段也能播。慢放、循环这台 Mac 自己记；关掉设置，循环着的也停", "items": ["块:preview"]}
+    ]},
+    {"id": "listen", "name": "语音与麦克风", "description": "按住右 ⌥ 说话。本机听得懂的口令直接做；拿不准的交给 DeepSeek，填进启动器等你按回车。", "group": [
+      {"id": "listen.main", "name": "录音设备、权限与录音方式", "items": ["listen.hold", "listen.aec", "块:listen.aecStatus", "listen.live", "listen.liveTip"]},
+      {"id": "listen.asr", "name": "识别引擎和本机模型", "items": ["listen.asr", "块:listen.env", "块:listen.whisper", "listen.deepseek", "块:listen.apps"]},
+      {"id": "listen.always", "name": "唤醒与声纹", "items": ["listen.wake", "listen.wakeIdle", "listen.wakeSense", "listen.wakeReply", "listen.wakeHide", "listen.voiceprint", "块:listen.vp"]},
+      {"id": "listen.always.adv", "name": "高级", "collapsed": true, "items": ["listen.wakeFrames", "listen.wakeEnd", "listen.wakeCheck", "listen.wakeName", "listen.wakeHear", "listen.wakeDuck", "listen.wakeFuzz", "listen.voiceprintMin"]},
+      {"id": "listen.dictation", "name": "听写、语音确认与语音库", "items": ["listen.dictate", "listen.preview", "listen.confirmVoice", "listen.bank"]},
+      {"id": "listen.voicebank", "name": "高级", "collapsed": true, "items": ["listen.confirmListen", "listen.localEnd", "listen.bankMax", "listen.bankMB"]}
+    ]},
+    {"id": "chat", "name": "聊天与问答", "description": "点她身体打字，或按住右 ⌥ 说闲话；按住右 ⌘ 问大模型。聊天记录和她记得的事只存在这台 Mac，不同步到另外两台。", "group": [
+      {"id": "chat.top", "name": "聊天输入与回复朗读", "items": ["块:chat.read", "listen.chatFix", "块:listen.chatFixAsk", "chat.cards", "chat.more", "chat.face", "块:chat.mic"]},
+      {"id": "voice.main", "name": "全局声音", "section": true, "description": "出声和主声音管她所有说话（聊天、提醒、主动开口），不只聊天。说的是日语，气泡里是中文", "items": ["块:natsume.muted", "voice.engine", "voice.vary"]},
+      {"id": "voice.tail", "name": "高级", "collapsed": true, "items": ["voice.timeout", "块:voice.cache"]},
+      {"id": "chat.main", "name": "称呼、记忆和隐私", "items": ["chat.memory", "chat.name", "chat.about", "chat.city", "chat.windowTitle", "块:chat.memory"]},
+      {"id": "chat.memory.adv", "name": "高级", "collapsed": true, "items": ["chat.memoryAfter", "chat.memoryMax"]},
+      {"id": "ask.main", "name": "问答、保存位置和预设", "description": "按住右 ⌘ 说话，结果出在答案卡里", "items": ["ask.hold", "ask.model", "ask.confirm", "ask.doubleTap", "块:llm.prefs"]},
+      {"id": "presets.table", "name": "预设提示词", "section": true, "description": "说的话以「说」开头，就把「提示」加进去；后面还能接补充，比如「润色，语气再软一点」", "items": ["块:presets"]},
+      {"id": "ask.adv", "name": "高级", "collapsed": true, "items": ["ask.firstToken", "ask.maxTurns", "ask.maxContext"]},
+      {"id": "chat.tune", "name": "模型细调", "collapsed": true, "items": ["chat.temperature", "chat.maxTokens", "chat.context", "chat.gap"]}
+    ]},
+    {"id": "desk", "name": "桌面陪伴", "description": "她会主动说的事、做完的事、注意到你的状态和她说的话。开关三台同步；数字填 0 就不说。", "group": [
+      {"id": "see.tier", "name": "陪伴强度和静音场景", "items": ["块:desktop.tier", "desktop.perHour", "desktop.speak", "块:desk.voice", "desktop.waitTyping", "desktop.focus", "块:desktop.focusHelp", "desktop.meeting"]},
+      {"id": "windows.apps", "name": "应用例外", "description": "安静：不溜达、不主动开口，切走后补说；多陪：一小时多说两句", "items": ["desktop.perApp", "块:desktop.apps"]},
+      {"id": "osu", "name": "osu!", "section": true, "description": "osu! 在前台时她不出声、不动，话等你切出来再说；只用本机日志，不连 osu! 接口", "items": ["desktop.osuSummary", "desktop.osuWrist", "desktop.osuMaps", "osu.chat", "osu.launcher"]},
+      {"id": "wechat", "name": "微信", "section": true, "description": "只看 Dock 上的未读数字，不读聊天内容", "items": ["desktop.wechat", "wechat.backlog", "wechat.glance", "wechat.report", "wechat.chat", "wechat.quiet", "wechat.night", "wechat.call"]},
+      {"id": "see.main", "name": "日常提醒、完成反馈与状态关注", "description": "开关三台同步；数字填 0 就不说", "items": ["desktop.greet", "desktop.speakGreet", "desktop.followUp", "desktop.overdue", "desktop.eventLead", "desktop.backAfter", "desktop.backFromOut", "desktop.bedtime", "desktop.dayTally", "desktop.sitMinutes", "desktop.meal", "desktop.lunch", "desktop.dinner", "desktop.tea", "desktop.rain", "desktop.season", "desktop.days", "desktop.battery", "desktop.net", "desktop.devices"]},
+      {"id": "daily.main", "name": "日常小事", "section": true, "description": "专注、听歌、翻译这些零碎的", "items": ["desktop.focusMode", "块:desktop.focusGrid", "desktop.nowPlaying", "desktop.translateCopy", "desktop.glance", "desktop.keys", "desktop.screen", "desktop.volume"]},
+      {"id": "done.main", "name": "你做完的事", "section": true, "description": "命令、Claude、下载、截图", "items": ["desktop.shellSeconds", "desktop.claudeWait", "desktop.claudeSeconds", "desktop.downloads", "desktop.shots"]},
+      {"id": "notice.main", "name": "注意到你的状态", "section": true, "description": "很晚还连着用、命令行连着报错、打字节奏、聊天里的语气；只在本机算，都能单独关", "items": ["desktop.notice", "desktop.noticeLate", "desktop.noticeErrors", "desktop.noticeTyping", "desktop.noticeChat"]},
+      {"id": "windows.lines", "name": "台词", "description": "改了三台同步；{分钟}、{日程} 这类是会换成真内容的地方，留着才会填上", "items": ["块:desktop.lines"]}
+    ]},
+    {"id": "launcher", "name": "启动器与快捷操作", "description": "呼出、搜应用、右键轮盘、语音快捷指令，还有剪贴板历史、网页应用历史留多少，三台同步。", "group": [
+      {"id": "launcher.main", "name": "启动热键", "items": ["launcher.hotkey", "launcher.today", "launcher.currency", "launcher.searchURL", "launcher.hideUninstallers"]},
+      {"id": "daily.menu", "name": "右键轮盘与菜单栏", "description": "在她身上右键弹的那个圈；菜单栏小头像的菜单按同一份顺序列出，三台同步", "items": ["desktop.menubar", "块:desktop.menu"]},
+      {"id": "shortcuts.table", "name": "语音快捷指令", "description": "按住右 ⌥ 说「说」那句，就做「做」那件事；「回话」是夏目回的一句", "items": ["块:shortcuts"]},
+      {"id": "shortcuts.adv", "name": "高级", "collapsed": true, "items": ["listen.shortcutFuzz"]},
+      {"id": "launcher.cn", "name": "应用别名、剪贴板与网页应用", "description": "应用别名分两张表：上面是启动器打字搜用的，下面是语音识别用的", "items": ["块:launcher.alias"]},
+      {"id": "apps.table", "name": "语音识别用的应用别名", "section": true, "description": "语音常把应用名听歪：在这里写它常被听成的说法，多个用逗号分开。新装的应用会自动加进来", "items": ["块:apps"]},
+      {"id": "apps.adv", "name": "高级", "collapsed": true, "items": ["listen.appFuzz", "listen.appFuzzGap"]},
+      {"id": "clipboard", "name": "剪贴板", "section": true, "items": ["clipboard.keep", "clipboard.keepImages", "clipboard.maxText"]},
+      {"id": "browser", "name": "网页应用", "section": true, "items": ["browser.perProfile"]}
+    ]},
+    {"id": "time", "name": "时间与提醒", "description": "计时、闹钟、日历和系统的提醒事项。", "group": [
+      {"id": "alarm.main", "name": "计时、闹钟和日历", "description": "启动器里打「25 分钟 收衣服」，或者说「一小时后叫我」「八点半叫我」，都在这一张表里；带具体事情的「提醒我交报告」进提醒事项", "items": ["alarm.sound", "alarm.times", "alarm.notify", "alarm.catchup", "reminders.eventMinutes", "reminders.eventAlert"]},
+      {"id": "reminders.main", "name": "提醒方式与语音加入", "description": "读写系统的提醒事项，开关三台同步", "items": ["块:perm.events", "块:perm.reminders", "reminders.alert", "reminders.chat", "reminders.voiceAdd"]}
+    ]},
+    {"id": "system", "name": "系统与维护", "description": "更新、插件、密钥、文件和日志。", "group": [
+      {"id": "system.update", "name": "更新、同步和运行状态", "items": ["块:update", "块:sync"]},
+      {"id": "plugins.list", "name": "插件", "description": "夏目的每个功能是一个插件。关掉的这台 Mac 记着，重开也不起；核心的不能关", "items": ["块:plugins"]},
+      {"id": "keys.list", "name": "服务密钥、文件和日志", "description": "密钥只在这台 Mac 的登录钥匙串里，这里只看存没存、能不能用，不显示内容", "items": ["块:keys", "块:files", "launcher.logDetail"]}
+    ]}
+  ],
+  "blocks": {
+    "natsume.scale": {"name": "大小", "controls": ["zhimo.natsume.scale"]},
+    "natsume.mode": {"name": "位置（窗口层级）", "controls": ["zhimo.natsume.mode"]},
+    "natsume.muted": {"name": "出声（全局）", "controls": ["zhimo.natsume.muted"]},
+    "natsume.hidden": {"name": "显示", "controls": ["zhimo.natsume.hidden"]},
+    "natsume.stayDesktop": {"name": "留在原桌面", "controls": ["zhimo.natsume.stayDesktop"]},
+    "update": {"name": "检查更新并更新", "controls": ["zhimo.settings.update"]},
+    "sync": {"name": "同步范围"},
+    "roam.home": {"plugin": "natsume-roam", "name": "家", "follows": "roam.enabled", "controls": ["zhimo.natsume.pos", "zhimo.natsume.homeScreen"]},
+    "preview": {"name": "动作预览", "controls": ["zhimo.natsume.preview.loop", "zhimo.natsume.preview.speed"]},
+    "voice.cache": {"name": "语音缓存", "controls": ["语音缓存"]},
+    "perm.events": {"plugin": "natsume-reminders", "name": "日历权限", "follows": "reminders.chat"},
+    "perm.reminders": {"plugin": "natsume-reminders", "name": "提醒事项权限", "follows": "reminders.chat"},
+    "listen.env": {"plugin": "natsume-listen", "name": "本机语音环境", "follows": "listen.asr", "controls": ["zhimo.natsumeRoot"]},
+    "listen.whisper": {"plugin": "natsume-listen", "name": "本机 Whisper 模型", "follows": "listen.asr"},
+    "listen.vp": {"plugin": "natsume-listen", "name": "声纹", "follows": "listen.wake", "controls": ["voiceprint"]},
+    "listen.aecStatus": {"plugin": "natsume-listen", "name": "实际录音方式", "follows": "listen.aec"},
+    "listen.chatFixAsk": {"plugin": "natsume-listen", "name": "打开识别建议的确认", "follows": "listen.chatFix", "controls": ["zhimo.listen.chatFixOk"]},
+    "shortcuts": {"plugin": "natsume-listen", "name": "语音快捷指令表", "controls": ["语音词表：快捷指令"]},
+    "apps": {"plugin": "natsume-listen", "name": "应用别名表（语音识别用）", "controls": ["语音词表：应用"]},
+    "launcher.alias": {"name": "中文应用别名（启动器搜索用）", "controls": ["launcher.appAlias"]},
+    "plugins": {"name": "插件开关", "controls": ["zhimo.core.disabled"]},
+    "keys": {"name": "密钥", "controls": ["钥匙串：fish-audio", "钥匙串：deepseek-api", "钥匙串：soniox-api"]},
+    "files": {"name": "文件和日志"},
+    "chat.read": {"plugin": "natsume-chat", "name": "聊天朗读", "controls": ["聊天朗读"]},
+    "chat.memory": {"plugin": "natsume-chat", "name": "她记得的事", "controls": ["聊天记忆"]},
+    "llm.prefs": {"plugin": "natsume-listen", "name": "问大模型的偏好、⌘S 存到", "controls": ["语音词表：大模型"]},
+    "presets": {"plugin": "natsume-listen", "name": "预设提示词表"},
+    "desktop.tier": {"plugin": "natsume-desktop", "name": "她说多少", "controls": ["desktop.mode"]},
+    "desktop.focusHelp": {"plugin": "natsume-desktop", "name": "专注模式怎么配", "follows": "desktop.focus"},
+    "desktop.apps": {"plugin": "natsume-desktop", "name": "按应用换方式的应用表", "follows": "desktop.perApp", "controls": ["desktop.appModes"]},
+    "desktop.lines": {"plugin": "natsume-desktop", "name": "她说的话", "controls": ["desktop.lineOverrides"]},
+    "desktop.focusGrid": {"plugin": "natsume-desktop", "name": "专注格子", "follows": "desktop.focusMode"},
+    "desktop.menu": {"plugin": "natsume-desktop", "name": "快捷轮盘", "controls": ["context-menu.json"]},
+    "look.voice": {"name": "她的声音", "description": "出声、主声音是全局的，在「聊天与问答」里改", "jump": "voice.main"},
+    "desk.voice": {"name": "她的声音", "description": "主动开口用的声音、全局出声，在「聊天与问答」里改", "jump": "voice.main"},
+    "chat.mic": {"name": "录音与识别", "description": "按住说话、麦克风、识别引擎和本机模型", "jump": "listen.main"},
+    "listen.apps": {"name": "应用别名", "description": "应用名常被听歪，去「启动器与快捷操作」那页补说法；启动器搜索用的别名也在那", "jump": "launcher.cn"}
+  },
+  "adopt": "plugins.list",
+  "outsideCatalog": {"zhimo.settings.page": "设置面板自己记的上次看的那页"}
+}

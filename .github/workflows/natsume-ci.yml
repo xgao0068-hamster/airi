@@ -35,6 +35,8 @@ jobs:
         run: scripts/natsume/scan-secrets.sh --all
 
       - name: Lua tests
+        env:
+          ZHIMO_WHITEBOX: "1"
         run: |
           script=integrations/natsume-hammerspoon/hammerspoon/test/run.sh
           if [ ! -f "$script" ]; then
@@ -45,7 +47,7 @@ jobs:
 
       - name: Engine tests (cargo test)
         run: |
-          engine=integrations/natsume-hammerspoon/engine
+          engine=integrations/natsume-hammerspoon/engine/core
           if [ ! -f "$engine/Cargo.toml" ]; then
             echo "Skipped: $engine/Cargo.toml does not exist yet. The Natsume engine is not in this fork."
             exit 0
@@ -56,11 +58,6 @@ jobs:
       - name: Engine tests (rustc --test)
         run: |
           engine=integrations/natsume-hammerspoon/engine
-          # NOTICE:
-          # The three rustc --test files are listed in the engine directory in a file named rustc-tests.txt.
-          # The engine is not in this fork yet, so the file list is not known.
-          # Source: PRO-748 card. The engine move is a later card.
-          # Removal condition: when the engine is in this fork and the list is fixed, replace this step with explicit commands.
           list="$engine/rustc-tests.txt"
           if [ ! -f "$list" ]; then
             echo "Skipped: $list does not exist yet. The Natsume engine is not in this fork."
@@ -69,6 +66,6 @@ jobs:
           cd "$engine"
           while IFS= read -r file; do
             [ -n "$file" ] || continue
-            rustc --edition 2021 --test "$file" -o "$RUNNER_TEMP/rustc-test"
+            rustc --edition 2024 --test "$file" -o "$RUNNER_TEMP/rustc-test"
             "$RUNNER_TEMP/rustc-test"
           done < rustc-tests.txt

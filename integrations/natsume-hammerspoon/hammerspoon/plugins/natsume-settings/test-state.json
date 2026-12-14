@@ -1,0 +1,3080 @@
+{
+ "keys": {
+  "deepseek": {
+   "stored": true,
+   "service": "deepseek-api"
+  },
+  "soniox": {
+   "stored": true,
+   "service": "soniox-api"
+  },
+  "fish": {
+   "stored": true,
+   "service": "fish-audio"
+  }
+ },
+ "reminders": {
+  "alert": true,
+  "chat": true,
+  "voiceAdd": true
+ },
+ "plugins": [
+  {
+   "stoppable": true,
+   "pages": [
+    {
+     "title": "启动器",
+     "order": 6,
+     "note": "呼出、汇率、搜应用用的几项，三台同步。"
+    }
+   ],
+   "order": 1,
+   "core": true,
+   "ms": 12,
+   "about": "启动器 · 核心插件：窗口、呼出键、主搜索（应用、命令、在网页里搜）、图标、使用次数、输入法、焦点和收起、日志。",
+   "name": "launcher",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 2,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 日常命令（插件化重构 R5，第一个从启动器拆出来的插件）：",
+   "name": "launcher-daily",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 3,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 播放器（插件化重构 R6）：m 空格那屏、主搜索里的播放命令和「音量 40」。",
+   "name": "launcher-player",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 4,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 汇率换算（插件化重构 R6）：主搜索里「100 usd」「100 美元 换 人民币」这类，排在计算器后面。",
+   "name": "launcher-fx",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 5,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 在这里开命令行（插件化重构 R7）：在 Warp 新开标签，位置是最上层访达窗口的文件夹；也管「在 Warp 打开」（文件那屏的 ⌥↩）。",
+   "name": "launcher-terminal",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 6,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 取色（插件化重构 R7）：主搜索里的「取色」进这一屏，回车开放大镜在屏幕上取，取到后列四种写法。",
+   "name": "launcher-color",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 7,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 结束进程（插件化重构 R7）：k 空格列正在跑的应用（内存、CPU 连子进程一起算），↩ 退出、⌥⌘↩ 强制结束。",
+   "name": "launcher-procs",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 8,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 搜文件（插件化重构 R7）：f 空格，用 Spotlight 的 mdfind 按文件名找，只找自己的主目录，跳过资源库、隐藏文件夹、node_modules 这类。",
+   "name": "launcher-files",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 9,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 网页应用（插件化重构 R8）：t 空格切标签页，主搜索里的「网页」几行（开着的标签页，不够再用 Dia 的书签和历史补）。",
+   "name": "launcher-browser",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 10,
+   "core": false,
+   "ms": 26,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 剪贴板历史（插件化重构 R8）：c 空格，↩ 粘贴回原来的窗口、⌘C 只放回剪贴板、⌘⌫ 删掉，图片选中时右边看缩略图。",
+   "name": "launcher-clipboard",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 11,
+   "core": false,
+   "ms": 0,
+   "deps": [
+    "launcher"
+   ],
+   "about": "启动器 · 记录（11-07 晚由 launcher-osu、launcher-today 两个插件合并，用户选的）：两屏，数字都由桌面互动（natsume-desktop）从本机记录现算，",
+   "name": "launcher-records",
+   "state": "起了",
+   "pages": [
+    {
+     "title": "启动器工具",
+     "order": 1,
+     "note": "启动器里各屏的几项。"
+    }
+   ]
+  },
+  {
+   "stoppable": true,
+   "pages": [
+    {
+     "title": "提醒事项",
+     "order": 1,
+     "note": "读写系统的提醒事项，开关三台同步。"
+    }
+   ],
+   "order": 13,
+   "core": false,
+   "ms": 0,
+   "about": "夏目 · 提醒事项和日历（插件化重构 R9）：读今天的待办、加提醒、到点让夏目说一句；读今天和明天的日程给启动器。",
+   "name": "natsume-reminders",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "pages": [
+    {
+     "title": "语音口令",
+     "order": 3,
+     "note": "按住右 ⌥ 说话。本机听得懂的口令直接做；拿不准的交给 DeepSeek，填进启动器等你按回车。"
+    },
+    {
+     "title": "语音快捷指令",
+     "order": 4,
+     "note": "按住右 ⌥ 说「说」那句，就做「做」那件事；「回话」是夏目回的一句。"
+    },
+    {
+     "title": "应用别名",
+     "order": 5,
+     "note": "语音常把应用名听歪：在这里写它常被听成的说法，多个用逗号分开。新装的应用会自动加进来。"
+    }
+   ],
+   "order": 14,
+   "core": false,
+   "ms": 181,
+   "about": "夏目 · 口令（插件化重构 R10）：按住右 ⌥ 说话，松开识别，听懂的去做（打开应用、搜索、夏目的命令、提醒事项……）。",
+   "name": "natsume-listen",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "pages": [
+    {
+     "title": "问大模型",
+     "order": 2,
+     "note": "按住右 ⌘ 说话，结果出在答案卡里。"
+    },
+    {
+     "title": "预设提示词",
+     "order": 3,
+     "note": "说的话以「说」开头，就把「提示」加进去；后面还能接补充，比如「润色，语气再软一点」。"
+    }
+   ],
+   "order": 15,
+   "core": false,
+   "ms": 3,
+   "about": "夏目 · 问大模型（插件化重构 R10）：按住右 ⌘ 说一句（可以带选中的字、框一块屏幕），DeepSeek 的结果出在答案卡上；",
+   "name": "natsume-ask",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "pages": [
+    {
+     "title": "聊天",
+     "order": 1,
+     "note": "点她身体打字，或按住右 ⌥ 说闲话。聊天记录和她记得的事只存在这台 Mac，不同步到另外两台。"
+    }
+   ],
+   "order": 16,
+   "core": false,
+   "ms": 7,
+   "about": "夏目 · 聊天（插件化重构 R11）：点她身体开聊天卡，DeepSeek 流式回复，一句一句念出来；带长期小记忆和小卡片（待办、打开、汇率、天气）。",
+   "name": "natsume-chat",
+   "state": "起了"
+  },
+  {
+   "pages": [
+    {
+     "title": "外观和走动",
+     "order": 1,
+     "groups": [
+      {
+       "name": "走动",
+       "note": "开关三台同步"
+      }
+     ],
+     "note": "大小、位置、出声、显示、留在原桌面这台 Mac 自己记；走动和气泡三台同步。"
+    },
+    {
+     "title": "声音",
+     "order": 2,
+     "note": "夏目说话用的声音。说的是日语，气泡里是中文。"
+    }
+   ],
+   "stoppable": true,
+   "order": 17,
+   "core": true,
+   "ms": 12,
+   "deps": [
+    "launcher"
+   ],
+   "about": "夏目 · 核心插件：常驻桌面的她（窗口、位置、反应 / 说话 / 动嘴 / 表情、声音）。真代码在 natsume.lua，声音 voice.lua，日语对照 ja.lua",
+   "name": "natsume",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 18,
+   "core": false,
+   "ms": 2,
+   "deps": [
+    "natsume"
+   ],
+   "about": "夏目 · 走动（插件化重构 R9）：往哪走、什么时候走（去事情发生的地方、让开、躲鼠标、跟着换屏、闲着溜达、回家）。",
+   "name": "natsume-roam",
+   "state": "起了"
+  },
+  {
+   "pages": [
+    {
+     "title": "她看见的事",
+     "order": 1,
+     "groups": [
+      {
+       "name": "她看见的事",
+       "note": "开关三台同步；数字填 0 就不说"
+      }
+     ],
+     "note": "她会主动说的事。开关三台同步；数字填 0 就不说。"
+    },
+    {
+     "title": "你做完的事",
+     "order": 2,
+     "groups": [
+      {
+       "name": "osu!",
+       "note": "osu! 在前台时她不出声、不动，话等你切出来再说；只用本机日志，不连 osu! 接口"
+      },
+      {
+       "name": "微信",
+       "note": "只看 Dock 上的未读数字，不读聊天内容"
+      }
+     ],
+     "note": "命令、下载、截图，还有 osu! 和微信。"
+    },
+    {
+     "title": "窗口和台词",
+     "order": 3,
+     "groups": [
+      {
+       "name": "按应用换方式",
+       "note": "安静：不溜达、不主动开口，切走后补说；多陪：一小时多说两句"
+      }
+     ],
+     "note": "站在窗口上、按应用换方式、她说的话。"
+    },
+    {
+     "title": "日常",
+     "order": 4,
+     "note": "专注、翻译、听歌、天气这些零碎的，还有右键菜单。"
+    },
+    {
+     "title": "注意到你的状态",
+     "order": 5,
+     "note": "很晚还连着用、命令行连着报错、打字节奏、聊天里的语气；只在本机算，都能单独关。"
+    }
+   ],
+   "stoppable": true,
+   "order": 19,
+   "core": false,
+   "ms": 126,
+   "deps": [
+    "natsume"
+   ],
+   "about": "夏目 · 桌面互动第一批（2026-11-02 规划线程「开发需求-natsume-desktop」，行为和台词照预览「桌面互动第一批」）：",
+   "name": "natsume-desktop",
+   "state": "起了"
+  },
+  {
+   "pages": [
+    {
+     "title": "密钥",
+     "order": 8,
+     "note": "密钥只在这台 Mac 的登录钥匙串里。这里只看存没存、能不能用，不显示内容。"
+    },
+    {
+     "title": "文件和日志",
+     "order": 9,
+     "note": ""
+    }
+   ],
+   "stoppable": true,
+   "order": 20,
+   "core": true,
+   "ms": 0,
+   "deps": [
+    "natsume"
+   ],
+   "about": "夏目 · 设置面板（插件化重构 R12）：启动器「夏目设置」打开（panel.lua + settings.html）。",
+   "name": "natsume-settings",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 22,
+   "core": false,
+   "ms": 1,
+   "about": "菜单栏文字时钟（「10-26 14:05」，系统时钟留小表盘）。真代码在 menuclock.lua（R13 从 hammerspoon/menuclock/ 搬来）。",
+   "name": "menuclock",
+   "state": "起了"
+  },
+  {
+   "stoppable": true,
+   "order": 23,
+   "core": false,
+   "ms": 0,
+   "about": "夏目 · 闹钟：「一小时后叫我」「八点半提醒我」，到点响铃、弹系统通知、夏目说一声；重载 Hammerspoon 后没响的照样会响。",
+   "name": "natsume-alarm-timer",
+   "state": "起了"
+  }
+ ],
+ "pages": [
+  {
+   "id": "look",
+   "title": "外观与位置",
+   "note": "大小、窗口层级、显示、留在原桌面、家这台 Mac 自己记；走动、气泡三台同步。",
+   "groups": [
+    {
+     "id": "look.basic",
+     "name": "显示、大小、窗口层级和落脚点",
+     "items": [],
+     "entries": [
+      {
+       "block": "natsume.hidden"
+      },
+      {
+       "block": "natsume.scale"
+      },
+      {
+       "block": "natsume.mode"
+      },
+      {
+       "block": "natsume.stayDesktop"
+      },
+      {
+       "block": "look.voice",
+       "jump": {
+        "to": "voice.main",
+        "page": "chat",
+        "group": "voice.main",
+        "title": "聊天与问答 › 全局声音"
+       },
+       "name": "她的声音",
+       "note": "出声、主声音是全局的，在「聊天与问答」里改"
+      }
+     ]
+    },
+    {
+     "id": "roam",
+     "name": "闲逛与回家",
+     "note": "开关三台同步",
+     "items": [
+      {
+       "value": true,
+       "key": "roam.enabled",
+       "label": "走动",
+       "help": "总开关。关了她只在你点「现在走回家」时走",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "roam.wander",
+       "label": "闲着溜达",
+       "help": "你这么久没理她，就在家附近走一走；电池低、锁屏、你不在电脑前时不走",
+       "dim": "roam.enabled",
+       "kind": "bool"
+      },
+      {
+       "unit": "分钟",
+       "help": "闲着溜达：你这么久没理她才去溜达",
+       "min": 1,
+       "dim": "roam.enabled",
+       "value": 2,
+       "key": "roam.wanderAfter",
+       "label": "多久没理她算闲着",
+       "kind": "num",
+       "max": 10
+      },
+      {
+       "value": false,
+       "key": "roam.toEvent",
+       "label": "去事情发生的地方",
+       "help": "启动器、答案卡、口令办完后走过去；2 分钟没新事自己走回家",
+       "dim": "roam.enabled",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "roam.follow",
+       "label": "跟着换屏幕",
+       "help": "鼠标和当前窗口都到另一块屏幕 3 秒后，她去那块屏幕的家",
+       "dim": "roam.enabled",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "roam.enabled"
+      },
+      {
+       "block": "roam.home",
+       "after": "roam.enabled"
+      },
+      {
+       "key": "roam.wander"
+      },
+      {
+       "key": "roam.wanderAfter"
+      },
+      {
+       "key": "roam.toEvent"
+      },
+      {
+       "key": "roam.follow"
+      }
+     ]
+    },
+    {
+     "id": "roam.tune",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "unit": "倍",
+       "help": "屏宽 1/4 到 1/2 用快走（跑步做好后换成跑）；再远就瞬移",
+       "min": 2,
+       "dim": "roam.enabled",
+       "value": 4,
+       "key": "roam.fast",
+       "label": "中等距离快走",
+       "kind": "num",
+       "max": 8
+      }
+     ],
+     "entries": [
+      {
+       "key": "roam.backHome"
+      },
+      {
+       "key": "roam.fast"
+      }
+     ]
+    },
+    {
+     "id": "look.drag",
+     "name": "拖动、落座与躲边",
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.drag",
+       "label": "拎起来拖",
+       "help": "按住她拖，松手落回那块屏幕的 Dock 上沿",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.stand",
+       "label": "能站在窗口上",
+       "help": "把她放到最前面那个窗口的上沿，她就站在上面；聊天卡、答案卡开着时坐到卡片上沿",
+       "kind": "bool"
+      },
+      {
+       "value": false,
+       "key": "desktop.climb",
+       "label": "自己跳上去",
+       "help": "没人理 10 分钟以上，每小时最多一次",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "roam.dodge",
+       "label": "让开",
+       "help": "被当前窗口盖住时走到露出来的地方；一直在最前时，鼠标停在她身上就让一步",
+       "dim": "roam.enabled",
+       "kind": "bool"
+      },
+      {
+       "value": false,
+       "key": "roam.mouse",
+       "label": "躲鼠标",
+       "help": "鼠标很快冲过来时瞬移闪开；停在她身上 2 秒没点就让一步；慢慢过来、按住 ⌥、刚点过她时不躲",
+       "dim": "roam.enabled",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.drag"
+      },
+      {
+       "key": "desktop.stand"
+      },
+      {
+       "key": "desktop.climb"
+      },
+      {
+       "key": "roam.dodge"
+      },
+      {
+       "key": "roam.mouse"
+      },
+      {
+       "key": "roam.edge"
+      }
+     ]
+    },
+    {
+     "id": "look.drag.adv",
+     "name": "高级",
+     "fold": true,
+     "items": [],
+     "entries": [
+      {
+       "key": "roam.stayOn"
+      },
+      {
+       "key": "roam.hopChance"
+      },
+      {
+       "key": "roam.covered"
+      },
+      {
+       "key": "roam.mouseNear"
+      },
+      {
+       "key": "roam.mouseDwell"
+      },
+      {
+       "key": "roam.edgeAfter"
+      }
+     ]
+    },
+    {
+     "id": "bubble",
+     "name": "气泡、日常动作和细调",
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.faceMouse",
+       "label": "脸朝鼠标",
+       "help": "她闲着时朝鼠标那边看；转头的图画好后才生效",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "roam.lines",
+       "label": "速度线",
+       "help": "快走时身后三道细线",
+       "dim": "roam.enabled",
+       "kind": "bool"
+      },
+      {
+       "unit": "秒",
+       "help": "她只出气泡、不念出来的那句，最多停这么久",
+       "min": 1,
+       "value": 2.5,
+       "key": "bubble.hold",
+       "label": "不出声的话停多久",
+       "kind": "num",
+       "max": 8
+      },
+      {
+       "unit": "秒",
+       "help": "念出声的那句，念完以后气泡再留这么久",
+       "min": 0,
+       "value": 0.3,
+       "key": "bubble.tail",
+       "label": "念完再停多久",
+       "kind": "num",
+       "max": 3
+      }
+     ],
+     "entries": [
+      {
+       "key": "look.daily"
+      },
+      {
+       "key": "look.dailyChance"
+      },
+      {
+       "key": "desktop.faceMouse"
+      },
+      {
+       "key": "roam.lines"
+      },
+      {
+       "key": "bubble.hold"
+      },
+      {
+       "key": "bubble.tail"
+      }
+     ]
+    },
+    {
+     "id": "preview.main",
+     "name": "动作预览",
+     "note": "点一段，她就在桌面上当场做一遍；没接进日常的段也能播。慢放、循环这台 Mac 自己记；关掉设置，循环着的也停",
+     "items": [],
+     "entries": [
+      {
+       "block": "preview"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "listen",
+   "title": "语音与麦克风",
+   "note": "按住右 ⌥ 说话。本机听得懂的口令直接做；拿不准的交给 DeepSeek，填进启动器等你按回车。",
+   "groups": [
+    {
+     "id": "listen.main",
+     "name": "录音设备、权限与录音方式",
+     "items": [
+      {
+       "unit": "秒",
+       "help": "短于这个当没按",
+       "min": 0.1,
+       "value": 0.3,
+       "key": "listen.hold",
+       "label": "按住多久算在听",
+       "kind": "num",
+       "max": 1
+      },
+      {
+       "value": true,
+       "key": "listen.aec",
+       "label": "回声消除",
+       "help": "放着歌也能叫她：用系统的回声消除录音（micrec，11-07）；关了照旧 ffmpeg",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "listen.live",
+       "label": "边说边出字",
+       "help": "按住时框里跟着出字，松手马上有结果；关掉就松手后整段识别。只用本机时不起作用",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "listen.liveTip",
+       "label": "按住时框里出字",
+       "help": "关掉照样边录边传，框里只写「在听…」，松手出整句",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.hold"
+      },
+      {
+       "key": "listen.aec"
+      },
+      {
+       "block": "listen.aecStatus",
+       "after": "listen.aec"
+      },
+      {
+       "key": "listen.live"
+      },
+      {
+       "key": "listen.liveTip"
+      }
+     ]
+    },
+    {
+     "id": "listen.asr",
+     "name": "识别引擎和本机模型",
+     "items": [
+      {
+       "labels": {
+        "soniox": "先用 Soniox",
+        "whisper": "只用本机"
+       },
+       "help": "本机：命令用 Whisper、确认用 SenseVoice，不花钱；Soniox 中英混说更准，按开麦时长收费",
+       "values": [
+        "soniox",
+        "whisper"
+       ],
+       "value": "whisper",
+       "key": "listen.asr",
+       "label": "识别",
+       "kind": "enum"
+      },
+      {
+       "value": true,
+       "key": "listen.deepseek",
+       "label": "拿不准时问 DeepSeek",
+       "help": "关掉就直接把原话填进启动器",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.asr"
+      },
+      {
+       "block": "listen.env",
+       "after": "listen.asr"
+      },
+      {
+       "block": "listen.whisper",
+       "after": "listen.asr"
+      },
+      {
+       "key": "listen.deepseek"
+      },
+      {
+       "block": "listen.apps",
+       "jump": {
+        "to": "launcher.cn",
+        "page": "launcher",
+        "group": "launcher.cn",
+        "title": "启动器与快捷操作 › 应用别名、剪贴板与网页应用"
+       },
+       "name": "应用别名",
+       "note": "应用名常被听歪，去「启动器与快捷操作」那页补说法；启动器搜索用的别名也在那"
+      }
+     ]
+    },
+    {
+     "id": "listen.always",
+     "name": "唤醒与声纹",
+     "items": [
+      {
+       "value": true,
+       "key": "listen.wake",
+       "label": "一直在听",
+       "help": "不按键，叫一声「夏目」就弹出命令列表。只在本机听唤醒词，听到以后才传给 Soniox；开会、锁屏时自己停",
+       "kind": "bool"
+      },
+      {
+       "unit": "秒",
+       "help": "说完一句后这么久没再说就停听",
+       "min": 3,
+       "value": 8,
+       "key": "listen.wakeIdle",
+       "label": "停听秒数",
+       "kind": "num",
+       "max": 30
+      },
+      {
+       "labels": {
+        "low": "不容易误唤醒",
+        "high": "容易叫醒",
+        "mid": "适中"
+       },
+       "help": "容易叫醒的那档漏得少、误唤醒多",
+       "values": [
+        "high",
+        "mid",
+        "low"
+       ],
+       "value": "low",
+       "key": "listen.wakeSense",
+       "label": "唤醒灵敏度",
+       "kind": "enum"
+      },
+      {
+       "value": false,
+       "key": "listen.wakeHide",
+       "label": "停听后收起启动器",
+       "help": "关着就留着可以接着打字",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "listen.voiceprint",
+       "label": "只认你的声音",
+       "help": "叫「夏目」时看声纹像不像你，别人或视频里喊叫不醒她；这台 Mac 没录声纹时不看",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.wake"
+      },
+      {
+       "key": "listen.wakeIdle"
+      },
+      {
+       "key": "listen.wakeSense"
+      },
+      {
+       "key": "listen.wakeReply"
+      },
+      {
+       "key": "listen.wakeHide"
+      },
+      {
+       "key": "listen.voiceprint"
+      },
+      {
+       "block": "listen.vp",
+       "after": "listen.wake"
+      }
+     ]
+    },
+    {
+     "id": "listen.always.adv",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "unit": "帧",
+       "help": "唤醒词后面跟几帧空白才算叫到；大一点不容易被半句话误叫醒，认到也晚一点",
+       "min": 1,
+       "value": 1,
+       "key": "listen.wakeFrames",
+       "label": "认到前要几帧",
+       "kind": "num",
+       "max": 5
+      },
+      {
+       "unit": "秒",
+       "help": "叫夏目后停顿这么久，就当这句说完了去做",
+       "min": 0.5,
+       "value": 1,
+       "key": "listen.wakeEnd",
+       "label": "停多久算说完",
+       "kind": "num",
+       "max": 3
+      },
+      {
+       "unit": "倍",
+       "help": "叫到夏目先把声音调成原来的几成，说完调回；1 = 不调（默认，有回声消除了）",
+       "min": 0,
+       "value": 1,
+       "key": "listen.wakeDuck",
+       "label": "叫到时音量",
+       "kind": "num",
+       "max": 1
+      },
+      {
+       "help": "本机已经听到唤醒词以后，开头那段读音差「长度 × 这个比例」步以内也算叫她",
+       "min": 0,
+       "value": 0.4,
+       "max": 0.6,
+       "key": "listen.wakeFuzz",
+       "label": "叫她时读音能差多少",
+       "kind": "num"
+      },
+      {
+       "unit": "",
+       "help": "0.3 左右：你自己大多 0.4 以上，别人一般 0.25 以下；你常被拦就调低，别人能叫醒就调高",
+       "min": 0,
+       "value": 0.25,
+       "key": "listen.voiceprintMin",
+       "label": "声纹要多像",
+       "kind": "num",
+       "max": 0.8
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.wakeFrames"
+      },
+      {
+       "key": "listen.wakeEnd"
+      },
+      {
+       "key": "listen.wakeCheck"
+      },
+      {
+       "key": "listen.wakeName"
+      },
+      {
+       "key": "listen.wakeHear"
+      },
+      {
+       "key": "listen.wakeDuck"
+      },
+      {
+       "key": "listen.wakeFuzz"
+      },
+      {
+       "key": "listen.voiceprintMin"
+      }
+     ]
+    },
+    {
+     "id": "listen.dictation",
+     "name": "听写、语音确认与语音库",
+     "items": [
+      {
+       "value": true,
+       "key": "listen.dictate",
+       "label": "双击右 ⌥ 再按住：听写",
+       "help": "轻点一下右 ⌥，马上再按住说话，松手就把字打进光标所在的输入框（不当口令）",
+       "kind": "bool"
+      },
+      {
+       "unit": "秒",
+       "help": "听清后先亮出要做的事，等几秒再做；0 = 马上做",
+       "min": 0,
+       "value": 1,
+       "key": "listen.preview",
+       "label": "先看再做",
+       "kind": "num",
+       "max": 5
+      },
+      {
+       "value": true,
+       "key": "listen.confirmVoice",
+       "label": "说「确定」也算回车",
+       "help": "拿不准的命令填进启动器后开麦听一会儿：「确定」= 回车，「算了」= 收起；说法在语音词表「确认」",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.dictate"
+      },
+      {
+       "key": "listen.preview"
+      },
+      {
+       "key": "listen.confirmVoice"
+      },
+      {
+       "key": "listen.bank"
+      }
+     ]
+    },
+    {
+     "id": "listen.voicebank",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "unit": "秒",
+       "help": "开麦后、或说完一句后这么久没再说就停听，启动器留着照旧按键",
+       "min": 3,
+       "value": 8,
+       "key": "listen.confirmListen",
+       "label": "听多久",
+       "kind": "num",
+       "max": 30
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.confirmListen"
+      },
+      {
+       "key": "listen.localEnd"
+      },
+      {
+       "key": "listen.bankMax"
+      },
+      {
+       "key": "listen.bankMB"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "chat",
+   "title": "聊天与问答",
+   "note": "点她身体打字，或按住右 ⌥ 说闲话；按住右 ⌘ 问大模型。聊天记录和她记得的事只存在这台 Mac，不同步到另外两台。",
+   "groups": [
+    {
+     "id": "chat.top",
+     "name": "聊天输入与回复朗读",
+     "items": [
+      {
+       "value": true,
+       "key": "chat.cards",
+       "label": "小卡片",
+       "help": "聊到待办、汇率、天气、要打开什么时，对话里出一张小卡",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "chat.face",
+       "label": "说话时换表情",
+       "help": "她念哪句，桌面上的她就换成那句的表情，念完回平常",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "block": "chat.read"
+      },
+      {
+       "key": "listen.chatFix"
+      },
+      {
+       "block": "listen.chatFixAsk",
+       "after": "listen.chatFix"
+      },
+      {
+       "key": "chat.cards"
+      },
+      {
+       "key": "chat.more"
+      },
+      {
+       "key": "chat.face"
+      },
+      {
+       "block": "chat.mic",
+       "jump": {
+        "to": "listen.main",
+        "page": "listen",
+        "group": "listen.main",
+        "title": "语音与麦克风 › 录音设备、权限与录音方式"
+       },
+       "name": "录音与识别",
+       "note": "按住说话、麦克风、识别引擎和本机模型"
+      }
+     ]
+    },
+    {
+     "id": "voice.main",
+     "name": "全局声音",
+     "note": "出声和主声音管她所有说话（聊天、提醒、主动开口），不只聊天。说的是日语，气泡里是中文",
+     "sub": true,
+     "items": [
+      {
+       "labels": {
+        "sovits": "只用本机 GPT-SoVITS",
+        "fish": "Fish Audio「角色音色」"
+       },
+       "help": "Fish Audio 连不上时自动换本机",
+       "values": [
+        "fish",
+        "sovits"
+       ],
+       "value": "fish",
+       "key": "voice.engine",
+       "label": "主声音",
+       "kind": "enum"
+      },
+      {
+       "value": true,
+       "key": "voice.vary",
+       "label": "说法换着念",
+       "help": "同一句有几种说法、按时段挑的，轮着念；关掉只念第一种。说法写在 natsume/japanese-lines.json",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "block": "natsume.muted"
+      },
+      {
+       "key": "voice.engine"
+      },
+      {
+       "key": "voice.vary"
+      }
+     ]
+    },
+    {
+     "id": "voice.tail",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "unit": "秒",
+       "help": "超过就不念了，字照样出",
+       "min": 2,
+       "value": 8,
+       "key": "voice.timeout",
+       "label": "一句最多等",
+       "kind": "num",
+       "max": 30
+      }
+     ],
+     "entries": [
+      {
+       "key": "voice.timeout"
+      },
+      {
+       "block": "voice.cache"
+      }
+     ]
+    },
+    {
+     "id": "chat.main",
+     "name": "称呼、记忆和隐私",
+     "items": [
+      {
+       "value": true,
+       "key": "chat.memory",
+       "label": "记住聊过的事",
+       "help": "停聊 30 分钟后整理成几条小记忆，下次聊天她记得",
+       "kind": "bool"
+      },
+      {
+       "value": "",
+       "key": "chat.name",
+       "label": "怎么叫你",
+       "help": "不填她就这么叫",
+       "placeholder": "キミ",
+       "kind": "text"
+      },
+      {
+       "placeholder": "比如：在读研，平时做桌面小工具，不喝咖啡",
+       "help": "每次聊天她都知道的几句",
+       "value": "",
+       "key": "chat.about",
+       "label": "关于我",
+       "kind": "text",
+       "long": true
+      },
+      {
+       "value": "某城",
+       "key": "chat.city",
+       "label": "天气城市",
+       "help": "天气卡和她知道的天气用这个城市；空着就按这台 Mac 的定位（第一次会问你给不给定位权限）",
+       "placeholder": "空着 = 按定位",
+       "kind": "text"
+      },
+      {
+       "value": true,
+       "key": "chat.windowTitle",
+       "label": "她知道你在看哪个窗口",
+       "help": "聊天时带上你在看的窗口标题；微信、邮件、密码类只给应用名",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "chat.memory"
+      },
+      {
+       "key": "chat.name"
+      },
+      {
+       "key": "chat.about"
+      },
+      {
+       "key": "chat.city"
+      },
+      {
+       "key": "chat.windowTitle"
+      },
+      {
+       "block": "chat.memory"
+      }
+     ]
+    },
+    {
+     "id": "chat.memory.adv",
+     "name": "高级",
+     "fold": true,
+     "items": [],
+     "entries": [
+      {
+       "key": "chat.memoryAfter"
+      },
+      {
+       "key": "chat.memoryMax"
+      }
+     ]
+    },
+    {
+     "id": "ask.main",
+     "name": "问答、保存位置和预设",
+     "note": "按住右 ⌘ 说话，结果出在答案卡里",
+     "items": [
+      {
+       "unit": "秒",
+       "help": "右 ⌘ 平时也按快捷键，太短容易误触",
+       "min": 0.1,
+       "value": 0.2,
+       "key": "ask.hold",
+       "label": "按住多久开始问",
+       "kind": "num",
+       "max": 1
+      },
+      {
+       "value": "deepseek-flash",
+       "key": "ask.model",
+       "label": "模型",
+       "help": "DeepSeek 给的可用列表",
+       "kind": "str"
+      },
+      {
+       "value": true,
+       "key": "ask.confirm",
+       "label": "认出字先给你看",
+       "help": "按住右 ⌘ 说完先亮出认出的字，↩ 才发；关掉就认完直接发",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "ask.hold"
+      },
+      {
+       "key": "ask.model"
+      },
+      {
+       "key": "ask.confirm"
+      },
+      {
+       "key": "ask.doubleTap"
+      },
+      {
+       "block": "llm.prefs"
+      }
+     ]
+    },
+    {
+     "id": "presets.table",
+     "name": "预设提示词",
+     "note": "说的话以「说」开头，就把「提示」加进去；后面还能接补充，比如「润色，语气再软一点」",
+     "sub": true,
+     "items": [],
+     "entries": [
+      {
+       "block": "presets"
+      }
+     ]
+    },
+    {
+     "id": "ask.adv",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "unit": "秒",
+       "help": "这么久没出第一个字就报网络慢",
+       "min": 3,
+       "value": 8,
+       "key": "ask.firstToken",
+       "label": "网络慢",
+       "kind": "num",
+       "max": 30
+      },
+      {
+       "unit": "轮",
+       "help": "再往前的轮次不发，免得越来越慢",
+       "min": 1,
+       "value": 6,
+       "key": "ask.maxTurns",
+       "label": "追问最多带",
+       "kind": "int",
+       "max": 20
+      }
+     ],
+     "entries": [
+      {
+       "key": "ask.firstToken"
+      },
+      {
+       "key": "ask.maxTurns"
+      },
+      {
+       "key": "ask.maxContext"
+      }
+     ]
+    },
+    {
+     "id": "chat.tune",
+     "name": "模型细调",
+     "fold": true,
+     "items": [
+      {
+       "unit": "句",
+       "help": "最近这么多句一起发给 DeepSeek，再往前的靠记忆",
+       "min": 4,
+       "value": 20,
+       "key": "chat.context",
+       "label": "一次带多少句",
+       "kind": "int",
+       "max": 40
+      }
+     ],
+     "entries": [
+      {
+       "key": "chat.temperature"
+      },
+      {
+       "key": "chat.maxTokens"
+      },
+      {
+       "key": "chat.context"
+      },
+      {
+       "key": "chat.gap"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "desk",
+   "title": "桌面陪伴",
+   "note": "她会主动说的事、做完的事、注意到你的状态和她说的话。开关三台同步；数字填 0 就不说。",
+   "groups": [
+    {
+     "id": "see.tier",
+     "name": "陪伴强度和静音场景",
+     "items": [
+      {
+       "unit": "句",
+       "help": "日程提醒和电量 10% 不算",
+       "min": 1,
+       "value": 3,
+       "key": "desktop.perHour",
+       "label": "主动开口上限",
+       "kind": "int",
+       "max": 30
+      },
+      {
+       "value": false,
+       "key": "desktop.speak",
+       "label": "主动的话也念出来",
+       "help": "关着时只出气泡",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.waitTyping",
+       "label": "等你停手再说",
+       "help": "你正在打字时她先等着（日程、电量 10% 不等），打一分钟没停就攒到你停手",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.focus",
+       "label": "勿扰时安静",
+       "help": "要在「快捷指令」里配两条自动化，点「怎么配」看步骤",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.meeting",
+       "label": "开会时藏起来",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "block": "desktop.tier"
+      },
+      {
+       "key": "desktop.perHour"
+      },
+      {
+       "key": "desktop.speak"
+      },
+      {
+       "block": "desk.voice",
+       "jump": {
+        "to": "voice.main",
+        "page": "chat",
+        "group": "voice.main",
+        "title": "聊天与问答 › 全局声音"
+       },
+       "name": "她的声音",
+       "note": "主动开口用的声音、全局出声，在「聊天与问答」里改"
+      },
+      {
+       "key": "desktop.waitTyping"
+      },
+      {
+       "key": "desktop.focus"
+      },
+      {
+       "block": "desktop.focusHelp",
+       "after": "desktop.focus"
+      },
+      {
+       "key": "desktop.meeting"
+      }
+     ]
+    },
+    {
+     "id": "windows.apps",
+     "name": "应用例外",
+     "note": "安静：不溜达、不主动开口，切走后补说；多陪：一小时多说两句",
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.perApp",
+       "label": "按应用换方式",
+       "help": "游戏、微信有自己的规矩，不在这张表里",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.perApp"
+      },
+      {
+       "block": "desktop.apps",
+       "after": "desktop.perApp"
+      }
+     ]
+    },
+    {
+     "id": "osu",
+     "name": "osu!",
+     "note": "osu! 在前台时她不出声、不动，话等你切出来再说；只用本机日志，不连 osu! 接口",
+     "sub": true,
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.osuSummary",
+       "label": "收工小结",
+       "help": "关掉 osu!、或切出来 15 分钟没回去：今天几首、过了几首、多久",
+       "kind": "bool"
+      },
+      {
+       "unit": "分钟",
+       "help": "这次在 osu! 里待了多久以上，切出来时说「手腕。」，顶掉久坐提醒",
+       "min": 0,
+       "value": 40,
+       "key": "desktop.osuWrist",
+       "label": "提醒活动手腕",
+       "kind": "int",
+       "max": 240
+      },
+      {
+       "value": true,
+       "key": "desktop.osuMaps",
+       "label": "新图",
+       "help": "下载文件夹里下完 .osz，说完 8 秒内点她导入 osu!",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "osu.chat",
+       "label": "聊天时知道今天打了几首",
+       "help": "你找她聊天时，她知道今天的首数、过了几首、多久和最近一首",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "osu.launcher",
+       "label": "启动器里看记录",
+       "help": "打「osu」看今天和这周的首数、时长、打得最多的图",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.osuSummary"
+      },
+      {
+       "key": "desktop.osuWrist"
+      },
+      {
+       "key": "desktop.osuMaps"
+      },
+      {
+       "key": "osu.chat"
+      },
+      {
+       "key": "osu.launcher"
+      }
+     ]
+    },
+    {
+     "id": "wechat",
+     "name": "微信",
+     "note": "只看 Dock 上的未读数字，不读聊天内容",
+     "sub": true,
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.wechat",
+       "label": "微信",
+       "help": "总开关；关了就不读未读数",
+       "kind": "bool"
+      },
+      {
+       "unit": "分钟",
+       "help": "有未读这么久、一直没打开微信，说一句；点她切到微信",
+       "min": 0,
+       "dim": "desktop.wechat",
+       "value": 15,
+       "key": "wechat.backlog",
+       "label": "积压提醒",
+       "kind": "int",
+       "max": 240
+      },
+      {
+       "value": true,
+       "key": "wechat.glance",
+       "label": "新消息看一眼",
+       "help": "数字涨了，她朝 Dock 上微信那边看一下，不说话",
+       "dim": "desktop.wechat",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "wechat.report",
+       "label": "勿扰、开会后汇报",
+       "help": "「刚才微信来了 8 条。」",
+       "dim": "desktop.wechat",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "wechat.chat",
+       "label": "聊天时知道未读",
+       "help": "你找她聊天时，她知道有几条未读（只有数字）",
+       "dim": "desktop.wechat",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "wechat.quiet",
+       "label": "不偷看",
+       "help": "微信在前台时不主动说话、不溜达",
+       "dim": "desktop.wechat",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "wechat.night",
+       "label": "深夜还在聊",
+       "help": "过了催睡时间还在微信里，催睡换成「还在聊？」",
+       "dim": "desktop.wechat",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "wechat.call",
+       "label": "语音时安静",
+       "help": "微信在前台、麦克风在用时不出气泡、不溜达",
+       "dim": "desktop.wechat",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.wechat"
+      },
+      {
+       "key": "wechat.backlog"
+      },
+      {
+       "key": "wechat.glance"
+      },
+      {
+       "key": "wechat.report"
+      },
+      {
+       "key": "wechat.chat"
+      },
+      {
+       "key": "wechat.quiet"
+      },
+      {
+       "key": "wechat.night"
+      },
+      {
+       "key": "wechat.call"
+      }
+     ]
+    },
+    {
+     "id": "see.main",
+     "name": "日常提醒、完成反馈与状态关注",
+     "note": "开关三台同步；数字填 0 就不说",
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.greet",
+       "label": "早上打招呼",
+       "help": "每天第一次解锁，带天气和第一个日程",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.speakGreet",
+       "label": "早上的招呼念出来",
+       "help": "用她的声音念天气、要不要带伞、第一个日程几点（日语，说法换着来）；关着时跟着下面「主动的话也念出来」",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.followUp",
+       "label": "早上追问昨天的事",
+       "help": "接在早上打招呼后面，一天最多一次；从她记得的「还没下文的事」里挑",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.overdue",
+       "label": "早上带上拖着的事",
+       "help": "没有可追问的时候，说过期最久的那条提醒；同一条一周最多两次",
+       "kind": "bool"
+      },
+      {
+       "unit": "分钟",
+       "help": "提前多久",
+       "min": 0,
+       "value": 10,
+       "key": "desktop.eventLead",
+       "label": "日程前提醒",
+       "kind": "int",
+       "max": 120
+      },
+      {
+       "unit": "分钟",
+       "help": "离开多久以上才算",
+       "min": 0,
+       "value": 10,
+       "key": "desktop.backAfter",
+       "label": "回来时说一句",
+       "kind": "int",
+       "max": 240
+      },
+      {
+       "value": true,
+       "key": "desktop.backFromOut",
+       "label": "出门回来问顺利吗",
+       "help": "离开时有个带地点的日程（不是线上会议）结束了，回来问一句",
+       "kind": "bool"
+      },
+      {
+       "value": "00:30",
+       "key": "desktop.bedtime",
+       "label": "催睡",
+       "help": "几点以后还在用；空着就不催",
+       "placeholder": "00:30",
+       "kind": "text"
+      },
+      {
+       "value": true,
+       "key": "desktop.dayTally",
+       "label": "催睡带今天的数",
+       "help": "「今天专注了 75 分钟，Claude 做完 6 回。」只挑两样",
+       "kind": "bool"
+      },
+      {
+       "unit": "分钟",
+       "help": "连续用多久",
+       "min": 0,
+       "value": 50,
+       "key": "desktop.sitMinutes",
+       "label": "久坐提醒",
+       "kind": "int",
+       "max": 480
+      },
+      {
+       "value": true,
+       "key": "desktop.meal",
+       "label": "管你吃饭",
+       "help": "饭点走开回来问吃的什么；一直没走开过，时段过了问一句。一顿一天最多一次",
+       "kind": "bool"
+      },
+      {
+       "value": "11:30-13:30",
+       "key": "desktop.lunch",
+       "label": "午饭时段",
+       "help": "空着就不管午饭",
+       "placeholder": "11:30-13:30",
+       "kind": "text"
+      },
+      {
+       "value": "",
+       "key": "desktop.dinner",
+       "label": "晚饭时段",
+       "help": "默认空着（不管晚饭）",
+       "placeholder": "18:00-20:00",
+       "kind": "text"
+      },
+      {
+       "value": true,
+       "key": "desktop.tea",
+       "label": "下午一杯红茶",
+       "help": "14:30–16:30 一天第一次的久坐提醒换成泡了红茶",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.rain",
+       "label": "下雨天",
+       "help": "天气城市在下雨时，她那一块飘很淡的雨；全屏、打游戏时停",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.season",
+       "label": "节气和第一次变冷",
+       "help": "立春、立夏、立秋、立冬、冬至，入秋第一次冷、入夏第一次热，拼在早上招呼后面",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.days",
+       "label": "相处天数",
+       "help": "第 7、30、100、365 天早上说一句",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.battery",
+       "label": "电量提醒",
+       "help": "20% 和 10% 各一次",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.net",
+       "label": "网络断了 / 好了",
+       "kind": "bool"
+      },
+      {
+       "value": false,
+       "key": "desktop.devices",
+       "label": "耳机、外接屏",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.greet"
+      },
+      {
+       "key": "desktop.speakGreet"
+      },
+      {
+       "key": "desktop.followUp"
+      },
+      {
+       "key": "desktop.overdue"
+      },
+      {
+       "key": "desktop.eventLead"
+      },
+      {
+       "key": "desktop.backAfter"
+      },
+      {
+       "key": "desktop.backFromOut"
+      },
+      {
+       "key": "desktop.bedtime"
+      },
+      {
+       "key": "desktop.dayTally"
+      },
+      {
+       "key": "desktop.sitMinutes"
+      },
+      {
+       "key": "desktop.meal"
+      },
+      {
+       "key": "desktop.lunch"
+      },
+      {
+       "key": "desktop.dinner"
+      },
+      {
+       "key": "desktop.tea"
+      },
+      {
+       "key": "desktop.rain"
+      },
+      {
+       "key": "desktop.season"
+      },
+      {
+       "key": "desktop.days"
+      },
+      {
+       "key": "desktop.battery"
+      },
+      {
+       "key": "desktop.net"
+      },
+      {
+       "key": "desktop.devices"
+      }
+     ]
+    },
+    {
+     "id": "daily.main",
+     "name": "日常小事",
+     "note": "专注、听歌、翻译这些零碎的",
+     "sub": true,
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.focusMode",
+       "label": "陪你专注",
+       "help": "启动器「专注 25」、口令「专注半小时」、右键菜单；专注时她不溜达不开口，到点问你推进了多少",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.nowPlaying",
+       "label": "听歌显示歌名",
+       "help": "放歌时鼠标停在她身上，冒一句「♪ 歌名 — 歌手」，点一下收；你问她时她也知道",
+       "kind": "bool"
+      },
+      {
+       "value": false,
+       "key": "desktop.translateCopy",
+       "label": "复制外文问翻译",
+       "help": "复制了 80 字以上的外文，她问要不要翻译，点她在答案卡里译；原文不进日志。默认关",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.glance",
+       "label": "新窗口弹出来瞄一眼",
+       "help": "只动眼睛，不说话；「少说点」那档关掉",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.focusMode"
+      },
+      {
+       "block": "desktop.focusGrid",
+       "after": "desktop.focusMode"
+      },
+      {
+       "key": "desktop.nowPlaying"
+      },
+      {
+       "key": "desktop.translateCopy"
+      },
+      {
+       "key": "desktop.glance"
+      },
+      {
+       "key": "desktop.keys"
+      },
+      {
+       "key": "desktop.screen"
+      },
+      {
+       "key": "desktop.volume"
+      }
+     ]
+    },
+    {
+     "id": "done.main",
+     "name": "你做完的事",
+     "note": "命令、Claude、下载、截图",
+     "sub": true,
+     "items": [
+      {
+       "unit": "秒",
+       "help": "跑了多久以上才报；你在命令行里时不报",
+       "min": 0,
+       "value": 30,
+       "key": "desktop.shellSeconds",
+       "label": "命令跑完",
+       "kind": "int",
+       "max": 7200
+      },
+      {
+       "value": true,
+       "key": "desktop.claudeWait",
+       "label": "Claude 等你点头时说",
+       "help": "它在前台时不说",
+       "kind": "bool"
+      },
+      {
+       "unit": "秒",
+       "help": "这一轮跑了多久以上才说",
+       "min": 0,
+       "value": 60,
+       "key": "desktop.claudeSeconds",
+       "label": "Claude 做完了说",
+       "kind": "int",
+       "max": 7200
+      },
+      {
+       "value": true,
+       "key": "desktop.downloads",
+       "label": "下载完成",
+       "help": "说完 8 秒内点她，在访达里打开",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.shots",
+       "label": "截图后认字",
+       "help": "说完 8 秒内点她，认出字复制好；本机识别，不上传",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.shellSeconds"
+      },
+      {
+       "key": "desktop.claudeWait"
+      },
+      {
+       "key": "desktop.claudeSeconds"
+      },
+      {
+       "key": "desktop.downloads"
+      },
+      {
+       "key": "desktop.shots"
+      }
+     ]
+    },
+    {
+     "id": "notice.main",
+     "name": "注意到你的状态",
+     "note": "很晚还连着用、命令行连着报错、打字节奏、聊天里的语气；只在本机算，都能单独关",
+     "sub": true,
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.notice",
+       "label": "注意到你的状态",
+       "help": "总开关。下面几条只在本机算，不联网；日志只记哪条触发了，不记聊天原话、不记按键",
+       "kind": "bool"
+      },
+      {
+       "unit": "小时",
+       "help": "过了半夜、连着用了这么久，劝你一句（每晚一次；刚催过睡就不说）。0 = 关",
+       "min": 0,
+       "value": 2,
+       "key": "desktop.noticeLate",
+       "label": "很晚还连着用",
+       "kind": "int",
+       "max": 8
+      },
+      {
+       "unit": "次",
+       "help": "同一个命令行窗口十分钟里失败这么多次，她探头问要不要帮忙，点她问大模型。只看退出码，不读屏幕。0 = 关",
+       "min": 0,
+       "value": 3,
+       "key": "desktop.noticeErrors",
+       "label": "命令行连着报错",
+       "kind": "int",
+       "max": 10
+      },
+      {
+       "value": true,
+       "key": "desktop.noticeTyping",
+       "label": "打字节奏",
+       "help": "只数每分钟按了几下、删了几下、停了多久，不记按了什么。删得多只当「像卡住了」的旁证，自己不出声",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "desktop.noticeChat",
+       "label": "聊天里的语气",
+       "help": "聊天时说累、烦、难受、压力大、睡不着，只记哪一类和哪天（不存原话），隔天关心一句，一次就够",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.notice"
+      },
+      {
+       "key": "desktop.noticeLate"
+      },
+      {
+       "key": "desktop.noticeErrors"
+      },
+      {
+       "key": "desktop.noticeTyping"
+      },
+      {
+       "key": "desktop.noticeChat"
+      }
+     ]
+    },
+    {
+     "id": "windows.lines",
+     "name": "台词",
+     "note": "改了三台同步；{分钟}、{日程} 这类是会换成真内容的地方，留着才会填上",
+     "items": [],
+     "entries": [
+      {
+       "block": "desktop.lines"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "launcher",
+   "title": "启动器与快捷操作",
+   "note": "呼出、搜应用、右键轮盘、语音快捷指令，还有剪贴板历史、网页应用历史留多少，三台同步。",
+   "groups": [
+    {
+     "id": "launcher.main",
+     "name": "启动热键",
+     "items": [
+      {
+       "labels": {
+        "cmd+space": "⌘ 空格",
+        "alt+space": "⌥ 空格"
+       },
+       "help": "换了马上生效；注册不上时控制台会说一句",
+       "values": [
+        "cmd+space",
+        "alt+space"
+       ],
+       "value": "cmd+space",
+       "key": "launcher.hotkey",
+       "label": "呼出键",
+       "kind": "enum"
+      },
+      {
+       "value": true,
+       "key": "launcher.today",
+       "label": "「今天」那一屏",
+       "help": "启动器打「今天」看用电脑多久、专注分钟、Claude 做完几回、osu! 几首；只有数字",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "launcher.currency",
+       "label": "汇率换算",
+       "help": "打「100 usd」「100 美元 换 人民币」时，在计算结果后面给出换算",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "launcher.hotkey"
+      },
+      {
+       "key": "launcher.today"
+      },
+      {
+       "key": "launcher.currency"
+      },
+      {
+       "key": "launcher.searchURL"
+      },
+      {
+       "key": "launcher.hideUninstallers"
+      }
+     ]
+    },
+    {
+     "id": "daily.menu",
+     "name": "右键轮盘与菜单栏",
+     "note": "在她身上右键弹的那个圈；菜单栏小头像的菜单按同一份顺序列出，三台同步",
+     "items": [
+      {
+       "value": true,
+       "key": "desktop.menubar",
+       "label": "菜单栏小头像",
+       "help": "菜单栏里一个她的小头像，点开和右键同一份菜单；专注、开会、藏着、安静时右下角有个小点",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "key": "desktop.menubar"
+      },
+      {
+       "block": "desktop.menu"
+      }
+     ]
+    },
+    {
+     "id": "shortcuts.table",
+     "name": "语音快捷指令",
+     "note": "按住右 ⌥ 说「说」那句，就做「做」那件事；「回话」是夏目回的一句",
+     "items": [],
+     "entries": [
+      {
+       "block": "shortcuts"
+      }
+     ]
+    },
+    {
+     "id": "shortcuts.adv",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "help": "「打开项目设置」→「夏目设置」这类",
+       "min": 0,
+       "value": 0.2,
+       "max": 0.6,
+       "key": "listen.shortcutFuzz",
+       "label": "快捷指令读音能差多少",
+       "kind": "num"
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.shortcutFuzz"
+      }
+     ]
+    },
+    {
+     "id": "launcher.cn",
+     "name": "应用别名、剪贴板与网页应用",
+     "note": "应用别名分两张表：上面是启动器打字搜用的，下面是语音识别用的",
+     "items": [],
+     "entries": [
+      {
+       "block": "launcher.alias"
+      }
+     ]
+    },
+    {
+     "id": "apps.table",
+     "name": "语音识别用的应用别名",
+     "note": "语音常把应用名听歪：在这里写它常被听成的说法，多个用逗号分开。新装的应用会自动加进来",
+     "sub": true,
+     "items": [],
+     "entries": [
+      {
+       "block": "apps"
+      }
+     ]
+    },
+    {
+     "id": "apps.adv",
+     "name": "高级",
+     "fold": true,
+     "items": [
+      {
+       "help": "「网易元音乐」→ 网易云音乐这类同音字、拼错",
+       "min": 0,
+       "value": 0.34,
+       "max": 0.6,
+       "key": "listen.appFuzz",
+       "label": "应用名读音能差多少",
+       "kind": "num"
+      },
+      {
+       "help": "第二接近的那个要再远这么多步，才算认准了",
+       "min": 0,
+       "value": 2,
+       "max": 5,
+       "key": "listen.appFuzzGap",
+       "label": "应用名要有把握",
+       "kind": "int"
+      }
+     ],
+     "entries": [
+      {
+       "key": "listen.appFuzz"
+      },
+      {
+       "key": "listen.appFuzzGap"
+      }
+     ]
+    },
+    {
+     "id": "clipboard",
+     "name": "剪贴板",
+     "sub": true,
+     "items": [],
+     "entries": [
+      {
+       "key": "clipboard.keep"
+      },
+      {
+       "key": "clipboard.keepImages"
+      },
+      {
+       "key": "clipboard.maxText"
+      }
+     ]
+    },
+    {
+     "id": "browser",
+     "name": "网页应用",
+     "sub": true,
+     "items": [],
+     "entries": [
+      {
+       "key": "browser.perProfile"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "time",
+   "title": "时间与提醒",
+   "note": "计时、闹钟、日历和系统的提醒事项。",
+   "groups": [
+    {
+     "id": "alarm.main",
+     "name": "计时、闹钟和日历",
+     "note": "启动器里打「25 分钟 收衣服」，或者说「一小时后叫我」「八点半叫我」，都在这一张表里；带具体事情的「提醒我交报告」进提醒事项",
+     "items": [],
+     "entries": [
+      {
+       "key": "alarm.sound"
+      },
+      {
+       "key": "alarm.times"
+      },
+      {
+       "key": "alarm.notify"
+      },
+      {
+       "key": "alarm.catchup"
+      },
+      {
+       "key": "reminders.eventMinutes"
+      },
+      {
+       "key": "reminders.eventAlert"
+      }
+     ]
+    },
+    {
+     "id": "reminders.main",
+     "name": "提醒方式与语音加入",
+     "note": "读写系统的提醒事项，开关三台同步",
+     "items": [
+      {
+       "value": true,
+       "key": "reminders.alert",
+       "label": "到点提醒",
+       "help": "带时间的待办到点了，她说一句、冒个气泡；系统自己的通知照常有",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "reminders.chat",
+       "label": "聊天时知道今天的待办",
+       "help": "今天到期和过期的，她心里有数，你问起时能说",
+       "kind": "bool"
+      },
+      {
+       "value": true,
+       "key": "reminders.voiceAdd",
+       "label": "说话能加提醒",
+       "help": "按住右 ⌥ 说「提醒我明天三点交报告」，先亮出来再加",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "block": "perm.events",
+       "after": "reminders.chat"
+      },
+      {
+       "block": "perm.reminders",
+       "after": "reminders.chat"
+      },
+      {
+       "key": "reminders.alert"
+      },
+      {
+       "key": "reminders.chat"
+      },
+      {
+       "key": "reminders.voiceAdd"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "system",
+   "title": "系统与维护",
+   "note": "更新、插件、密钥、文件和日志。",
+   "groups": [
+    {
+     "id": "system.update",
+     "name": "更新、同步和运行状态",
+     "items": [],
+     "entries": [
+      {
+       "block": "update"
+      },
+      {
+       "block": "sync"
+      }
+     ]
+    },
+    {
+     "id": "plugins.list",
+     "name": "插件",
+     "note": "夏目的每个功能是一个插件。关掉的这台 Mac 记着，重开也不起；核心的不能关",
+     "items": [],
+     "entries": [
+      {
+       "block": "plugins"
+      }
+     ]
+    },
+    {
+     "id": "keys.list",
+     "name": "服务密钥、文件和日志",
+     "note": "密钥只在这台 Mac 的登录钥匙串里，这里只看存没存、能不能用，不显示内容",
+     "items": [
+      {
+       "value": true,
+       "key": "launcher.logDetail",
+       "label": "详细日志",
+       "help": "查启动器失效、变慢时用；关了 launcher.log 只记很少几行",
+       "kind": "bool"
+      }
+     ],
+     "entries": [
+      {
+       "block": "keys"
+      },
+      {
+       "block": "files"
+      },
+      {
+       "key": "launcher.logDetail"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "ask": {
+  "models": [
+   "deepseek-flash",
+   "deepseek-v4-pro"
+  ],
+  "model": "deepseek-flash",
+  "hold": 0.2,
+  "firstToken": 8,
+  "maxTurns": 6
+ },
+ "apps": [
+  {
+   "name": "Safari",
+   "aliases": [
+    "网页应用"
+   ]
+  },
+  {
+   "name": "微信",
+   "aliases": [
+    "wechat"
+   ]
+  },
+  {
+   "name": "Dia",
+   "aliases": []
+  }
+ ],
+ "natsume": {
+  "muted": false,
+  "scale": 1.25,
+  "mode": "top",
+  "hidden": false,
+  "stayDesktop": true
+ },
+ "shortcuts": [
+  {
+   "say": "开日历",
+   "do": {
+    "url": "https://example.com"
+   },
+   "reply": "好了。"
+  }
+ ],
+ "kinds": {
+  "desktop.bedtime": "text",
+  "desktop.meeting": "bool",
+  "listen.wakeSense": "enum",
+  "desktop.focusMode": "bool",
+  "launcher.today": "bool",
+  "desktop.lineOverrides": "map",
+  "desktop.net": "bool",
+  "chat.context": "int",
+  "listen.wakeEnd": "num",
+  "desktop.backFromOut": "bool",
+  "listen.wakeFuzz": "num",
+  "desktop.nowPlaying": "bool",
+  "reminders.alert": "bool",
+  "chat.face": "bool",
+  "listen.wakeDuck": "num",
+  "listen.appFuzz": "num",
+  "desktop.greet": "bool",
+  "listen.shortcutFuzz": "num",
+  "listen.liveTip": "bool",
+  "desktop.eventLead": "int",
+  "desktop.mode": "enum",
+  "launcher.appAlias": "map",
+  "chat.about": "text",
+  "desktop.tea": "bool",
+  "listen.asr": "enum",
+  "desktop.shots": "bool",
+  "wechat.glance": "bool",
+  "voice.timeout": "num",
+  "desktop.perApp": "bool",
+  "listen.voiceprint": "bool",
+  "desktop.climb": "bool",
+  "roam.follow": "bool",
+  "chat.memory": "bool",
+  "desktop.battery": "bool",
+  "desktop.menubar": "bool",
+  "ask.model": "str",
+  "desktop.osuWrist": "int",
+  "listen.preview": "num",
+  "wechat.backlog": "int",
+  "launcher.currency": "bool",
+  "desktop.followUp": "bool",
+  "wechat.chat": "bool",
+  "listen.wakeHide": "bool",
+  "desktop.downloads": "bool",
+  "desktop.waitTyping": "bool",
+  "roam.dodge": "bool",
+  "desktop.days": "bool",
+  "roam.toEvent": "bool",
+  "wechat.report": "bool",
+  "roam.enabled": "bool",
+  "chat.cards": "bool",
+  "wechat.night": "bool",
+  "bubble.hold": "num",
+  "ask.confirm": "bool",
+  "roam.fast": "num",
+  "desktop.backAfter": "int",
+  "desktop.speak": "bool",
+  "desktop.meal": "bool",
+  "desktop.speakGreet": "bool",
+  "chat.name": "text",
+  "roam.mouse": "bool",
+  "desktop.wechat": "bool",
+  "listen.voiceprintMin": "num",
+  "listen.dictate": "bool",
+  "desktop.dayTally": "bool",
+  "roam.wander": "bool",
+  "desktop.drag": "bool",
+  "desktop.noticeTyping": "bool",
+  "desktop.claudeWait": "bool",
+  "desktop.perHour": "int",
+  "desktop.sitMinutes": "int",
+  "desktop.faceMouse": "bool",
+  "chat.windowTitle": "bool",
+  "ask.firstToken": "num",
+  "desktop.osuSummary": "bool",
+  "osu.chat": "bool",
+  "desktop.notice": "bool",
+  "osu.launcher": "bool",
+  "voice.engine": "enum",
+  "listen.live": "bool",
+  "wechat.call": "bool",
+  "desktop.rain": "bool",
+  "desktop.overdue": "bool",
+  "voice.vary": "bool",
+  "desktop.noticeLate": "int",
+  "roam.lines": "bool",
+  "reminders.chat": "bool",
+  "listen.appFuzzGap": "int",
+  "chat.city": "text",
+  "desktop.claudeSeconds": "int",
+  "desktop.shellSeconds": "int",
+  "launcher.logDetail": "bool",
+  "roam.wanderAfter": "num",
+  "listen.wakeFrames": "num",
+  "listen.confirmListen": "num",
+  "desktop.lunch": "text",
+  "desktop.dinner": "text",
+  "desktop.noticeErrors": "int",
+  "desktop.appModes": "map",
+  "desktop.osuMaps": "bool",
+  "listen.deepseek": "bool",
+  "reminders.voiceAdd": "bool",
+  "desktop.glance": "bool",
+  "desktop.season": "bool",
+  "ask.hold": "num",
+  "ask.maxTurns": "int",
+  "launcher.hotkey": "enum",
+  "listen.hold": "num",
+  "desktop.stand": "bool",
+  "listen.wakeIdle": "num",
+  "bubble.tail": "num",
+  "listen.aec": "bool",
+  "listen.wake": "bool",
+  "wechat.quiet": "bool",
+  "desktop.devices": "bool",
+  "listen.confirmVoice": "bool",
+  "desktop.focus": "bool",
+  "desktop.noticeChat": "bool",
+  "desktop.translateCopy": "bool"
+ },
+ "files": {
+  "vocab": "~/自定义应用样式/Hammerspoon-界面设计/hammerspoon/plugins/natsume-listen/voice-vocabulary.json",
+  "logs": "~/Library/Logs/zhimo-natsume",
+  "settings": "~/自定义应用样式/Hammerspoon-界面设计/hammerspoon/settings.json"
+ },
+ "listen": {
+  "wakeHide": false,
+  "wakeIdle": 8,
+  "hold": 0.3,
+  "wakeSense": "low",
+  "preview": 1,
+  "asr": "whisper",
+  "live": true,
+  "wake": true,
+  "deepseek": true,
+  "vp": {
+   "mic": "Built-in Microphone",
+   "on": true,
+   "devices": [
+    {
+     "date": "2026-11-07 17:52",
+     "n": 5,
+     "name": "Hamster Bud"
+    },
+    {
+     "date": "2026-11-07 18:13",
+     "n": 5,
+     "name": "Built-in Microphone"
+    }
+   ],
+   "model": true,
+   "total": 5,
+   "profile": {
+    "date": "2026-11-07 18:13",
+    "n": 5
+   }
+  },
+  "wakeState": "在听"
+ },
+ "voice": {
+  "engine": "fish",
+  "vary": true,
+  "timeout": 8,
+  "cache": "57.5 MB · 316 句"
+ },
+ "errors": {},
+ "launcher": {
+  "currency": true,
+  "alias": [
+   {
+    "words": "bilibili blbl bili",
+    "name": "哔哩哔哩"
+   }
+  ],
+  "logDetail": true,
+  "hotkey": "cmd+space"
+ },
+ "chat": {
+  "updated": "11-07 12:00",
+  "read": true,
+  "undo": false,
+  "city": "某城",
+  "memory": true,
+  "cards": true,
+  "context": 20,
+  "face": true,
+  "busy": false,
+  "about": "",
+  "name": "",
+  "items": [
+   {
+    "date": "11-07",
+    "id": "m1",
+    "kind": "fact",
+    "text": "（测试用）喜欢喝茶"
+   },
+   {
+    "date": "11-06",
+    "id": "m2",
+    "kind": "event",
+    "text": "（测试用）最近在复习"
+   }
+  ]
+ },
+ "llm": {
+  "saveTo": "~/Documents/Example Notes",
+  "presets": [
+   {
+    "say": "翻译",
+    "hint": "翻成英文"
+   }
+  ],
+  "preference": "回答短一点。"
+ },
+ "page": null,
+ "roam": {
+  "follow": true,
+  "enabled": true,
+  "lines": true,
+  "wander": true,
+  "toEvent": false,
+  "mouse": false,
+  "fast": 4,
+  "wanderAfter": 2,
+  "dodge": true
+ },
+ "desktop": {
+  "sitMinutes": 50,
+  "season": true,
+  "wechat": true,
+  "days": true,
+  "tea": true,
+  "greet": true,
+  "perApp": true,
+  "speak": false,
+  "dayTally": true,
+  "meeting": true,
+  "stand": true,
+  "wxReadable": false,
+  "menu": {
+   "rows": [
+    {
+     "label": "变大",
+     "key": "bigger",
+     "t": "item",
+     "short": "变大",
+     "desc": "变大"
+    },
+    {
+     "label": "变小",
+     "key": "smaller",
+     "t": "item",
+     "short": "变小",
+     "desc": "变小"
+    },
+    {
+     "label": "静音 / 出声",
+     "key": "mute",
+     "t": "item",
+     "short": "静音",
+     "desc": "静音 / 出声（按现在出不出声换）"
+    },
+    {
+     "label": "显示",
+     "key": "hide",
+     "t": "item",
+     "short": "显示",
+     "desc": "显示：开着 / 关着，点一下换（藏着时点它叫她出来；就是设置面板「外观和走动」里那个「显示」）"
+    },
+    {
+     "label": "喝茶",
+     "key": "tea",
+     "t": "item",
+     "short": "喝茶",
+     "desc": "喝茶：她泡红茶，久坐重新计"
+    },
+    {
+     "label": "专注 25 分钟",
+     "key": "study",
+     "t": "item",
+     "short": "专注 25 分钟",
+     "desc": "专注 25 分钟 / 结束专注"
+    },
+    {
+     "label": "一直在听",
+     "key": "wake",
+     "t": "item",
+     "short": "一直在听",
+     "desc": "一直在听：开着 / 关着，点一下换（就是设置面板「语音口令」里那个开关）"
+    },
+    {
+     "label": "自动躲边",
+     "key": "edge",
+     "t": "item",
+     "short": "自动躲边",
+     "desc": "自动躲边：开着 / 关着，点一下换（贴着屏幕边、一阵子没理她就躲进边里；就是设置面板「走动」里「躲到屏幕边」那个开关）"
+    },
+    {
+     "label": "设置",
+     "key": "settings",
+     "t": "item",
+     "short": "设置",
+     "desc": "设置面板"
+    },
+    {
+     "label": "退出 Hammerspoon",
+     "key": "quit",
+     "t": "item",
+     "short": "退出",
+     "desc": "退出 Hammerspoon（夏目、启动器、口令一起停；轮盘上点一下先变「再点一下退出」，3 秒内再点打开启动器那一条，按两下 ↩ 才退）"
+    },
+    {
+     "t": "sep"
+    },
+    {
+     "label": "档位：少说点",
+     "key": "mode:quiet",
+     "t": "item",
+     "short": "少说点",
+     "desc": "一键档位：少说点"
+    },
+    {
+     "label": "档位：平常",
+     "key": "mode:normal",
+     "t": "item",
+     "short": "平常",
+     "desc": "一键档位：平常"
+    },
+    {
+     "label": "档位：多陪",
+     "key": "mode:more",
+     "t": "item",
+     "short": "多陪",
+     "desc": "一键档位：多陪"
+    }
+   ],
+   "catalog": [
+    {
+     "label": "变大",
+     "key": "bigger",
+     "short": "变大",
+     "desc": "变大",
+     "group": "她"
+    },
+    {
+     "label": "变小",
+     "key": "smaller",
+     "short": "变小",
+     "desc": "变小",
+     "group": "她"
+    },
+    {
+     "label": "回原来大小",
+     "key": "reset",
+     "short": "回原来大小",
+     "desc": "回原来大小（11-12 加）",
+     "group": "她"
+    },
+    {
+     "label": "静音 / 出声",
+     "key": "mute",
+     "short": "静音",
+     "desc": "静音 / 出声（按现在出不出声换）",
+     "group": "她"
+    },
+    {
+     "label": "显示",
+     "key": "hide",
+     "short": "显示",
+     "desc": "显示：开着 / 关着，点一下换（藏着时点它叫她出来；就是设置面板「外观和走动」里那个「显示」）",
+     "group": "她"
+    },
+    {
+     "label": "待在前面 / 回桌面",
+     "key": "top",
+     "short": "待在前面",
+     "desc": "待在前面 / 回桌面（按她现在在哪一层换，11-12 加）",
+     "group": "她"
+    },
+    {
+     "label": "和她聊天",
+     "key": "chat",
+     "short": "聊天",
+     "desc": "和她聊天：开聊天卡（11-12 加）",
+     "group": "她"
+    },
+    {
+     "label": "自动躲边",
+     "key": "edge",
+     "short": "自动躲边",
+     "desc": "自动躲边：开着 / 关着，点一下换（贴着屏幕边、一阵子没理她就躲进边里；就是设置面板「走动」里「躲到屏幕边」那个开关）",
+     "group": "她"
+    },
+    {
+     "label": "喝茶",
+     "key": "tea",
+     "short": "喝茶",
+     "desc": "喝茶：她泡红茶，久坐重新计",
+     "group": "专注和休息"
+    },
+    {
+     "label": "专注 25 分钟",
+     "key": "study",
+     "short": "专注 25 分钟",
+     "desc": "专注 25 分钟 / 结束专注",
+     "group": "专注和休息"
+    },
+    {
+     "label": "一直在听",
+     "key": "wake",
+     "short": "一直在听",
+     "desc": "一直在听：开着 / 关着，点一下换（就是设置面板「语音口令」里那个开关）",
+     "group": "语音"
+    },
+    {
+     "label": "设置",
+     "key": "settings",
+     "short": "设置",
+     "desc": "设置面板",
+     "group": "其他"
+    },
+    {
+     "label": "退出 Hammerspoon",
+     "key": "quit",
+     "short": "退出",
+     "desc": "退出 Hammerspoon（夏目、启动器、口令一起停；轮盘上点一下先变「再点一下退出」，3 秒内再点打开启动器那一条，按两下 ↩ 才退）",
+     "group": "其他"
+    },
+    {
+     "label": "档位：少说点",
+     "key": "mode:quiet",
+     "short": "少说点",
+     "desc": "一键档位：少说点",
+     "group": "档位"
+    },
+    {
+     "label": "档位：平常",
+     "key": "mode:normal",
+     "short": "平常",
+     "desc": "一键档位：平常",
+     "group": "档位"
+    },
+    {
+     "label": "档位：多陪",
+     "key": "mode:more",
+     "short": "多陪",
+     "desc": "一键档位：多陪",
+     "group": "档位"
+    }
+   ],
+   "factory": false,
+   "path": "~/自定义应用样式/Hammerspoon-界面设计/hammerspoon/plugins/natsume-desktop/context-menu.json",
+   "outerMax": 10,
+   "innerMax": 4,
+   "gestures": [
+    "低头看纸",
+    "叉腰",
+    "往下看",
+    "托腮",
+    "挥手",
+    "捂嘴笑",
+    "探头",
+    "提裙边",
+    "歪头",
+    "点头",
+    "鞠躬"
+   ],
+   "apps": [
+    {
+     "name": "Safari",
+     "path": "/Applications/Safari.app"
+    },
+    {
+     "name": "SampleChat 示例信使",
+     "path": "/Applications/SampleChat.app"
+    },
+    {
+     "name": "备忘录",
+     "path": "/System/Applications/Notes.app"
+    },
+    {
+     "name": "访达",
+     "path": "/System/Library/CoreServices/Finder.app"
+    }
+   ]
+  },
+  "osu": {
+   "chat": true,
+   "launcher": true
+  },
+  "drag": true,
+  "shots": true,
+  "recent": [
+   {
+    "id": "com.apple.Safari",
+    "name": "Safari"
+   }
+  ],
+  "tier": "normal",
+  "waitTyping": true,
+  "faceMouse": true,
+  "wx": {
+   "glance": true,
+   "report": true,
+   "quiet": true,
+   "night": true,
+   "call": true,
+   "chat": true,
+   "backlog": 15
+  },
+  "claudeSeconds": 60,
+  "focus": true,
+  "bedtime": "00:30",
+  "rain": true,
+  "net": true,
+  "backAfter": 10,
+  "dinner": "",
+  "battery": true,
+  "menubar": true,
+  "apps": [
+   {
+    "id": "com.googlecode.iterm2",
+    "name": "iTerm",
+    "mode": "quiet",
+    "here": true
+   },
+   {
+    "id": "com.colliderli.iina",
+    "name": "IINA",
+    "mode": "off",
+    "here": false
+   }
+  ],
+  "osuMaps": true,
+  "osuWrist": 40,
+  "climb": false,
+  "glance": true,
+  "lunch": "11:30-13:30",
+  "downloads": true,
+  "claudeWait": true,
+  "translateCopy": false,
+  "focusMode": true,
+  "eventLead": 10,
+  "devices": false,
+  "nowPlaying": true,
+  "meal": true,
+  "perHour": 3,
+  "osuSummary": true,
+  "speakGreet": true,
+  "backFromOut": true,
+  "shellSeconds": 30,
+  "overdue": true,
+  "grid": [
+   {
+    "level": 0,
+    "date": "2026-11-01",
+    "min": 0
+   },
+   {
+    "level": 1,
+    "date": "2026-11-02",
+    "min": 30
+   },
+   {
+    "level": 2,
+    "date": "2026-11-03",
+    "min": 60
+   },
+   {
+    "level": 3,
+    "date": "2026-11-04",
+    "min": 90
+   },
+   {
+    "level": 4,
+    "date": "2026-11-05",
+    "min": 120
+   },
+   {
+    "level": 0,
+    "date": "2026-11-06",
+    "min": 0
+   },
+   {
+    "level": 1,
+    "date": "2026-11-07",
+    "min": 30
+   }
+  ],
+  "followUp": true,
+  "lines": [
+   {
+    "off": false,
+    "label": "早上打招呼",
+    "key": "greet.hello",
+    "default": "……早。",
+    "text": "……早。"
+   },
+   {
+    "off": false,
+    "label": "早上没日程",
+    "key": "greet.noEvent",
+    "default": "今天没排日程，别睡回去。",
+    "text": "今天没排日程，别睡回去。"
+   },
+   {
+    "off": false,
+    "label": "回来了",
+    "key": "back",
+    "default": "回来了。",
+    "text": "回来了。"
+   },
+   {
+    "off": false,
+    "label": "离开一小时以上回来",
+    "key": "back.long",
+    "default": "去了一个多小时。",
+    "text": "去了一个多小时。"
+   },
+   {
+    "off": false,
+    "label": "日程前",
+    "key": "event",
+    "default": "还有 {分钟} 分钟：{日程}。",
+    "text": "还有 {分钟} 分钟：{日程}。"
+   },
+   {
+    "off": false,
+    "label": "日程有会议链接",
+    "key": "event.link",
+    "default": "⌘空格 回车就能进会议。",
+    "text": "⌘空格 回车就能进会议。"
+   }
+  ]
+ }
+}
