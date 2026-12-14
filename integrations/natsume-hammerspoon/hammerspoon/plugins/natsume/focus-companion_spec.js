@@ -65,9 +65,13 @@ it('shell.json「返场段」：专注陪伴 → 姿势.专注陪伴.返场（#2
 
 console.log('真包');
 let source;
-try { source = require('./installed-pack.cjs')(); } catch (e) {
-  if (/Git LFS 指针|缺少桌面动作包/.test(e.message)) console.log('  跳过：' + e.message);
-  else throw e;
+if (process.env.ZHIMO_WHITEBOX === '1' && !process.env.NATSUME_PACK && !process.env.NATSUME_ASSETS_ROOT) {
+  console.log('  跳过真包：白盒未指定素材');
+} else {
+  try { source = require('./installed-pack.cjs')(); } catch (e) {
+    if (/Git LFS 指针|缺少桌面动作包/.test(e.message)) console.log('  跳过：' + e.message);
+    else throw e;
+  }
 }
 if (source) {
   const raw = fs.readFileSync(source);

@@ -527,9 +527,13 @@ local function lastLog() return N.log[#N.log] or "" end
 it("被挡时返回第二个值（固定的原因）并记一行日志；没轮到几成时返回「没轮到」、不记", function()
   boot(false, MOVES)
   flags.meeting = true
-  local r, why = N.dailyMove(true)
+  local date = os.date
+  os.date = function(format, when) return date("!" .. format, when or 0) end
+  local ran, r, why = pcall(N.dailyMove, true)
+  os.date = date
+  ok(ran, r)
   eq(r, false); eq(why, "meeting")
-  ok(lastLog():find("日常小动作没做：开会", 1, true), lastLog())
+  eq(lastLog(), "00:00:00 日常小动作没做：meeting（强制）")
   flags.meeting = nil
   local n = #N.log
   r, why = N.dailyMove()                    -- boot(false)：几成是 0
