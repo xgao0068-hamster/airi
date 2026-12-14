@@ -42,9 +42,9 @@ fi
 cg() { git -C "$code_repo" "$@"; }
 pg() { git -C "$prefs_repo" "$@"; }
 clean() {
-  local status
-  status=$(git -C "$1" status --porcelain --untracked-files=normal) &&
-    [[ -z $status && -z $(git -C "$1" ls-files --unmerged) ]]
+  local changes
+  changes=$(git -C "$1" status --porcelain --untracked-files=normal) &&
+    [[ -z $changes && -z $(git -C "$1" ls-files --unmerged) ]]
 }
 hs_query() { "$hs_bin" -q -n -t 2 -c "$1" </dev/null 2>/dev/null; }
 reload_and_check() {

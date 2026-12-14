@@ -107,7 +107,7 @@ ok "断开：报 SSH 22 和被关闭，指向官方入口并要求核验指纹" 
 ok "不显示原始地址和诊断杂项，不改仓库地址和 HEAD" '[[ $out != *192.0.2.17* && $out != *fixture-private-detail* && $(gh here remote get-url origin) == "$ssh_origin" && $(gh here rev-parse HEAD) == "$before" ]]'
 print "面板模式：进度单独输出，设置和代码断连原因在退出前都写入本次结果文件"
 panel_report=$(mktemp "$T/report.XXXXXXXX")
-progress=$(ZHIMO_ROOT="$T/here" ZHIMO_PREFS="$T/首轮偏好" GIT_SSH_COMMAND="'$T/ssh-stub'" GIT_SSH_VARIANT=ssh zsh "$HERE/update.sh" --面板结果 "$panel_report")
+progress=$(NATSUME_CODE_REPO="$T/here" ZHIMO_ROOT="$T/here" ZHIMO_PREFS="$T/首轮偏好" GIT_SSH_COMMAND="'$T/ssh-stub'" GIT_SSH_VARIANT=ssh zsh "$HERE/update.sh" --面板结果 "$panel_report")
 panel_rc=$?
 report=$(<"$panel_report")
 ok "退出 2，stdout 只有进度" '[[ $panel_rc == 2 && $progress == "进度 在问 GitHub…" ]]'
@@ -130,7 +130,7 @@ ok "其他 SSH 服务：不给 GitHub 的端口指引" '[[ $res == *连接被关
 gh here remote set-url origin "$ssh_origin"
 rm "$T/ssh-error"; ssh_run
 ok "同一地址和 SSH 桩恢复连通后正常快进" '[[ $res == "结果 已更新 1" && $(gh here rev-parse HEAD) == $(gh other rev-parse HEAD) ]]'
-ok "面板确认此次快进，下一次断连才进入新检查" 'ZHIMO_ROOT="$T/here" zsh "$HERE/update.sh" --ack "$before" "$(gh here rev-parse HEAD)" && [[ ! -e $T/here/.git/zhimo-update-pending ]]'
+ok "面板确认此次快进，下一次断连才进入新检查" 'NATSUME_CODE_REPO="$T/here" ZHIMO_ROOT="$T/here" zsh "$HERE/update.sh" --ack "$before" "$(gh here rev-parse HEAD)" && [[ ! -e $T/here/.git/zhimo-update-pending ]]'
 
 print "origin 写死 :22：照面板指引操作，Git 实际走 443 且沿用原主机的身份配置"
 cat > "$T/ssh-config" <<'SSH'

@@ -41,18 +41,22 @@ jobs:
           sh integrations/natsume-hammerspoon/hammerspoon/test/run.sh
 
       - name: Lifecycle tests
-        run: |
-          app=integrations/natsume-hammerspoon
-          python3 -I -B "$app/lifecycle-spec.py"
-          zsh "$app/hammerspoon/plugins/natsume-settings/update_spec.sh"
+        if: ${{ !cancelled() }}
+        run: python3 -I -B integrations/natsume-hammerspoon/lifecycle-spec.py
+
+      - name: Update tests
+        if: ${{ !cancelled() }}
+        run: zsh integrations/natsume-hammerspoon/hammerspoon/plugins/natsume-settings/update_spec.sh
 
       - name: Engine tests (cargo test)
+        if: ${{ !cancelled() }}
         run: |
           engine=integrations/natsume-hammerspoon/engine/core
           cd "$engine"
           cargo test --locked
 
       - name: Engine tests (rustc --test)
+        if: ${{ !cancelled() }}
         run: |
           engine=integrations/natsume-hammerspoon/engine
           cd "$engine"
