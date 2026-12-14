@@ -326,6 +326,10 @@
     "wechat.quiet": {"page": "桌面陪伴", "group": "微信", "orderInGroup": 6},
     "wechat.report": {"page": "桌面陪伴", "group": "微信", "orderInGroup": 4}
   },
+  "startupSettings": {
+    "zhimo.assetsRoot": {"scope": "本机", "exists": "hs.settings", "description": "素材目录", "origin": "core/paths.lua"},
+    "zhimo.prefsRepoRoot": {"scope": "本机", "exists": "hs.settings", "description": "共享偏好仓库路径", "origin": "core/paths.lua"}
+  },
   "panelManaged": {
     "zhimo.core.disabled": {"scope": "本机", "exists": "hs.settings", "description": "这台单独关掉的插件（「插件」页）", "origin": "core/init.lua（DISABLED_KEY）"},
     "zhimo.listen.chatFixOk": {"scope": "本机", "exists": "hs.settings", "description": "这台确认过打开「识别建议」（第一次打开要确认，PRO-693）", "origin": "plugins/natsume-settings/panel.lua（FIX_OK_KEY）", "notMarkedLocalOnly": "确认过打开「识别建议」，开关本身三台同步，确认那一行不标「仅本机」（PRO-663）"},

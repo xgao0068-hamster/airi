@@ -59,7 +59,7 @@ it("起来：呼出键、⌘Q / ⌘W、网页窗口、监视器、自检计时�
   T.fake.fire()
   local source = made.webviews[1].source
   local tokens = require("core.tokens").read()
-  local canonical = T.read(require("core.paths").design .. "/生成/zhimo.css")
+  local canonical = T.read(require("core.paths").design .. "/zhimo.css")
   has(source, canonical)
   has(source, "--zm-bg:" .. tokens.color.dark.bg .. ";")
   has(source, "--zm-rule:" .. tokens.color.dark.rule .. ";")

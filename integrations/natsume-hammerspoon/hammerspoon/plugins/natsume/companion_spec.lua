@@ -144,7 +144,11 @@ local function stub() local o = {}; return setmetatable(o, { __index = function(
 hs.socket = { new = function()
   local s = { cb = nil }
   function s:setCallback(fn) self.cb = fn; return self end
-  function s:connect(path, fn) fn(); return self end
+  function s:connect(_, fn)
+    fn()
+    self.cb('{"type":"status","interface":2}\n')
+    return self
+  end
   function s:read() return self end
   function s:write(line)
     for l in line:gmatch("[^\n]+") do
@@ -199,7 +203,7 @@ local function boot(daily, moves)
   N.stop()
   N.shellOff = nil
   for k in pairs(flags) do flags[k] = nil end
-  N.start({ nativeBin = "/x/natsume-render", idle = { IDLE, IDLE }, dailyChance = daily and 100 or 0, daily = true }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render", idle = { IDLE, IDLE }, dailyChance = daily and 100 or 0, daily = true }, ctx)
   connect()
   N._nativeMessage({ type = "ready", box = { w = 118, h = 141 }, gap = 8 })
   N._nativeMessage({ type = "engine", state = "ready", ["interface"] = 2, ["capabilities"] = { ["actions"] = moves or { "点头" }, ["poses"] = { "候命", "捧沙漏" }, ["walk"] = { "right", "left" } } })
@@ -523,9 +527,13 @@ local function lastLog() return N.log[#N.log] or "" end
 it("被挡时返回第二个值（固定的原因）并记一行日志；没轮到几成时返回「没轮到」、不记", function()
   boot(false, MOVES)
   flags.meeting = true
-  local r, why = N.dailyMove(true)
+  local date = os.date
+  os.date = function(format, when) return date("!" .. format, when or 0) end
+  local ran, r, why = pcall(N.dailyMove, true)
+  os.date = date
+  ok(ran, r)
   eq(r, false); eq(why, "meeting")
-  ok(lastLog():find("日常小动作没做：开会", 1, true), lastLog())
+  eq(lastLog(), "00:00:00 日常小动作没做：meeting（强制）")
   flags.meeting = nil
   local n = #N.log
   r, why = N.dailyMove()                    -- boot(false)：几成是 0

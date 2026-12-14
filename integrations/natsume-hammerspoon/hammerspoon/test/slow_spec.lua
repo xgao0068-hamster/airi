@@ -201,6 +201,7 @@ local function startNative(message, fail)
   for _, t in ipairs(every) do if t.running then t.fn() end end
   local s = sockets[#sockets]
   ok(s and s.cb, "连上了渲染器套接字")
+  s.cb('{"type":"status","interface":2}\n')
   return s
 end
 

@@ -107,7 +107,7 @@ ok "断开：报 SSH 22 和被关闭，指向官方入口并要求核验指纹" 
 ok "不显示原始地址和诊断杂项，不改仓库地址和 HEAD" '[[ $out != *192.0.2.17* && $out != *fixture-private-detail* && $(gh here remote get-url origin) == "$ssh_origin" && $(gh here rev-parse HEAD) == "$before" ]]'
 print "面板模式：进度单独输出，设置和代码断连原因在退出前都写入本次结果文件"
 panel_report=$(mktemp "$T/report.XXXXXXXX")
-progress=$(ZHIMO_ROOT="$T/here" ZHIMO_PREFS="$T/首轮偏好" GIT_SSH_COMMAND="'$T/ssh-stub'" GIT_SSH_VARIANT=ssh zsh "$HERE/update.sh" --面板结果 "$panel_report")
+progress=$(NATSUME_CODE_REPO="$T/here" ZHIMO_ROOT="$T/here" ZHIMO_PREFS="$T/首轮偏好" GIT_SSH_COMMAND="'$T/ssh-stub'" GIT_SSH_VARIANT=ssh zsh "$HERE/update.sh" --面板结果 "$panel_report")
 panel_rc=$?
 report=$(<"$panel_report")
 ok "退出 2，stdout 只有进度" '[[ $panel_rc == 2 && $progress == "进度 在问 GitHub…" ]]'
@@ -130,7 +130,7 @@ ok "其他 SSH 服务：不给 GitHub 的端口指引" '[[ $res == *连接被关
 gh here remote set-url origin "$ssh_origin"
 rm "$T/ssh-error"; ssh_run
 ok "同一地址和 SSH 桩恢复连通后正常快进" '[[ $res == "结果 已更新 1" && $(gh here rev-parse HEAD) == $(gh other rev-parse HEAD) ]]'
-ok "面板确认此次快进，下一次断连才进入新检查" 'ZHIMO_ROOT="$T/here" zsh "$HERE/update.sh" --ack "$before" "$(gh here rev-parse HEAD)" && [[ ! -e $T/here/.git/zhimo-update-pending ]]'
+ok "面板确认此次快进，下一次断连才进入新检查" 'NATSUME_CODE_REPO="$T/here" ZHIMO_ROOT="$T/here" zsh "$HERE/update.sh" --ack "$before" "$(gh here rev-parse HEAD)" && [[ ! -e $T/here/.git/zhimo-update-pending ]]'
 
 print "origin 写死 :22：照面板指引操作，Git 实际走 443 且沿用原主机的身份配置"
 cat > "$T/ssh-config" <<'SSH'
@@ -161,7 +161,7 @@ render=integrations/natsume-hammerspoon/renderer.sh
 engine=integrations/natsume-hammerspoon/engine/fixture.rs
 mkdir -p "$T/other/${engine:h}"
 print 'fixture' > "$T/other/$engine"
-push_other "$render" 'marker="${0:A:h:h}/../render-attempts"
+push_other "$render" 'marker="${0:A:h:h:h:h}/render-attempts"
 if [[ ! -e $marker ]]; then
   print 1 > "$marker"
   print "渲染器 没编成 测试中的暂时失败"
@@ -459,19 +459,27 @@ print -- "--dry-run 的输出认不出：照样跑真的"
 pack_repo; print 乱 > "$T/pack-mode"; run
 ok "真的跑了一次" '[[ $(cat $T/pack-real) == 1 ]]'
 
+publish_lfs_asset() {
+  gh other lfs install --local &&
+    cp "$T/asset" "$T/other/asset.sample" &&
+    gh other add -- asset.sample &&
+    cmp -s "$T/asset" "$T/other/.git/lfs/objects/${oid[1,2]}/${oid[3,4]}/$oid" &&
+    gh other commit -qm 'Add LFS fixture asset' &&
+    gh other push -q origin main
+}
+
+prepare_lfs_receiver() {
+  gh here lfs install --local --skip-smudge &&
+    gh here config lfs.url "file://$T/missing-lfs"
+}
+
 if (export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; command -v git-lfs >/dev/null); then
   new
   print -n 'fixture asset' > "$T/asset"
   oid=$(shasum -a 256 < "$T/asset" | cut -d' ' -f1)
-  size=$(wc -c < "$T/asset" | tr -d ' ')
-  gh here config filter.lfs.process ''
-  gh here config filter.lfs.smudge cat
-  gh here config filter.lfs.clean cat
-  gh here config lfs.url "file://$T/missing-lfs"
+  prepare_lfs_receiver || exit 1
   push_other .gitattributes '*.sample filter=lfs -text'
-  push_other asset.sample "version https://git-lfs.github.com/spec/v1
-oid sha256:$oid
-size $size"
+  publish_lfs_asset || exit 1
   run
   ok "指针保留素材的 SHA-256" 'grep -Fq "$oid" "$T/here/asset.sample"'
   ok "Git 推进后，下载失败的素材仍是指针" '[[ $res == *素材没下载全* ]] && grep -Fq "$oid" "$T/here/asset.sample"'
@@ -484,25 +492,20 @@ size $size"
   # 同 HEAD、没有更新记录、工作区是 LFS 指针的 here（#146）；$1 给了就同时放一个 装机.sh 桩（第一次校验失败）
   same_head_repo() {
     new
-    gh here config filter.lfs.process ''
-    gh here config filter.lfs.smudge cat
-    gh here config filter.lfs.clean cat
-    gh here config lfs.url "file://$T/missing-lfs"
+    prepare_lfs_receiver || exit 1
     push_other .gitattributes '*.sample filter=lfs -text'
     if [[ -n ${1:-} ]]; then
       rm -f "$T/validate-attempts"
       mkdir -p "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume"
       print -r -- '-- 测试桩' > "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume/natsume.lua"
-      push_other 装机.sh 'marker="${0:A:h}/../validate-attempts"
+      push_other 装机.sh 'marker="${0:A:h:h}/validate-attempts"
 n=$(( $(cat "$marker" 2>/dev/null || print 0) + 1 ))
 print $n > "$marker"
 (( n > 1 )) || { print "  校验 测试中的暂时失败"; exit 1; }
 print "  不变  本机素材校验通过"'
     fi
-    push_other asset.sample "version https://git-lfs.github.com/spec/v1
-oid sha256:$oid
-size $size"
-    gh here pull -q origin main 2>/dev/null
+    publish_lfs_asset || exit 1
+    gh here pull --ff-only -q origin main || exit 1
     same_head=$(gh here rev-parse HEAD)
     object="$T/here/.git/lfs/objects/${oid[1,2]}/${oid[3,4]}/$oid"
   }

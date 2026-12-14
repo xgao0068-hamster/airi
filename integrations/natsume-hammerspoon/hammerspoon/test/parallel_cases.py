@@ -10,8 +10,25 @@ from pathlib import Path
 from threading import Lock
 
 
+def mac_only_specs():
+    path = Path(__file__).resolve().parents[2] / "mac-only-tests.txt"
+    return {
+        "./" + line
+        for raw in path.read_text(encoding="utf-8").splitlines()
+        if (line := raw.strip()) and not line.startswith("#")
+    }
+
+
 def main():
     files = [line.rstrip("\n") for line in sys.stdin]
+    whitebox = os.environ.get("ZHIMO_WHITEBOX") == "1"
+    required_skips = mac_only_specs() if whitebox and sys.platform == "linux" else None
+    if required_skips is not None:
+        missing = required_skips.difference(files)
+        for name in sorted(missing):
+            print(f"Mac 专用用例不存在：{name}", file=sys.stderr)
+        if missing:
+            return 2
     if sys.argv[1:]:
         files = [name for name in files if any(word in name for word in sys.argv[1:])]
     if not files:
@@ -26,7 +43,6 @@ def main():
         return 2
 
     native = Lock()
-    whitebox = os.environ.get("ZHIMO_WHITEBOX") == "1"
     with tempfile.TemporaryDirectory() as work:
         def run(item):
             index, name = item
@@ -56,9 +72,13 @@ def main():
                 print(f"━━━━ {name}")
                 with log.open("rb") as output:
                     shutil.copyfileobj(output, sys.stdout.buffer)
-                if rc == 0:
+                skip = rc == 77 and whitebox
+                if required_skips is not None and skip != (name in required_skips):
+                    failed += 1
+                    print(f"!!!! {name} 退出码 {rc} 与 mac-only-tests.txt 不符")
+                elif rc == 0:
                     passed += 1
-                elif rc == 77 and whitebox:
+                elif skip:
                     skipped += 1
                     print(f"跳过 {name}")
                 else:

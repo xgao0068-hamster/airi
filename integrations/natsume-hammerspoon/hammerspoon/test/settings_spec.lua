@@ -5,7 +5,7 @@ local T = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "./") .. "fra
 local it, eq, same, has, ok = T.it, T.eq, T.same, T.has, T.ok
 local S = require("core.settings")
 
-local REAL = S.path
+local FIXTURE = T.root .. "/test/fixtures/settings.json"
 S.path = T.tmp .. "/settings.json"
 
 -- 各插件的 config（只放测试要用的几个）和它们声明的可调项（和插件 init.lua 里写的一样）
@@ -327,8 +327,8 @@ it("插件撤掉（stop）以后它的项不在了；重新声明又叠上文件
   S.stop()
 end)
 
-it("仓库里那份真 settings.json 读得进来，键都是已知插件的", function()
-  local j = hs.json.decode(assert(T.read(REAL)))
+it("公开的 settings.json 夹具读得进来，键都是已知插件的", function()
+  local j = hs.json.decode(assert(T.read(FIXTURE)))
   for k in pairs(j) do
     if k ~= "description" then
       -- 已知插件的键名开头（11-12 补全：原来只有 voice / listen / ask / roam / chat / reminders / launcher，

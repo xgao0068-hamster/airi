@@ -10,7 +10,7 @@ function run() {
   // 白盒模式（.github/ci/白盒.sh，PRO-446）：下面会起渲染器探针、连窗口服务器，一律不进
   if (process.env.ZHIMO_WHITEBOX) {
     console.log('  跳过实机：白盒模式');
-    return;
+    process.exit(77);
   }
 
   if (process.platform !== 'darwin') {

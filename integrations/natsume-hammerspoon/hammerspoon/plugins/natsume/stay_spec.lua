@@ -263,7 +263,11 @@ local sent, sock, every = {}, nil, {}
 hs.socket = { new = function()
   local s = {}
   function s:setCallback(fn) self.cb = fn; return self end
-  function s:connect(_, fn) fn(); return self end
+  function s:connect(_, fn)
+    fn()
+    self.cb('{"type":"status","interface":2}\n')
+    return self
+  end
   function s:read() return self end
   function s:write(line)
     for l in line:gmatch("[^\n]+") do
@@ -303,7 +307,7 @@ local function start()
   sent, every = {}, {}
   N.stop()
   N.shellOff = nil
-  N.start({ nativeBin = "/x/natsume-render" }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render" }, ctx)
   for _, t in ipairs(every) do if t.running then t.fn() end end
   N._nativeMessage({ type = "ready", box = { w = 118, h = 141 }, gap = 8 })
 end

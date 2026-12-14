@@ -92,13 +92,14 @@ it("「菜单」和代码里的出厂那份一样、每项都认得", function()
 end)
 
 it("「可选」写全了每个内置项、说明和代码里一样，没有多的", function()
+  local optional = d["可选"] -- rename:keep-legacy
   local n = 0
   for _, c in ipairs(MI.CATALOG) do
     n = n + 1
-    eq(d["optional"][c.key], c.desc, c.key)
+    eq(optional[c.key], c.desc, c.key)
   end
   local m = 0
-  for _ in pairs(d["optional"]) do m = m + 1 end
+  for _ in pairs(optional) do m = m + 1 end
   eq(m, n)
 end)
 

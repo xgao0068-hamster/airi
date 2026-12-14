@@ -17,8 +17,8 @@ const src = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</scr
 const STATE = JSON.parse(fs.readFileSync(path.join(__dirname, 'test-state.json'), 'utf8'));
 // 设置目录（PRO-662）：页面认页的标识（data-page、记上次那页、搜索结果），用例照旧写页名，P.page / P.pages / P.cur 在这里换算
 const DIR = JSON.parse(fs.readFileSync(path.join(__dirname, 'settings-catalog.json'), 'utf8'));
-const TITLE = Object.fromEntries(DIR.页.map((p) => [p.id, p.name]));
-const PAGE = Object.fromEntries(DIR.页.map((p) => [p.name, p.id]));
+const TITLE = Object.fromEntries(DIR.page.map((p) => [p.id, p.name]));
+const PAGE = Object.fromEntries(DIR.page.map((p) => [p.name, p.id]));
 
 function classes() {
   const s = new Set();
@@ -205,23 +205,23 @@ it('起来先说 ready；load 以后每一页都画得出来、不报错', () =>
 // PRO-662：页、组、块的位置都照 settings-catalog.json。夹具（test-state.json）的 pages 是照目录排的样子，这里对账，免得夹具和目录各走各的；
 // 页面认的块（blockHtml 里的 case）和目录里的块要一样多：目录里写了页面不认的块，那一块就画不出来；页面认的块目录里没有，就哪页都不放
 it('设置目录（PRO-662）：夹具的页、组、entries 和 settings-catalog.json 一致；页面认的块和目录里的块不多不少', () => {
-  same(STATE.pages.map((p) => p.id), DIR.页.map((p) => p.id), '页的顺序');
-  for (const p of DIR.页) {
+  same(STATE.pages.map((p) => p.id), DIR.page.map((p) => p.id), '页的顺序');
+  for (const p of DIR.page) {
     const pg = STATE.pages.find((x) => x.id === p.id);
     eq(pg.title, p.name, p.id + ' 的页名');
-    same(pg.groups.map((g) => g.id), p.组.map((g) => g.id), p.id + ' 的组');
-    for (const g of p.组) {
+    same(pg.groups.map((g) => g.id), p.group.map((g) => g.id), p.id + ' 的组');
+    for (const g of p.group) {
       const fg = pg.groups.find((x) => x.id === g.id);
-      same(fg.entries.map((e) => (e.block ? '块:' + e.block : e.key)), g.项, g.id + ' 的项');
-      for (const e of fg.entries) if (e.block) eq(e.after, DIR.块[e.block].跟着, e.block + ' 跟着的键');
-      for (const m of fg.items) ok(g.项.includes(m.key), m.key + ' 不在目录的 ' + g.id + ' 组');
+      same(fg.entries.map((e) => (e.block ? '块:' + e.block : e.key)), g.items, g.id + ' 的项');
+      for (const e of fg.entries) if (e.block) eq(e.after, DIR.blocks[e.block].follows, e.block + ' 跟着的键');
+      for (const m of fg.items) ok(g.items.includes(m.key), m.key + ' 不在目录的 ' + g.id + ' 组');
     }
   }
   ok(!('nav' in STATE), '分类表（设置分类.json）不用了');
   const body = src.slice(src.indexOf('function blockHtml(id)'), src.indexOf('function groupHtml('));
-  same([...body.matchAll(/case '([^']+)':/g)].map((m) => m[1]).sort(), Object.keys(DIR.块).filter((b) => !DIR.块[b].跳).sort(), '页面画的块和目录里的块（跳转行不用页面单独画）');
+  same([...body.matchAll(/case '([^']+)':/g)].map((m) => m[1]).sort(), Object.keys(DIR.blocks).filter((b) => !DIR.blocks[b].jump).sort(), '页面画的块和目录里的块（跳转行不用页面单独画）');
   const raw = /const RAW_BLOCK = new Set\(\[([^\]]*)\]\)/.exec(src)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1));
-  for (const b of raw) ok(b in DIR.块, 'RAW_BLOCK 里的 ' + b + ' 不在目录');
+  for (const b of raw) ok(b in DIR.blocks, 'RAW_BLOCK 里的 ' + b + ' 不在目录');
 });
 
 it('按目录画（PRO-662）：组里照 entries 的顺序画设置项和块；行块和设置项同在一个 .items，整块单独放；跟着的键不在块也不画；画不出东西的组连小标题也不出', () => {
@@ -2024,11 +2024,11 @@ const TABLE = [
   ['系统与维护', ['更新、同步和运行状态', '插件', '服务密钥、文件和日志']],
 ];
 it('目录（PRO-662 第 2 步）：7 个入口、页内分组和顺序照卡的正文；画出来的小标题也是这个顺序；「高级」都折叠', () => {
-  same(DIR.页.map((p) => p.name), TABLE.map((x) => x[0]), '一级入口');
+  same(DIR.page.map((p) => p.name), TABLE.map((x) => x[0]), '一级入口');
   for (const [title, groups] of TABLE) {
-    const p = DIR.页.find((x) => x.name === title);
-    same(p.组.filter((g) => !g.小节 && g.name !== '高级').map((g) => g.name), groups, title + ' 的分组');
-    for (const g of p.组) if (g.name === '高级') eq(g.折叠, true, g.id + '：「高级」默认折叠');
+    const p = DIR.page.find((x) => x.name === title);
+    same(p.group.filter((g) => !g.section && g.name !== '高级').map((g) => g.name), groups, title + ' 的分组');
+    for (const g of p.group) if (g.name === '高级') eq(g.collapsed, true, g.id + '：「高级」默认折叠');
   }
   const P = boot();
   P.load(STATE);
@@ -2265,8 +2265,8 @@ it('PRO-662 对账：「高级」全展开后，夹具里每个设置项都画�
 const BLOCK_MAY_EMPTY = new Set(['desktop.focusHelp']);
 it('PRO-662 对账：目录里每个块单独画都画得出东西（点了才展开的「怎么配」除外）', () => {
   const empty = [];
-  for (const b of Object.keys(DIR.块)) {
-    if (DIR.块[b].跳 || BLOCK_MAY_EMPTY.has(b)) continue;
+  for (const b of Object.keys(DIR.blocks)) {
+    if (DIR.blocks[b].jump || BLOCK_MAY_EMPTY.has(b)) continue;
     const s = JSON.parse(JSON.stringify(STATE));
     s.listen = Object.assign({ env: { items: [] }, whisper: { state: 'ready' }, aecStatus: { recorder: '未录音', text: '' }, chatFixAsk: true }, s.listen);
     s.pages = [{ id: 't', title: '试一页', note: '', groups: [{ id: 't.a', name: '甲组', items: [], entries: [{ block: b }] }] }];

@@ -4,9 +4,9 @@ import re
 from pathlib import Path
 
 launcher = Path(__file__).resolve().parent
-design = launcher.parents[3] / "设计规范"
+design = launcher.parents[2] / "design"
 tokens = json.loads((design / "tokens.json").read_text())
-spec = next(line for line in (design / "规范.md").read_text().splitlines() if "**M2**" in line)
+spec = (design / "motion.md").read_text()
 theme = (launcher / "zhimo.css").read_text()
 css = (launcher / "launcher.css").read_text()
 

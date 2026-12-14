@@ -37,9 +37,11 @@ os.exit(ok)
 
     def test_runner_prefers_brew_lua54_over_plain_lua(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            integration = Path(tmp)
+            root = integration / "hammerspoon"
             scripts = root / "test"
-            scripts.mkdir()
+            scripts.mkdir(parents=True)
+            (integration / "mac-only-tests.txt").write_text("# No Mac-only fixtures.\n", encoding="utf-8")
             for name in ("run.sh", "parallel_cases.py"):
                 shutil.copy(ROOT / "test" / name, scripts)
             (root / "sample_spec.lua").touch()
@@ -58,7 +60,7 @@ os.exit(ok)
                 path.write_text("#!/bin/sh\n" + body + "\n")
                 path.chmod(0o755)
             run = subprocess.run(["/bin/sh", scripts / "run.sh"], capture_output=True, text=True,
-                                 env={**os.environ, "PATH": str(commands), "KEG": str(keg.parent)})
+                                 env={**os.environ, "PATH": str(commands), "KEG": str(keg.parent), "ZHIMO_WHITEBOX": "1"})
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("Lua 5.4.fixture", run.stdout + run.stderr)
 

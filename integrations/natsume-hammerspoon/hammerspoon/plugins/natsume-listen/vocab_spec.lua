@@ -15,7 +15,7 @@ end
 local SAMPLE = [[{
   "说明": "测试用",
   "应用": {
-    "PyCharm": ["编辑样例", "PY charm"],
+    "PyCharm": ["编辑样例", "PY charm", "样例应用"],
     "哔哩哔哩": ["B站", "bilibili"],
     "Warp": [],
     "坏的": "不是数组"
@@ -38,7 +38,7 @@ end)
 it("不分大小写、不管空格和英文标点", function()
   use(SAMPLE)
   eq(V.alias("py charm"), "PyCharm"); eq(V.alias("PyCharm"), "PyCharm")
-  eq(V.alias("Bili bili"), "哔哩哔哩"); eq(V.alias("拍 照"), "PyCharm"); eq(V.alias("py-charm!"), "PyCharm")
+  eq(V.alias("Bili bili"), "哔哩哔哩"); eq(V.alias("样例 应用"), "PyCharm"); eq(V.alias("py-charm!"), "PyCharm")
 end)
 
 it("没写过的说法、应用名本身不算别名", function()

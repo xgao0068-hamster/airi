@@ -9,12 +9,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-let source;
-try { source = require('./installed-pack.cjs')(); } catch (e) {
-  if (/Git LFS 指针|缺少桌面动作包/.test(e.message)) { console.log('  跳过：' + e.message); return; }
-  throw e;
+if (process.env.ZHIMO_WHITEBOX === '1') {
+  console.log('  跳过素材：需要已安装的骨骼包和美术工具');
+  process.exit(77);
 }
-const { engine, readPackage } = require('../../../语音助手/美术工作区/工具/引擎.cjs');
+const source = require('./installed-pack.cjs')();
+const assets = process.env.NATSUME_ASSETS_ROOT;
+assert(assets, '请用 NATSUME_ASSETS_ROOT 指定美术工具所在的素材目录');
+const tools = path.join(assets, '美术工作区/工具');
+const { engine, readPackage } = require(path.join(tools, '引擎.cjs'));
 const { pack, set } = readPackage(source);
 const model = new engine.Model(pack);
 const OLD = '三维手/五指-原UV-旧图皮肤图集.png';
@@ -115,7 +118,9 @@ it('对照：普通断线/恢复反馈（netDown/netUp，及从网络未接通�
 it('#168 独立托腮中途打断（1/3、2/3）接受取消、回到候命', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'natsume-chin-'));
   try {
-    execFileSync(process.execPath, [path.join(__dirname, '美术检验.cjs'), out, source, '托腮'], { stdio: 'pipe' });
+    const check = process.env.NATSUME_ART_CHECK ||
+      path.resolve(assets, '../hammerspoon/plugins/natsume/美术检验.cjs');
+    execFileSync(process.execPath, [check, out, source, '托腮'], { stdio: 'pipe' });
     const report = JSON.parse(fs.readFileSync(path.join(out, '检验.json'), 'utf8'));
     const action = report.项.find(x => x.名 === '托腮' && x.种 === '动作');
     assert(action, '美术检验没有跑到托腮动作');

@@ -42,9 +42,9 @@ fi
 cg() { git -C "$code_repo" "$@"; }
 pg() { git -C "$prefs_repo" "$@"; }
 clean() {
-  local status
-  status=$(git -C "$1" status --porcelain --untracked-files=normal) &&
-    [[ -z $status && -z $(git -C "$1" ls-files --unmerged) ]]
+  local changes
+  changes=$(git -C "$1" status --porcelain --untracked-files=normal) &&
+    [[ -z $changes && -z $(git -C "$1" ls-files --unmerged) ]]
 }
 hs_query() { "$hs_bin" -q -n -t 2 -c "$1" </dev/null 2>/dev/null; }
 reload_and_check() {
@@ -91,7 +91,7 @@ if (( rollback )); then
   [[ -n $old_commit ]] || fail 'The previous commit was not recorded. Pass the old main commit.'
   git_root "$prefs_repo" && clean "$prefs_repo" || fail 'The settings checkout is missing or has local changes.'
   old_commit=$(pg rev-parse --verify --end-of-options "$old_commit^{commit}") || exit 1
-  pg cat-file -e "$old_commit:$old_renderer" 2>/dev/null ||
+  pg cat-file -e "${old_commit}:$old_renderer" 2>/dev/null ||
     fail 'The recorded commit has no old renderer. Pass the old main commit.'
   pg merge-base --is-ancestor "$old_commit" refs/remotes/origin/main ||
     fail 'The rollback commit must be on the settings repository main branch.'

@@ -43,11 +43,11 @@ run=$(gh run list --repo "${fork_url#https://github.com/}" --workflow natsume-ci
 
 temp=$(mktemp -d "${TMPDIR:-/tmp}/natsume-release.XXXXXXXX") || exit 1
 trap 'rm -rf -- "$temp"' EXIT
-path=integrations/natsume-hammerspoon
-g archive "$target" -- "$path" | tar -xf - -C "$temp" || fail 'Could not extract the target integration.'
+integration_path=integrations/natsume-hammerspoon
+g archive "$target" -- "$integration_path" | tar -xf - -C "$temp" || fail 'Could not extract the target integration.'
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 print 'Build the renderer from the target commit.'
-cargo build --locked --release --manifest-path "$temp/$path/engine/renderer/Cargo.toml" ||
+cargo build --locked --release --manifest-path "$temp/$integration_path/engine/renderer/Cargo.toml" ||
   fail 'The target renderer did not build.'
 
 if (( dry )); then
@@ -59,5 +59,5 @@ if (( ! yes )); then
   read -q "?Advance main to $target? [y/N] " || exit 1
   print
 fi
-g push origin "$target:refs/heads/main" || fail 'The push failed. Fetch and check the release again.'
+g push origin "${target}:refs/heads/main" || fail 'The push failed. Fetch and check the release again.'
 print -r -- "Released $target on fork main."

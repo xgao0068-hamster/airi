@@ -254,7 +254,7 @@ async function run() {
   // 白盒模式（.github/ci/白盒.sh，PRO-446）：执行器是日用的 Mac，下面会调它的 Hammerspoon、起渲染器，一律不进
   if (process.env.ZHIMO_WHITEBOX) {
     console.log('  跳过实机：白盒模式');
-    return;
+    process.exit(77);
   }
   if (process.platform !== 'darwin' ||
       spawnSync('/bin/launchctl', ['print', 'gui/' + process.getuid()], {stdio:'ignore'}).status !== 0) {

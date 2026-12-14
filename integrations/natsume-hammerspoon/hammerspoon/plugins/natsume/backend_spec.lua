@@ -100,7 +100,7 @@ local function boot()
   sockets = 0
   fake = newFake()
   N.useBackend(fake)
-  N.start({ nativeBin = "/x/natsume-render", idle = { 77, 77 }, daily = true }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render", idle = { 77, 77 }, daily = true }, ctx)
 end
 local function bootReady()
   boot()
@@ -134,7 +134,7 @@ it("start：把包、启用名单、反馈表交给后端的 start；不起渲�
   boot()
   ok(fake.up, "后端被起了")
   local o = fake.opts
-  ok(type(o.pack) == "string" and o.pack:find("/语音助手/", 1, true), "包路径")
+  eq(o.pack, T.tmp .. "/" .. N.config.modulePack, "包路径")
   ok(type(o.enabled) == "table" and type(o.enabled["actions"]) == "table" and type(o.enabled["poses"]) == "table" and type(o.enabled["interactions"]) == "table", "启用名单三类都在")
   eq(type(o.feedback), "string", "反馈表是原文")
   eq(type(o.message), "function"); eq(type(o.fail), "function")
@@ -211,7 +211,7 @@ it("start 同步失败（nil, 原因）：夏目报「起不来」，不往下�
   local f = newFake()
   f.start = function(o) f.opts = o; return nil, "没有后端" end
   N.useBackend(f)
-  N.start({ nativeBin = "/x/natsume-render", idle = { 77, 77 } }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render", idle = { 77, 77 } }, ctx)
   eq(N.renderStatus(), "failed")
   eq(N.renderError, "没有后端")
   backToNative()

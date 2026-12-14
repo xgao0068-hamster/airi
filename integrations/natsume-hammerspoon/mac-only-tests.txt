@@ -4,3 +4,8 @@ plugins/natsume/hand-sleeve-occlusion_native_spec.js
 plugins/natsume/enabled-assets_spec.js
 plugins/natsume/hand-sleeve-order_spec.js
 plugins/natsume/cuff-action_spec.js
+# Requires the external art tools and the installed pack.
+plugins/natsume/chin-rest-wire_spec.js
+# Requires the macOS window server and the native renderer.
+plugins/natsume/desktop-visibility_native_spec.js
+plugins/natsume/windowseat_native_spec.js

@@ -2990,7 +2990,7 @@ local function renderDown(why, stderr, needsAssets)
   end)
   if okN and n then n:send() end
   -- 屏幕提示框只有一行会被屏宽裁断（PRO-591 黑盒 1440×900：右端止于 Reload），拆成几行、字小一点
-  local alertText = needsAssets and M.renderError or "夏目的渲染器没起来\n1. 在命令行跑：\n" .. M.renderFix .. "\n2. 编好后点菜单栏\nHammerspoon → Reload Config"
+  local alertText = needsAssets and M.renderError or "夏目的渲染器没起来\n1. 在安装目录运行 zsh renderer.sh\n2. 编好后点菜单栏\nHammerspoon → Reload Config"
   M.lastAlert = alertText
   pcall(function() hs.alert.show(alertText, { textSize = 20, radius = 12 }, 12) end)
   M.lastNotice = text

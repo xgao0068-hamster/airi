@@ -393,6 +393,7 @@ if DUMP then
   local out = { "{", "  " .. enc("description") .. ": " .. enc(SAY) .. "," }
   section("unchanged", G["unchanged"], out); out[#out] = out[#out] .. ","
   section("position", G["position"], out); out[#out] = out[#out] .. ","
+  section("startupSettings", base and base["startupSettings"] or {}, out); out[#out] = out[#out] .. ","
   section("panelManaged", base and base["panelManaged"] or {}, out)
   out[#out + 1] = "}"
   io.write(table.concat(out, "\n"), "\n")
@@ -509,7 +510,7 @@ it("c0. 钥匙串对账规则（#232 12-01）：隐藏的测试项不算漏、�
   same(keychainGaps(REAL, reg("deepseek-api", "gone-api")), { "「面板直管」的钥匙串 gone-api 面板里没有" }, "多登记的照样报")
 end)
 
-it("c. 本机项没漏：源码里直接写字面量的 hs.settings 「zhimo.*」设置键、钥匙串密钥和「面板直管」两边对得上（运行状态键、经变量间接读的不查）", function()
+it("c. 本机项没漏：源码里直接写字面量的 hs.settings 「zhimo.*」设置键、钥匙串密钥和设置清单对得上（运行状态键、经变量间接读的不查）", function()
   ok(base and base["panelManaged"], "基准里没有「面板直管」")
   local direct = base["panelManaged"]
   for name, d in pairs(direct) do
@@ -529,10 +530,18 @@ it("c. 本机项没漏：源码里直接写字面量的 hs.settings 「zhimo.*�
       literals(rel, head .. "[gs]et%(%s*\"(zhimo%.settings[%w_.]*)\"", found)
     end
   end
+  local startup = assert(base["startupSettings"], "基准里没有启动设置")
+  for name, d in pairs(startup) do
+    eq(d["scope"], "本机", name)
+    eq(d["exists"], "hs.settings", name)
+    ok(type(d["origin"]) == "string", name .. " 要写出处")
+    eq(direct[name], nil, name .. " 只在启动时读取")
+    eq(found[name], d["origin"], name .. " 的读取位置")
+  end
   local bad = {}
   for k, rel in pairs(found) do
-    local d = direct[k]
-    if not d then bad[#bad + 1] = string.format("%s（%s 里用到）不在「面板直管」", k, rel)
+    local d = direct[k] or startup[k]
+    if not d then bad[#bad + 1] = string.format("%s（%s 里用到）不在设置清单", k, rel)
     elseif d["exists"] ~= "hs.settings" then bad[#bad + 1] = k .. " 在「面板直管」里存在不是 hs.settings" end
   end
   for k, d in pairs(direct) do
@@ -547,11 +556,11 @@ it("c. 本机项没漏：源码里直接写字面量的 hs.settings 「zhimo.*�
 end)
 
 -- ---------------------------------------------------------------- d
-it("d. 仓库旧位置那份 settings.json 的每个键都在清单里", function()
+it("d. 公开的 settings.json 夹具的每个键都在清单里", function()
   need()
-  local old = hs.json.decode(assert(readFile(ROOT .. "/settings.json"), "读不到 settings.json"))
+  local fixture = hs.json.decode(assert(readFile(ROOT .. "/test/fixtures/settings.json"), "读不到 settings.json 夹具"))
   local bad = {}
-  for k in pairs(old) do
+  for k in pairs(fixture) do
     if k ~= "description" and not G["unchanged"][k] then bad[#bad + 1] = k end
   end
   table.sort(bad)

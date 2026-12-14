@@ -403,7 +403,11 @@ local function stub() local o = {}; return setmetatable(o, { __index = function(
 hs.socket = { new = function()
   local s = { cb = nil }
   function s:setCallback(fn) self.cb = fn; return self end
-  function s:connect(path, fn) fn(); return self end
+  function s:connect(_, fn)
+    fn()
+    self.cb('{"type":"status","interface":2}\n')
+    return self
+  end
   function s:read() return self end
   function s:write(line)
     for l in line:gmatch("[^\n]+") do
@@ -452,7 +456,7 @@ local function boot()
   N.stop()
   N.shellOff = nil
   hs.settings.set("zhimo.natsume.hidden", nil)
-  N.start({ nativeBin = "/x/natsume-render", idle = { 77, 77 }, dailyChance = 100, daily = true }, ctx)
+  N.start({ assetsRoot = T.tmp, nativeBin = "/x/natsume-render", idle = { 77, 77 }, dailyChance = 100, daily = true }, ctx)
   connect()
   N._nativeMessage({ type = "ready", box = { w = 118, h = 141 }, gap = 8 })
   engineReady()

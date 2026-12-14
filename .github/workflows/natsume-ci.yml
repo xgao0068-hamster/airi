@@ -38,37 +38,27 @@ jobs:
         env:
           ZHIMO_WHITEBOX: "1"
         run: |
-          script=integrations/natsume-hammerspoon/hammerspoon/test/run.sh
-          if [ ! -f "$script" ]; then
-            echo "Skipped: $script does not exist yet. The Natsume code is not in this fork."
-            exit 0
-          fi
-          sh "$script"
+          sh integrations/natsume-hammerspoon/hammerspoon/test/run.sh
 
       - name: Lifecycle tests
-        run: |
-          app=integrations/natsume-hammerspoon
-          python3 -I -B "$app/lifecycle-spec.py"
-          zsh "$app/hammerspoon/plugins/natsume-settings/update_spec.sh"
+        if: ${{ !cancelled() }}
+        run: python3 -I -B integrations/natsume-hammerspoon/lifecycle-spec.py
+
+      - name: Update tests
+        if: ${{ !cancelled() }}
+        run: zsh integrations/natsume-hammerspoon/hammerspoon/plugins/natsume-settings/update_spec.sh
 
       - name: Engine tests (cargo test)
+        if: ${{ !cancelled() }}
         run: |
           engine=integrations/natsume-hammerspoon/engine/core
-          if [ ! -f "$engine/Cargo.toml" ]; then
-            echo "Skipped: $engine/Cargo.toml does not exist yet. The Natsume engine is not in this fork."
-            exit 0
-          fi
           cd "$engine"
           cargo test --locked
 
       - name: Engine tests (rustc --test)
+        if: ${{ !cancelled() }}
         run: |
           engine=integrations/natsume-hammerspoon/engine
-          list="$engine/rustc-tests.txt"
-          if [ ! -f "$list" ]; then
-            echo "Skipped: $list does not exist yet. The Natsume engine is not in this fork."
-            exit 0
-          fi
           cd "$engine"
           while IFS= read -r file; do
             [ -n "$file" ] || continue
