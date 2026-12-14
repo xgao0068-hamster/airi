@@ -241,8 +241,8 @@ exit 1
         self.git(seed, "commit", "-qm", "New dev tip", "--allow-empty")
         self.git(seed, "push", "-q", "origin", "dev")
         put(self.state / "pre-release", pin + "\n")
-        self.script("update.sh")
-        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), pin)
+        output = self.script("update.sh")
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), pin, output)
 
     def test_release_checks_ci_and_refuses_divergent_main(self):
         seed, bare = self.fork_checkout()

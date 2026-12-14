@@ -45,7 +45,6 @@ pin=
 if [[ -f $state_dir/pre-release && -f $code_marker && $(<"$code_marker") == ${ROOT:A} ]]; then
   pin=$(<"$state_dir/pre-release")
 fi
-export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin GIT_TERMINAL_PROMPT=0 LC_ALL=en_US.UTF-8 GIT_LFS_SKIP_SMUDGE=1
 g() { git -C "$ROOT" -c core.quotepath=false "$@"; }
 sg() { git -C "$PREFS_REPO" -c core.quotepath=false "$@"; }
 # 退出码：0 为完成，1 为代码准备失败，2 为设置未同步。
@@ -63,6 +62,14 @@ prefs_rc=0
   exit 2
 }
 
+commit_ok() { [[ $1 == [a-f0-9]## ]] && (( ${#1} == 40 )); }
+setopt extendedglob
+# Use the same defaults lookup as switch.sh before setting the update tools' PATH.
+if [[ -n $pin ]]; then
+  test_machine && commit_ok "$pin" || 没更新 "预发提交只供指定测试机使用"
+fi
+export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin GIT_TERMINAL_PROMPT=0 LC_ALL=en_US.UTF-8 GIT_LFS_SKIP_SMUDGE=1
+
 [[ ! -f $integration/.test-prefs/.assets-root ]] || 没更新 "测试工作树使用隔离偏好，更新请用日用检出"
 if [[ ${1:-} != --只设置 ]]; then
   git_root "$ROOT" || {
@@ -76,8 +83,6 @@ fi
 pending="$G/zhimo-update-pending"
 assets="$G/zhimo-update-assets"
 private_pending="$G/natsume-update-private"
-commit_ok() { [[ $1 == [a-f0-9]## ]] && (( ${#1} == 40 )); }
-setopt extendedglob
 if [[ ${1:-} == --ack ]]; then
   if (( $# == 3 )) && commit_ok "$2" && commit_ok "$3" &&
       [[ -f $pending && $(<"$pending") == "$2" && $(g rev-parse HEAD) == "$3" ]]; then
@@ -464,7 +469,6 @@ fi
 [[ -f $G/MERGE_HEAD || -d $G/rebase-merge || -d $G/rebase-apply ]] && 没更新 "仓库停在一次没做完的合并或变基里，先处理完再点"
 follow=$(g symbolic-ref -q --short HEAD)
 if [[ -n $pin ]]; then
-  test_machine && commit_ok "$pin" || 没更新 "预发提交只供指定测试机使用"
   follow=dev
 else
   [[ $follow == main ]] || 没更新 "fork 检出需要在 main 上，预发需指定 dev 提交"

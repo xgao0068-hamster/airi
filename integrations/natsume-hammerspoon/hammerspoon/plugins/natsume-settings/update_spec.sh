@@ -468,14 +468,16 @@ publish_lfs_asset() {
     gh other push -q origin main
 }
 
+prepare_lfs_receiver() {
+  gh here lfs install --local --skip-smudge &&
+    gh here config lfs.url "file://$T/missing-lfs"
+}
+
 if (export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; command -v git-lfs >/dev/null); then
   new
   print -n 'fixture asset' > "$T/asset"
   oid=$(shasum -a 256 < "$T/asset" | cut -d' ' -f1)
-  gh here config filter.lfs.process ''
-  gh here config filter.lfs.smudge cat
-  gh here config filter.lfs.clean cat
-  gh here config lfs.url "file://$T/missing-lfs"
+  prepare_lfs_receiver || exit 1
   push_other .gitattributes '*.sample filter=lfs -text'
   publish_lfs_asset || exit 1
   run
@@ -490,23 +492,20 @@ if (export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; 
   # 同 HEAD、没有更新记录、工作区是 LFS 指针的 here（#146）；$1 给了就同时放一个 装机.sh 桩（第一次校验失败）
   same_head_repo() {
     new
-    gh here config filter.lfs.process ''
-    gh here config filter.lfs.smudge cat
-    gh here config filter.lfs.clean cat
-    gh here config lfs.url "file://$T/missing-lfs"
+    prepare_lfs_receiver || exit 1
     push_other .gitattributes '*.sample filter=lfs -text'
     if [[ -n ${1:-} ]]; then
       rm -f "$T/validate-attempts"
       mkdir -p "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume"
       print -r -- '-- 测试桩' > "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume/natsume.lua"
-      push_other 装机.sh 'marker="${0:A:h}/../validate-attempts"
+      push_other 装机.sh 'marker="${0:A:h:h}/validate-attempts"
 n=$(( $(cat "$marker" 2>/dev/null || print 0) + 1 ))
 print $n > "$marker"
 (( n > 1 )) || { print "  校验 测试中的暂时失败"; exit 1; }
 print "  不变  本机素材校验通过"'
     fi
     publish_lfs_asset || exit 1
-    gh here pull -q origin main 2>/dev/null
+    gh here pull --ff-only -q origin main || exit 1
     same_head=$(gh here rev-parse HEAD)
     object="$T/here/.git/lfs/objects/${oid[1,2]}/${oid[3,4]}/$oid"
   }
