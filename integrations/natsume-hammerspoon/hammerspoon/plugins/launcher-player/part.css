@@ -1,0 +1,12 @@
+/* 启动器 · 播放器（插件 launcher-player），R6 从 launcher/launcher.css 原样搬来，拼页时接在 launcher.css 后面 */
+/* 播放器（m 空格）第一行「正在放」：两行高 56，下面 1px 细线、再空 8 和命令隔开；不可选中。
+   标签列一个 10×10 方块：在放墨绿实心，暂停空心 2px 次要字色，没在放 1px faint 描边。
+   右边类别列「在放 · 音量 40」下面一条宽 48、高 2 的音量条 */
+.r.np{height:calc(var(--row2) + 1px);border-bottom:1px solid var(--ln);margin-bottom:var(--pad)}
+.pl{display:block;width:10px;height:10px}
+.pl.on{background:var(--acc)}
+.pl.off{box-shadow:inset 0 0 0 2px var(--g)}
+.pl.none{box-shadow:inset 0 0 0 1px var(--zm-faint)}
+.np .kd{display:grid;justify-items:end;row-gap:6px}
+.vb{display:block;width:48px;height:2px;background:var(--ln)}
+.vb i{display:block;height:100%;background:var(--g)}

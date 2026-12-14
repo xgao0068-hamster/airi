@@ -1,0 +1,20 @@
+{
+  "kws": {
+    "directory": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+    "archive_sha256": "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6",
+    "files": {
+      "tokens": {"name": "tokens.txt", "size": 1928, "sha256": "2d3f32311f9b692b964da3c90e830258d3e78e013cb0c992dbfb15cd5a1a71b0"},
+      "encoder": {"name": "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx", "size": 4599656, "sha256": "408bbd740838c42d5bf6d1c5b80b3c88b616c7860b92d980328b5b068c76ae48"},
+      "decoder": {"name": "decoder-epoch-13-avg-2-chunk-16-left-64.onnx", "size": 759829, "sha256": "63a22dd60f40fff082ac3e09afa507f6787da36df76ded2fbe145fa233e22c21"},
+      "joiner": {"name": "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx", "size": 86629, "sha256": "190d4067b4cc20b72a42a1916e69d92052000fb7051a427ebb1bc72a69207dc1"}
+    }
+  },
+  "asr": {
+    "directory": "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+    "archive_sha256": "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+    "files": {
+      "tokens": {"name": "tokens.txt", "size": 315894, "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"},
+      "model": {"name": "model.int8.onnx", "size": 239233841, "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"}
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# 本机编出来的小程序，不进 git（源码 ocr.swift 在 git 里，没有或比源码旧就重编）
+core/ocr
+# 插件化重构以前编在 natsume/ 里的那两个：别的 Mac 上还留着，git pull 之后可以删
+natsume/ocr
+natsume/夏目提醒.app
+plugins/launcher/pinyin

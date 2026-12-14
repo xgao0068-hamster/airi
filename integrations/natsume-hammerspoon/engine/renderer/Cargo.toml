@@ -1,0 +1,46 @@
+[package]
+name = "natsume-render"
+version = "0.1.0"
+edition = "2024"
+description = "夏目原生渲染器：照搬 动作引擎/render.js 的 wgpu 实现"
+
+[lib]
+name = "natsume_render"
+path = "src/lib.rs"
+
+[[bin]]
+name = "natsume-render"
+path = "src/main.rs"
+
+[dependencies]
+# 夏目计算核心（另一个代理维护，只读依赖）：装包、求姿态、五官、几何
+natsume_core = { path = "../core" }
+# 读包时把 125 MB 的文件映射进来给核心和图位置扫描共用（干净的文件页，不算进进程内存）
+memmap2 = "0.9"
+# 本机时间（电子钟，localtime_r）
+libc = "0.2"
+wgpu = "30"
+winit = "0.30.13"
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+objc2-quartz-core = "0.3.2"
+objc2-core-graphics = "0.3.2"
+# 读 MTLDevice.currentAllocatedSize（metrics 里报显存，查内存用）
+objc2-metal = "0.3.2"
+# 气泡文字：Core Text 排版、CFStringTokenizer 断行（去网页第 2 步）
+objc2-core-text = "0.3.2"
+objc2-core-foundation = "0.3.2"
+# 鼠标移动监听、窗口通知要传 block（objc2-app-kit 默认已经带着 block2）
+block2 = "0.6"
+
+[profile.release]
+debug = false

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>夏目轮盘</title>
+<!-- 在夏目身上右键弹的快捷轮盘（11-12 用户看过预览「夏目右键轮盘」定：列表卡改成以右键位置为圆心的轮盘；watch/menu.lua 开关、摆位）。
+     几何照预览：viewBox 300，外圈 70–142、内圈 34–68、圆心 32；窗口是透明的正方形，轮盘外的角落透明（点那里也算点外面，发 out）。
+     停住的那格填墨绿、字加粗，圆心写它的名字和说明；现在那档（checked）在格子内沿带一个小点；格子外沿的小字是键盘上按的键。
+     纸墨配色、2px 线、直角无投影；颜色全用 zhimo.css 的 tokens，主题和别的卡片一样（data-theme）。
+     Lua → 页面：window.menu.render({ outer: [项…], inner: [项…], ticket })，项 = { id, name, sub, checked, confirm }（menuitems.lua 排好、分好圈），
+                 ticket 是这次打开的票（报 down 时带回去）；
+                 hoverAt(x, y) / releaseAt(x, y)：按住右键拖时 Lua 用 eventtap 喂的坐标（相对窗口左上角，点），页面收不到这次拖动；
+                 key("1" … "0" / "Q" … "R")：菜单窗口不抢焦点、收不到按键，Lua 听到认得的键交过来；
+                 pickAt(x, y)（#271）：点在轮盘上的左键 Lua 用 eventtap 吃掉了（不送进窗口、不激活 Hammerspoon），按下的坐标
+                 （窗口内，点，带小数）交过来，和页面自己收到的 click 一样处理：格子就选、透明角落收起、圆心不做事。
+     页面 → Lua：{ type: 'pick', id } 选了一格；{ type: 'out' } 点了轮盘外面、或在轮盘上又右键一下（收起）；{ type: 'ready' }；
+                 { type: 'down', ticket }（#271：点击还是送到了页面，哪个键都报，可能激活了 Hammerspoon，Lua 查前台、还回去）。
+     退出（confirm）：11-12 用户定「留着，点了再确认一次」——第一次点只变「再点一下退出」，3 秒内再点（或再按那个键）才发；拖着松手永远只变、不退。 -->
+<link rel="stylesheet" href="../../../design/zhimo.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent;overflow:hidden}
+body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(--zm-font-ui);color:var(--zm-fg);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;cursor:default}
+svg{display:block;width:100vw;height:100vh}
+.seg{fill:var(--zm-bg);stroke:var(--zm-rule);stroke-width:2}
+.seg.on{fill:var(--zm-accent-block)}
+.seg.arm{fill:var(--zm-bg);stroke:var(--zm-error);stroke-width:3}
+.lbl{fill:var(--zm-fg);font:var(--zm-weight-regular) 13px var(--zm-font-ui);text-anchor:middle;dominant-baseline:central}
+.lbl.on{fill:var(--zm-on-accent);font-weight:var(--zm-weight-bold)}
+.lbl.arm{fill:var(--zm-error);font-weight:var(--zm-weight-bold)}
+.num{fill:var(--zm-muted);font:var(--zm-weight-bold) 10px var(--zm-font-ui);text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+.num.on{fill:var(--zm-on-accent)}
+.dot{fill:var(--zm-accent)}
+.dot.on{fill:var(--zm-on-accent)}
+.hub{fill:var(--zm-bg);stroke:var(--zm-rule);stroke-width:2}
+.hubn{fill:var(--zm-fg);font:var(--zm-weight-bold) 12px var(--zm-font-ui);text-anchor:middle;dominant-baseline:central}
+.hubt{fill:var(--zm-muted);font:var(--zm-weight-regular) 11px var(--zm-font-ui);text-anchor:middle;dominant-baseline:central}
+.hubn.arm{fill:var(--zm-error)}
+text{pointer-events:none}
+</style>
+</head>
+<body>
+<svg id="wheel" viewBox="0 0 300 300" role="menu" aria-label="夏目快捷轮盘"></svg>
+<script>
+(() => {
+  const post = m => { try { webkit.messageHandlers.menu.postMessage(m); } catch (e) { console.log('→lua', JSON.stringify(m)); } };
+  const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('wheel');
+  const C = 150, OUT = [70, 142], IN = [34, 68], HUB = 32;
+  const OUTER_KEYS = '1234567890', INNER_KEYS = 'QWER';
+  const ARM_MS = 3000;
+  const pt = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)];
+  // 一格的扇环；只有一格时画整圈（起点终点重合的弧 SVG 不画）
+  const arc = (r0, r1, a0, a1) => {
+    if (a1 - a0 >= 2 * Math.PI - 1e-6)
+      return `M${C + r1} ${C}A${r1} ${r1} 0 1 1 ${C - r1} ${C}A${r1} ${r1} 0 1 1 ${C + r1} ${C}Z` +
+        `M${C + r0} ${C}A${r0} ${r0} 0 1 0 ${C - r0} ${C}A${r0} ${r0} 0 1 0 ${C + r0} ${C}Z`;
+    const [x0, y0] = pt(r1, a0), [x1, y1] = pt(r1, a1), [x2, y2] = pt(r0, a1), [x3, y3] = pt(r0, a0), big = a1 - a0 > Math.PI ? 1 : 0;
+    return `M${x0} ${y0}A${r1} ${r1} 0 ${big} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${big} 0 ${x3} ${y3}Z`;
+  };
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+  // 格子上的字（按宽度算：汉字 1 个字宽、字母数字 0.6）：放得下 5 个字宽就一行；带空格的在空格处断两行（「专注 25 分钟」），
+  // 不带空格的从中间断两行；一行还放不下就截掉加「…」。英文名不按字数硬断（「Safari」一行）
+  const wid = s => [...s].reduce((n, c) => n + (c.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0);
+  const fit = (s, max) => { if (wid(s) <= max) return s; let o = ''; for (const c of s) { if (wid(o + c) > max - 1) break; o += c; } return o + '…'; };
+  // max：一行放几个字宽（外圈 5；内圈只有 34 宽，3）
+  const lines = (name, max = 5) => {
+    const s = String(name || ''), line = max + 1;
+    if (wid(s) <= max) return [s];
+    if (s.includes(' ')) { const i = s.indexOf(' '); return [fit(s.slice(0, i), line), fit(s.slice(i + 1), line)]; }
+    let a = '';
+    for (const c of s) { if (wid(a + c) > Math.max(wid(s) / 2 + 0.3, wid(s) - line)) break; a += c; }
+    return [fit(a, line), fit(s.slice(a.length), line)];
+  };
+
+  let segs = [], cur = null, armed = null, armTimer = 0, hubN, hubT, ticket = null;
+  const ring = (items, [r0, r1], keys, ringName) => {
+    if (!items.length) return;
+    const step = 2 * Math.PI / items.length, start = -Math.PI / 2 - step / 2;
+    items.forEach((it, i) => {
+      const a0 = start + i * step, a1 = a0 + step, mid = (a0 + a1) / 2, rm = (r0 + r1) / 2;
+      const p = el('path', { d: arc(r0, r1, a0, a1), class: 'seg', role: 'menuitem', 'aria-label': it.name + (it.sub ? '，' + it.sub : '') });
+      const [lx, ly] = pt(rm, mid);
+      const s = { it, p, ring: ringName, i, n: items.length, r0, r1, key: keys[i], lx, ly, texts: [], max: r1 - r0 < 50 ? 3 : 5 };
+      s.draw = parts => {
+        s.texts.forEach(t => t.remove());
+        s.texts = parts.map((t, k) => el('text', { x: lx, y: ly + 3 + (k - (parts.length - 1) / 2) * 15, class: 'lbl' }, t));
+      };
+      s.draw(lines(it.name, s.max));
+      // 键和「现在」的小点：外圈放在外沿、内沿；内圈只有 34 宽，放在字的两侧（不然压在左右两格的字上）
+      const thin = r1 - r0 < 50;
+      const [nx, ny] = thin ? pt(rm, mid + step * 0.36) : pt(r1 - 9, mid);
+      s.num = el('text', { x: nx, y: ny, class: 'num' }, keys[i] || '');
+      if (it.checked) { const [dx, dy] = thin ? pt(rm, mid - step * 0.36) : pt(r0 + 7, mid); s.dot = el('circle', { cx: dx, cy: dy, r: 3, class: 'dot' }); }
+      segs.push(s);
+    });
+  };
+  const hubIdle = () => { hubN.textContent = '夏目'; hubT.textContent = '右键菜单'; hubN.classList.remove('arm'); };
+  const paint = () => {
+    for (const s of segs) {
+      const on = s === cur && s !== armed, arm = s === armed;
+      s.p.classList.toggle('on', on); s.p.classList.toggle('arm', arm);
+      s.texts.forEach(t => { t.classList.toggle('on', on); t.classList.toggle('arm', arm); });
+      s.num.classList.toggle('on', on);
+      if (s.dot) s.dot.classList.toggle('on', on);
+    }
+    if (armed) { hubN.textContent = '再点一下'; hubT.textContent = '3 秒内退出'; hubN.classList.add('arm'); return; }
+    hubN.classList.remove('arm');
+    if (cur) { hubN.textContent = fit(String(cur.it.name || ''), 5); hubT.textContent = fit(String(cur.it.sub || ''), 6); }
+    else hubIdle();
+  };
+  const hover = s => { if (cur === s) return; cur = s; paint(); };
+  const disarm = () => { if (!armed) return; const s = armed; armed = null; clearTimeout(armTimer); s.draw(lines(s.it.name, s.max)); paint(); };
+  // how：click / key / drag。要确认的格子（退出）：点或按第一下只变「再点一下退出」，3 秒内再点才发；拖着松手只变，不发
+  const pick = (s, how) => {
+    if (!s) return;
+    if (s.it.confirm) {
+      if (armed === s && how !== 'drag') { disarm(); return post({ type: 'pick', id: s.it.id }); }
+      if (armed && armed !== s) disarm();
+      armed = s; cur = s; s.draw(['再点一下', '退出']); paint();
+      clearTimeout(armTimer); armTimer = setTimeout(disarm, ARM_MS);
+      return;
+    }
+    disarm();
+    post({ type: 'pick', id: s.it.id });
+  };
+  // 窗口坐标（点）→ 轮盘坐标；在哪一格（圆心、圈外是 null）
+  const toWheel = (x, y) => { const r = svg.getBoundingClientRect(), k = 300 / (r.width || 300); return [(x - r.left) * k - C, (y - r.top) * k - C]; };
+  const segAt = (x, y) => {
+    const [dx, dy] = toWheel(x, y), d = Math.hypot(dx, dy);
+    const ringName = d >= OUT[0] - 1 && d <= OUT[1] + 1 ? 'out' : d >= IN[0] - 1 && d < OUT[0] - 1 ? 'in' : null;
+    if (!ringName) return null;
+    const list = segs.filter(s => s.ring === ringName);
+    if (!list.length) return null;
+    const step = 2 * Math.PI / list.length;
+    let a = Math.atan2(dy, dx) + Math.PI / 2 + step / 2;
+    a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    return list[Math.min(list.length - 1, Math.floor(a / step))];
+  };
+  const distAt = (x, y) => Math.hypot(...toWheel(x, y));
+  // 点在 (x, y)（窗口坐标，点）：在一格上就选它；轮盘外面透明的角落：和点外面一样收起；点圆心不做事。
+  // 页面自己收到的 click 和 Lua 吃掉按下后交过来的 pickAt 都走这里，两条路结果一样（#271）
+  const clickAt = (x, y) => {
+    const s = segAt(x, y);
+    if (s) return pick(s, 'click');
+    if (distAt(x, y) > OUT[1] + 1) post({ type: 'out' });
+  };
+
+  window.menu = {
+    render(o) {
+      o = o || {};
+      clearTimeout(armTimer); svg.textContent = ''; segs = []; cur = null; armed = null;
+      ticket = o.ticket == null ? null : o.ticket;
+      const outer = Array.isArray(o.outer) ? o.outer : [], inner = Array.isArray(o.inner) ? o.inner : [];
+      ring(outer, OUT, OUTER_KEYS, 'out');
+      ring(inner, IN, INNER_KEYS, 'in');
+      el('circle', { cx: C, cy: C, r: HUB, class: 'hub' });
+      hubN = el('text', { x: C, y: C - 7, class: 'hubn' }, '');
+      hubT = el('text', { x: C, y: C + 9, class: 'hubt' }, '');
+      hubIdle();
+    },
+    hoverAt(x, y) { hover(segAt(x, y)); },
+    // 按住右键拖、松手：离开圆心够远、停在一格上就选它；没离开圆心（或停在圈外）就开着，变成点选
+    releaseAt(x, y) {
+      const s = segAt(x, y);
+      if (s && distAt(x, y) > HUB + 2) { hover(s); pick(s, 'drag'); return true; }
+      return false;
+    },
+    pickAt(x, y) { clickAt(x, y); },
+    key(k) {
+      const s = segs.find(x => x.key === String(k).toUpperCase());
+      if (!s) return false;
+      hover(s); pick(s, 'key'); return true;
+    },
+    // 测试、截图用：现在停在哪、哪格在等确认
+    state() { return { cur: cur && cur.it.id, armed: armed && armed.it.id, outer: segs.filter(s => s.ring === 'out').length, inner: segs.filter(s => s.ring === 'in').length }; },
+  };
+  svg.addEventListener('pointermove', e => hover(segAt(e.clientX, e.clientY)));
+  svg.addEventListener('pointerleave', () => hover(null));
+  svg.addEventListener('click', e => clickAt(e.clientX, e.clientY));
+  // 点击进了页面（Lua 的 tap 没拦住）：哪个键按下都报 down，带这次打开的票（#271 兜底还焦点）
+  document.addEventListener('mousedown', () => post({ type: 'down', ticket }));
+  // 在轮盘上右键：收起（「再右键一下都收起」）
+  document.addEventListener('contextmenu', e => { e.preventDefault(); post({ type: 'out' }); });
+  window.menu.render({});
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

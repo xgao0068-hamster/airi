@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>和夏目说话</title>
+<!-- 和夏目聊天的卡片（chat.lua）。设计规范 4.0 P4「读内容的浮层」，5.0 起「你」那句是墨色打字条（P8），样子照预览（2026-10-25 用户看过）：
+     页头「和夏目说话 · 时间」；标签列 28 + 12，正文起在 x = 56；夏目那句中文正常色，下面一行小字是她念的日语；
+     前几句变灰；隔了一段的对话前面标一行时间；最底下是多行输入框、话筒和「发送」；页脚左边来源，右边按键。外框 2px，直角、无投影。
+     输入（#156，照 Undersong 2026-11-20「说话和输入」）：回车换行，⌘↩ 或「发送」才发；中文输入法选字不发。
+     按住话筒（或卡里按住右 ⌥）约 0.4 秒开始收音，松手结束；说的字插到开始录音时的光标或选区，可以录好几段、撤销刚插进去的一段。
+     没有倒计时、没有自动发：松手、转写好、她念完都不会发出去。
+     Lua 用 window.chat.render(状态) 重画对话（输入框不动，正在打的字不丢）；window.chat.voice(事件) 报录音、转写走到哪；
+     识别建议（PRO-693，设置里「识别建议」开着才有）：原稿照旧马上插进框里；之后 Lua 可能再报一个 { seg, state: 'fix', fixes }，
+     框下面的状态行列出「可能是：A → B ［换上］」（顶替「说完了」那一行，不另起一行，输入框不被顶上去），点了才换、换完能撤销；框里手改过、发了、又录了一段、撤销了这段、收了卡，这段的建议就不要了。
+     window.chat.insert({ text })：叫夏目说的、开卡带的那句插到光标处（不发）；window.chat.setDraft({ text })：重开时把存着的草稿放回来。
+     接着聊（#180 PR-15）：Lua 在 render 的 more = { id, items } 里说给哪句；那句下面一行小按钮「举个例子」「讲简单点」，
+     点了只报给 Lua（{ type: 'more', id, k }），由 Lua 核过再经 insert 插进输入框，不发；点过一次就收起。 -->
+<link rel="stylesheet" href="../../../design/zhimo.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(--zm-font-ui);color:var(--zm-fg);-webkit-font-smoothing:antialiased}
+#card{width:340px;overflow:hidden;background:var(--zm-bg);border:var(--zm-stroke-rule) solid var(--zm-rule);display:flex;flex-direction:column;max-height:100vh}
+
+/* 页头、输入行、页脚不缩，只让对话区缩（第六轮批评第 1 条）；页头下面 12 + 1px 线，往上滚时字不从页头底下切（第 3 条） */
+.hd{flex:none;padding:var(--zm-space-3) var(--zm-space-4);border-bottom:var(--zm-stroke-hair) solid var(--zm-line);font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted)}
+.hd .t{font-weight:var(--zm-weight-regular)}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:var(--zm-space-3)}
+.hd .rd{font-weight:var(--zm-weight-regular)}
+
+.row{display:grid;grid-template-columns:var(--zm-grid-label) minmax(0,1fr);column-gap:var(--zm-grid-gap);align-items:baseline;padding:0 var(--zm-grid-pad)}
+.lb{font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted);white-space:nowrap}
+
+#log{overflow:auto;flex:1 1 auto;min-height:0;padding:var(--zm-space-2) 0 var(--zm-space-4);display:grid;row-gap:var(--zm-space-3);align-content:start}
+#log:empty{display:none}
+.tx{min-width:0;word-break:break-word;line-break:strict}
+.ja{font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted)}   /* 行高已经分开两行，不另加 2px（G1） */
+.old .tx,.old .ja{color:var(--zm-muted)}
+/* 「我说的那句」= 墨色打字条 SaidBand（规范 5.0 P8）：canvas 底、正文色、IBM Plex Mono 500 14/20、开头墨绿「› 」。Plex 没有中文，汉字落到苹方 */
+.said{background:var(--zm-canvas);color:var(--zm-fg);font-family:"IBM Plex Mono","PingFang SC",monospace;
+  font-weight:var(--zm-weight-medium);font-size:var(--zm-size-body);line-height:var(--zm-line-body);padding:var(--zm-space-2) var(--zm-space-3)}
+.said::before{content:"› ";color:var(--zm-accent)}
+.old .said{color:var(--zm-muted)}
+/* 她那句的 Markdown：段落不加外边距，列表缩进 16，链接墨绿下划线（点了发给 Lua 去开） */
+.md p{margin:0}.md p+p,.md ul,.md ol,.md pre{margin-top:var(--zm-space-1)}
+.md ul,.md ol{padding-left:var(--zm-space-4)}.md li+li{margin-top:2px}
+.md strong{font-weight:var(--zm-weight-bold)}
+.md code{font-family:var(--zm-font-mono);font-size:var(--zm-size-small);background:var(--zm-raised);padding:0 4px}
+.md pre{font-family:var(--zm-font-mono);font-size:var(--zm-size-small);background:var(--zm-raised);padding:var(--zm-space-2);overflow-x:auto;white-space:pre}
+.md pre code{background:none;padding:0}
+.md a{color:var(--zm-accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.md a:focus-visible{outline:2px solid var(--zm-accent);outline-offset:2px}
+.ja .mood{color:var(--zm-faint)}
+/* 小卡片：一圈细边线，左上写类别；等你确认的（加提醒）用墨绿边 */
+.cardx{border:var(--zm-stroke-hair) solid var(--zm-rule);padding:var(--zm-space-2) var(--zm-space-3);display:grid;gap:2px}
+.cardx .k{font-size:var(--zm-size-label-zh);line-height:var(--zm-line-label-zh);font-weight:var(--zm-weight-bold);color:var(--zm-muted);display:flex;justify-content:space-between;gap:var(--zm-space-2)}
+.cardx .k .s{font-weight:var(--zm-weight-regular);white-space:nowrap}
+.cardx .r{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:var(--zm-space-2);align-items:baseline}
+.cardx .r .g{font-size:var(--zm-size-small);color:var(--zm-muted)}
+.cardx .r .g.warn{color:var(--zm-error)}
+.cardx .r .m{font-size:var(--zm-size-small);color:var(--zm-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cardx .big{font-size:var(--zm-size-item);line-height:var(--zm-line-item);font-variant-numeric:tabular-nums}
+.cardx .sub{font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted)}
+.cardx .sub.blk{display:block}
+.cardx .act{display:flex;justify-content:space-between;align-items:center;gap:var(--zm-space-2)}
+.cardx .act > span{min-width:0;overflow-wrap:anywhere}
+.cardx.wait{border-color:var(--zm-accent)}
+.cardx.wait .k{color:var(--zm-accent)}
+.rm.skip .cardx,.rm.fail .cardx{opacity:1}.rm.skip .big,.rm.fail .big{color:var(--zm-muted)}
+.btn{font:inherit;font-size:var(--zm-size-small);color:var(--zm-fg);background:var(--zm-raised);border:var(--zm-stroke-hair) solid var(--zm-rule);padding:1px 10px;cursor:pointer;flex:none}
+.btn:focus-visible{outline:var(--zm-stroke-rule) solid var(--zm-accent);outline-offset:1px}
+.btn:disabled{color:var(--zm-faint)}
+.sep{padding:var(--zm-space-1) var(--zm-grid-pad) 0 var(--zm-grid-content-x);font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);font-variant-numeric:tabular-nums}
+/* 等回话：照答案卡放一个 8×16 光标方块、闪；不用「……」（她自己常这么开头，分不清是在等还是她就回了「……」，第 2 条） */
+.caret{display:inline-block;width:8px;height:16px;background:var(--zm-cursor);vertical-align:-3px}
+@media (prefers-reduced-motion:no-preference){.caret{animation:blink 1s steps(1) infinite}}
+@keyframes blink{50%{opacity:0}}
+.err{color:var(--zm-error);font-weight:var(--zm-weight-bold);border-top:var(--zm-stroke-rule) solid var(--zm-error);padding-top:var(--zm-space-2)}   /* 和答案卡一样：错误色粗体 + 2px 错误色上线（P4，第 4 条） */
+.err .why{display:block;color:var(--zm-fg);font-weight:var(--zm-weight-regular);margin-top:var(--zm-space-1)}
+.err .acts{display:flex;gap:var(--zm-space-3);margin-top:var(--zm-space-1);font-weight:var(--zm-weight-regular)}
+/* 她那句旁边的小按钮（#156 第二阶段）：「日」展开日语、▶ 回听、■ 停；正在念的那句左边一道墨绿线 */
+.ops{display:inline-flex;gap:var(--zm-space-2);margin-left:var(--zm-space-2);vertical-align:baseline;white-space:nowrap}
+.op{font:inherit;font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);background:none;border:0;padding:0;cursor:pointer}
+.op:hover,.op[aria-pressed="true"]{color:var(--zm-accent)}
+.op:focus-visible{outline:var(--zm-stroke-rule) solid var(--zm-accent);outline-offset:1px}
+.row.now .tx{box-shadow:inset 2px 0 0 var(--zm-accent);padding-left:var(--zm-space-2)}
+.said .fail{display:block;font-family:var(--zm-font-ui);font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-error);font-weight:var(--zm-weight-regular)}
+.said .fail::before{content:none}
+.wt{color:var(--zm-muted)}
+/* 接着聊（#180 PR-15）：她那段最后一句下面一行小按钮，和卡片上的「打开」同一种按钮 */
+.mo{display:flex;flex-wrap:wrap;gap:var(--zm-space-2)}
+/* 往上看历史时来了新的：一条「回到最新」（点了回到底部） */
+.jump{flex:none;text-align:right;padding:var(--zm-space-1) var(--zm-grid-pad) 0;font-size:var(--zm-size-small);line-height:var(--zm-line-small)}
+.jump[hidden]{display:none}
+
+/* 输入区：标签列放「›」，字起在 x = 56；多行输入框最多长到 6 行再在框里滚（#156） */
+.in{flex:none;border-top:var(--zm-stroke-hair) solid var(--zm-line);padding:var(--zm-space-2) 0}
+.in .row{align-items:start}
+.in .lb{color:var(--zm-accent);font-size:var(--zm-size-item);line-height:var(--zm-line-item)}
+#q{display:block;width:100%;border:0;outline:0;padding:0;resize:none;background:transparent;color:var(--zm-fg);font:inherit;line-height:var(--zm-line-item);
+  caret-color:var(--zm-cursor);max-height:calc(var(--zm-line-item) * 6);overflow-y:auto}
+#q::placeholder{color:var(--zm-faint)}
+/* 录音、转写的状态行：在输入框下面，字和按钮一行排不下就折行 */
+.vs{padding:var(--zm-space-1) var(--zm-grid-pad) 0 var(--zm-grid-content-x);font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--zm-space-3);font-variant-numeric:tabular-nums}
+.vs[hidden]{display:none}
+.vs .pv{color:var(--zm-fg);flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+.vs.rec .st{color:var(--zm-accent);font-weight:var(--zm-weight-bold)}
+.vs.err .st{color:var(--zm-error);font-weight:var(--zm-weight-bold)}
+.vs.err .why{flex-basis:100%;color:var(--zm-fg)}
+/* 识别建议（PRO-693）：顶替「说完了」那句，和「撤销这段」同排（不另起一行，输入框不被顶上去，黑盒第 6 条）；
+   一条建议和它的按钮挨在一起，几条排不下才折行；词用正文色，换上了的那条词换成墨绿，按钮换成「撤销」；
+   「撤销这段」推到行尾，和这条的「撤销」隔开 */
+.vs .fx{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--zm-space-3)}
+.vs .end{margin-left:auto}
+.vs .fx-br{flex-basis:100%;height:0}
+.vs .fx em{font-style:normal;color:var(--zm-fg);overflow-wrap:anywhere}
+.vs .fx.done em{color:var(--zm-accent)}
+.lnk{font:inherit;background:none;border:0;padding:0;color:var(--zm-accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.lnk:focus-visible{outline:var(--zm-stroke-rule) solid var(--zm-accent);outline-offset:1px}
+/* 话筒、发送：右下角固定位置，按住时不挪（Undersong #1015）；框角标签写这次按住会怎样 */
+.bar{display:flex;align-items:center;gap:var(--zm-space-2);padding:var(--zm-space-2) var(--zm-grid-pad) 0 var(--zm-grid-content-x)}
+.bar .tag{flex:1;min-width:0;font-size:var(--zm-size-small);line-height:var(--zm-line-small);color:var(--zm-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:24px;padding:0;user-select:none;-webkit-user-select:none;touch-action:none}
+#mic svg{width:14px;height:14px;fill:currentColor;pointer-events:none}
+#mic.on{background:var(--zm-accent);color:var(--zm-on-accent);border-color:var(--zm-accent)}
+
+.ft{flex:none;border-top:var(--zm-stroke-hair) solid var(--zm-line);height:32px;padding:0 var(--zm-space-4);display:flex;justify-content:space-between;align-items:center;gap:var(--zm-space-3);
+  font-size:var(--zm-size-small);color:var(--zm-muted);white-space:nowrap}
+/* 来源：照答案卡写 DEEPSEEK（11 号粗体加字距）；存好了改用鼠标旁的提示框，页脚不变（第 5 条） */
+.ft .src{font-size:var(--zm-size-label);font-weight:var(--zm-weight-bold);letter-spacing:var(--zm-tracking-label)}
+.hk{flex:none}
+.hk{display:flex;gap:var(--zm-space-4)}.hk em{font-style:normal}
+.hk b{color:var(--zm-fg);font-weight:var(--zm-weight-bold);margin-right:var(--zm-space-1)}
+</style>
+</head>
+<body>
+<div id="card">
+  <div class="hd" id="hd">和夏目说话</div>
+  <div id="log"></div>
+  <div class="jump" id="jump" hidden><button class="lnk" type="button" id="jumpBtn">↓ 有新回复 · 回到最新</button></div>
+  <div class="in">
+    <div class="row"><span class="lb">›</span><textarea id="q" rows="1" autocomplete="off" spellcheck="false" placeholder="说点什么"></textarea></div>
+    <div class="vs" id="vs" hidden></div>
+    <div class="bar"><span class="tag" id="tag">按住话筒说话 · ⌘↩ 发送</span>
+      <button class="btn" id="mic" type="button" aria-label="按住说话" title="按住说话"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 0 0 5 0v-4A2.5 2.5 0 0 0 8 1zm-4.5 6.5h-1a5.5 5.5 0 0 0 5 5.47V15h1v-2.03a5.5 5.5 0 0 0 5-5.47h-1a4.5 4.5 0 0 1-9 0z"/></svg></button>
+      <button class="btn" id="send" type="button">发送</button></div>
+  </div>
+  <div class="ft"><span class="src" id="src">DEEPSEEK</span><span class="hk" id="hk"></span></div>
+</div>
+<script src="md.js"></script>
+<script>
+(() => {
+  const post = m => { try { webkit.messageHandlers.chat.postMessage(m); } catch (e) { /* 网页应用里预览时没有 Lua */ } };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const card = document.getElementById('card'), log = document.getElementById('log'), q = document.getElementById('q');
+  let lastH = 0;
+
+  // 报卡片「不受窗口限制时」该多高：窗口比它矮时对话在卡里滚动，量到的是窗口高，所以加回滚动区被藏住的那截
+  function size() {
+    const shown = log.innerHTML ? log.clientHeight : 0, full = log.innerHTML ? log.scrollHeight : 0;
+    const h = Math.ceil(card.getBoundingClientRect().height - shown + full);
+    if (h !== lastH) { lastH = h; post({ type: 'size', h }); }
+  }
+
+  // 小卡片（chat.lua 现取的数据）：待办 / 打开 / 汇率 / 天气；一圈细边线，左上写类别
+  const n0 = x => Math.round(x), fix = (x, d) => Number(x).toFixed(d);
+  function cardHtml(r) {
+    const c = r.card || {}, d = c.data || {};
+    const box = (k, s, inner, cls = '') => `<div class="cardx${cls}"><div class="k">${esc(k)}${s ? `<span class="s">${esc(s)}</span>` : ''}</div>${inner}</div>`;
+    if (d.error) return box({ todos: '待办', fx: '汇率', weather: '天气', open: '打开' }[c.type] || '卡片', '', `<div class="sub">${esc(d.error)}</div>`);
+    if (c.type === 'todos') return box('待办', '今天 · ' + d.n + ' 条', (d.rows || []).length
+      ? d.rows.map((x, i) => `<div class="r"><span class="g${x.overdue ? ' warn' : ''}">${x.overdue ? (i === 0 || !d.rows[i - 1].overdue ? '过期' : '') : (i === 0 || d.rows[i - 1].overdue ? '今天' : '')}</span><span>${esc(x.title)}</span><span class="m">${esc(x.meta || '')}</span></div>`).join('')
+      : `<div class="sub">今天没有到期的，也没有过期的。</div>`);
+    if (c.type === 'open') {
+      if (d.missing) return box('打开', '', `<div class="sub">没找到「${esc(d.app)}」</div>`);
+      const name = d.url ? d.title : d.app, sub = d.url ? d.host : '应用';
+      return box('打开', '', `<div class="act"><span>${esc(name)}<span class="sub blk">${esc(sub || '')}</span></span><button class="btn" type="button" data-open="${esc(r.id)}">打开</button></div>`);
+    }
+    if (c.type === 'fx') {
+      const p = 4;
+      return box('汇率', (d.src || '') + (d.date ? ' · ' + String(d.date).slice(5) : ''),
+        `<div class="big">${esc(d.amount)} ${esc(d.from)} = ${fix(d.value, 2)} ${esc(d.to)}</div><div class="sub">1 ${esc(d.from)} = ${fix(d.rate, p)} ${esc(d.to)}　1 ${esc(d.to)} = ${fix(1 / d.rate, p)} ${esc(d.from)}</div>`);
+    }
+    if (c.type === 'weather') {
+      const w = d.day || {};
+      return box('天气', (d.label || '') + ' · ' + (d.place || ''),
+        `<div class="big">${esc(w.text || '')}　${n0(w.min)}–${n0(w.max)}°</div><div class="sub">${w.rain != null ? '降雨概率 ' + w.rain + '%　' : ''}${d.now ? '现在 ' + n0(d.now.temp) + '° ' + esc(d.now.text) + '　' : ''}Open-Meteo</div>`);
+    }
+    return '';
+  }
+
+  // st = { title, rows: [{ who: 'you'|'her'|'sep'|'remind'|'card', zh, ja, old, mood, card, id, state }], wait: bool, error: { title, why, retry },
+  //        keys: [[键, 说明]], read: 朗读开着, now: 正在念的那句的 id, scroll: 拉到最下面（只有你发出去、开卡时）
+  let pending = false, lastSt = null, nowId = null, lastSig = '';
+  let usedMore = null;                               // 点过「接着聊」的那句（id）：按钮收起，连点不再报
+  // 接着聊的按钮：只画在 Lua 给的那句下面
+  const moreHtml = m => '<div class="row"><span class="lb"></span><div class="tx"><span class="mo">'
+    + (m.items || []).map(x => '<button class="btn" type="button" data-more="' + esc(x.k) + '" data-mid="' + esc(m.id) + '">' + esc(x.label) + '</button>').join('')
+    + '</span></div></div>';
+  const openJa = new Set();                          // 展开了日语的那几句（id）
+  const jump = document.getElementById('jump');
+  const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+  function render(st) {
+    st = st || {};
+    lastSt = st;
+    pending = !!st.pending;
+    if (st.now !== undefined) nowId = st.now || null;
+    document.getElementById('hd').innerHTML = '<span>和夏目说话 <span class="t">· ' + esc(st.title || '') + '</span></span>'
+      + '<button class="lnk rd" type="button" data-read="' + (st.read === false ? 'on' : 'off') + '" aria-pressed="' + (st.read !== false) + '">朗读 ' + (st.read === false ? '关' : '开') + '</button>';
+    const scrollTop = log.scrollTop;
+    const atBottom = atEnd();
+    // 有没有新内容看「最后一行是哪句 + 有没有错误行」：「夏目正在回复」那行不算（首句、错误顶替它时行数不变）；
+    // 记录满了最前面那句被挤掉时行数也不变，所以不按行数比
+    const lastRow = (st.rows || [])[(st.rows || []).length - 1];
+    const sig = lastRow ? (lastRow.id || lastRow.who + ':' + (lastRow.zh || '')) + (st.error ? '|err:' + st.error.title : '') : '';
+    let h = '';
+    for (const r of st.rows || []) {
+      if (r.who === 'sep') { h += '<div class="sep">' + esc(r.zh) + '</div>'; continue; }
+      if (r.who === 'remind') {   // 她提议加的提醒：卡（等确认时墨绿边，「加上 / 不要」按钮，空着 ⌘↩ 加上 / Esc 不要），加完写结果
+        const tag = { ask: '等你确认', adding: '在加…', done: '已加', skip: '没要', fail: '没加成' }[r.state] ?? '';
+        const parts = String(r.zh || '').replace(/^加提醒：/, '').split(' · ');
+        h += '<div class="row rm ' + esc(r.state || '') + '"><span class="lb"></span><div class="tx"><div class="cardx' + (r.state === 'ask' ? ' wait' : '') + '">'
+          + '<div class="k">加提醒' + (tag ? '<span class="s">' + tag + '</span>' : '') + '</div>'
+          + '<div class="big">' + esc(parts[0] || '') + '</div><div class="sub">' + esc(parts.slice(1).join(' · ')) + '</div>'
+          // 等你确认时卡上有自己的按钮（#156：回车在输入框里是换行，确认不再靠空着回车）
+          + (r.state === 'ask' ? '<div class="act"><span></span><span><button class="btn" type="button" data-remind="yes">加上</button> <button class="btn" type="button" data-remind="no">不要</button></span></div>' : '')
+          + '</div></div></div>';
+        continue;
+      }
+      if (r.who === 'card') { h += '<div class="row' + (r.old ? ' old' : '') + '"><span class="lb"></span><div class="tx">' + cardHtml(r) + '</div></div>'; continue; }
+      const her = r.who === 'her';
+      if (!her) {   // 你那句：一句没回上时下面一行红字（「重发 / 改一改」在最下面的错误那行）
+        h += '<div class="row' + (r.old ? ' old' : '') + '"><span class="lb">你</span><div class="tx said">' + esc(r.zh)
+          + (r.state === 'fail' ? '<span class="fail">没回上</span>' : '') + '</div></div>';
+        continue;
+      }
+      // 她那句：中文按 Markdown 画（加粗、列表、链接）；日语收着，点「日」展开（前面是语气，平常的不写）；有日语才能回听
+      const id = r.id ? esc(r.id) : '', now = r.id && r.id === nowId, open = r.id && openJa.has(r.id);
+      const ops = r.ja && r.id ? '<span class="ops"><button class="op" type="button" data-ja="' + id + '" aria-pressed="' + !!open + '" title="日语原文">日</button>'
+        + (now ? '<button class="op" type="button" data-stop="' + id + '" title="停止朗读">■ 停</button>'
+          : '<button class="op" type="button" data-say="' + id + '" title="再听一遍">▶</button>') + '</span>' : '';
+      h += '<div class="row' + (r.old ? ' old' : '') + (now ? ' now' : '') + '"' + (id ? ' data-id="' + id + '"' : '') + '><span class="lb">夏目</span><div class="tx md">'
+        + window.zmMd(r.zh, { links: true }) + ops
+        + (r.ja && open ? '<div class="ja">' + (r.mood ? '<span class="mood">' + esc(r.mood) + ' · </span>' : '') + esc(r.ja) + '</div>' : '') + '</div></div>';
+      if (st.more && r.id && st.more.id === r.id && usedMore !== r.id) h += moreHtml(st.more);
+    }
+    if (st.wait) { h += '<div class="row"><span class="lb">夏目</span><div class="tx wt">夏目正在回复 <span class="caret"></span></div></div>'; }
+    if (st.error) {
+      h += '<div class="row"><span class="lb"></span><div class="tx err">' + esc(st.error.title)
+        + (st.error.why ? '<span class="why">' + esc(st.error.why) + '</span>' : '')
+        + (st.error.retry ? '<span class="acts"><button class="lnk" type="button" data-retry="1">重发</button><button class="lnk" type="button" data-edit="1">改一改</button></span>' : '')
+        + '</div></div>';
+    }
+    log.innerHTML = h;
+    keysNow = st.keys || DEFAULT_KEYS;
+    paintKeys();
+    size();
+    // 你在往上看历史（不在底部）：位置不动，有新内容时给一条「回到最新」；在底部就跟着往下（#132）
+    if (atBottom || st.scroll) { log.scrollTop = log.scrollHeight; jump.hidden = true; }
+    else { log.scrollTop = scrollTop; if (sig !== lastSig && lastSig !== '') jump.hidden = false; }
+    lastSig = sig;
+  }
+  // 重画上一次的样子（展开日语、换了正在念的那句）：不再按「拉到最下面」处理
+  const repaint = () => { if (lastSt) render(Object.assign({}, lastSt, { scroll: false, now: undefined })); };
+  log.addEventListener('scroll', () => { if (atEnd()) jump.hidden = true; });
+  document.getElementById('jumpBtn').addEventListener('click', () => { log.scrollTop = log.scrollHeight; jump.hidden = true; q.focus(); });
+  document.getElementById('hd').addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('[data-read]');
+    if (b) { if (e.preventDefault) e.preventDefault(); post({ type: 'readAloud', on: b.dataset.read === 'on' }); }
+  });
+
+  // ---------------------------------------------------------------- 输入框（#156）
+  // 页脚按键：平时照 Lua 给的；录音、转写时换成这时能怎么办
+  const DEFAULT_KEYS = [['⌘↩', '发送'], ['按住右 ⌥', '说话'], ['Esc', '收起']];
+  let keysNow = null;
+  function paintKeys() {
+    const ks = cur && (cur.state === 'recording' || cur.state === 'waiting') ? [['松开', '结束这段'], ['Esc', '取消这段']]
+      : cur && cur.state === 'transcribing' ? [['打字', '照常'], ['Esc', '取消转写']]
+      : keysNow || DEFAULT_KEYS;
+    document.getElementById('hk').innerHTML = ks.map(k => '<em><b>' + esc(k[0]) + '</b>' + esc(k[1]) + '</em>').join('');
+  }
+
+  const vs = document.getElementById('vs'), tag = document.getElementById('tag'), mic = document.getElementById('mic');
+  // 框里的字有变（你打的、插进来的、撤销的、发出去清空的都一样走这里）：
+  // 还在转写的那段、等着挑位置的那几段，记下的位置跟着挪（改在前面）或作废（改在里面）；长高（最多 6 行，CSS 管）；
+  // 报给 Lua 存草稿（连同等着挑位置的那几段，Lua 那边攒一下再写盘）
+  // edit：程序自己改的确切区间 { at, del, ins }（插入、撤销、清空都知道改的是哪段）；你打字时不知道，按改前改后比出来
+  // 识别建议那段（fx）：框里的字有任何改动（除了点「换上 / 撤销」自己换的那个词，fixing）就整段不要了
+  let lastVal = q.value, fixing = false;
+  function changed(edit) {
+    const was = lastVal;
+    const edited = was !== q.value || !!(edit && (edit.del || edit.ins));   // 换成一模一样的字也算改过
+    if (edited) {
+      if (cur && cur.anchor) track(cur.anchor, was, q.value, edit);
+      for (const p of pends) track(p.anchor, was, q.value, edit);
+    }
+    lastVal = q.value;
+    const lostFx = edited && !fixing && fx !== null;
+    if (lostFx) fx = null;
+    if (pends.length || lostFx) paintVs();          // 等着挑位置的那段的位置被改掉了：马上收起「插在原来的位置」；建议也收起
+    if (q.style) { q.style.height = 'auto'; q.style.height = q.scrollHeight + 'px'; }
+    post({ type: 'draft', text: q.value, pend: pends.map(p => p.text) });
+    paintTag();
+    size();
+  }
+  // 框角标签：这次按住会怎样（Undersong 定稿：「按住说 · 接在光标处」「按住说 · 替换选中的」）
+  function paintTag() {
+    let t;
+    if (cur && (cur.state === 'recording' || cur.state === 'waiting')) t = '松开结束这段';
+    else if (cur && cur.state === 'transcribing') t = '正在转写，框里照常能打字';
+    else if (q.selectionEnd > q.selectionStart) t = '按住说 · 替换选中的';
+    else if (q.value) t = '按住说 · 接在光标处 · ⌘↩ 发送';
+    else t = '按住话筒说话 · ⌘↩ 发送';
+    tag.textContent = t;
+  }
+
+  // 两段字之间：英文、数字挨着时空一格，中文不空
+  const word = c => /[A-Za-z0-9]/.test(c || '');
+  // 在 [s, e) 插进 text（替换选区），记下来好撤销；光标放到插进去的字后面。
+  // 返回原文实际落在框里的哪儿 { at, text }（前面可能补了一个空格、换行换过）：识别建议只在这个范围里换词
+  let undo = [];                                    // [{ before, s, e, after, caret }]，最后一段在最后
+  function put(text, s, e) {
+    text = String(text).replace(/\r\n?/g, '\n');   // 输入框会把 \r\n 变成一个换行：先换好，位置才按实际的字数挪
+    const before = q.value;
+    s = Math.max(0, Math.min(s, before.length)); e = Math.max(s, Math.min(e, before.length));
+    const L = before.slice(0, s), R = before.slice(e);
+    const lead = word(L.slice(-1)) && word(text[0]) ? ' ' : '';
+    const t = lead + text + (word(text.slice(-1)) && word(R[0]) ? ' ' : '');
+    q.value = L + t + R;
+    const caret = L.length + t.length;
+    if (q.setSelectionRange) q.setSelectionRange(caret, caret); else { q.selectionStart = q.selectionEnd = caret; }
+    undo.push({ before, s, e, after: q.value, caret });
+    changed({ at: s, del: e - s, ins: t.length });
+    q.focus();                                      // 点过话筒、状态行的按钮以后，⌘↩ / ⌘Z 还落在输入框
+    return { at: L.length + lead.length, text };
+  }
+  const canUndo = () => undo.length > 0 && undo[undo.length - 1].after === q.value;
+  // 撤销刚插进去的一段：只有框里的字还是插完时的样子才行（之后又打过字，⌘Z 就是输入框自己的撤销）
+  function undoSeg() {
+    const top = undo[undo.length - 1];
+    if (!top || q.value !== top.after) { undo = []; return false; }
+    undo.pop();
+    q.value = top.before;
+    if (q.setSelectionRange) q.setSelectionRange(top.s, top.e); else { q.selectionStart = top.s; q.selectionEnd = top.e; }
+    changed({ at: top.s, del: top.caret - top.s, ins: top.e - top.s });   // 插进去的那段换回原来选中的字
+    show(canUndo() ? { kind: 'done', again: true } : { kind: 'note', text: '撤销了这段，前面的字留着' });
+    return true;
+  }
+
+  // 录音开始时的光标或选区；转写回来前你又改了框里的字，跟着挪（改在它前面）或作废（改在它里面）。
+  // 改过一次就记着（moved）：之后字恰好改回原样也不再直接插，要问插在哪；作废了就一直作废
+  function track(a, oldV, newV, edit) {
+    if (!a || a.lost) return;
+    a.moved = true;
+    let p, oe, d;
+    if (edit) { p = edit.at; oe = edit.at + edit.del; d = edit.ins - edit.del; }
+    else {
+      p = 0; const m = Math.min(oldV.length, newV.length);
+      while (p < m && oldV[p] === newV[p]) p++;
+      let k = 0;
+      while (k < m - p && oldV[oldV.length - 1 - k] === newV[newV.length - 1 - k]) k++;
+      oe = oldV.length - k; d = newV.length - oldV.length;
+    }
+    if (oe <= a.s) { a.s += d; a.e += d; }
+    else if (p >= a.e) { /* 改在后面：不动 */ }
+    else a.lost = true;
+  }
+
+  // ---------------------------------------------------------------- 一段语音：Lua 的 window.chat.voice(事件) 报它走到哪
+  // cur = { seg, state: arming / waiting / recording / transcribing, src, anchor: { s, e, value }, t0, live }
+  // pends = 转写好了但框里的字改过了，等你挑插在哪的那几段（排队，一次问一段，先来的先问）：[{ seg, text, anchor }]
+  // fx = 识别建议（PRO-693）：最近一段直接插进框里的转写 { seg, at, text, fixes: [{ from, to, i, done }], hist }。
+  //   at：这段原文在框里从哪起；text：这段现在的样子（换上过的词跟着换）；i：建议的词在这段里的位置；hist：换上的先后（⌘Z 先撤最后换的）。
+  //   只认这一段、这个范围：不按文字在整个框里找（Undersong 在这里改错过行）
+  let cur = null, pends = [], fx = null, view = { kind: 'none' }, hintT = 0, tickT = 0;
+  const secs = t => { const n = Math.max(0, Math.floor((Date.now() - t) / 1000)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  function show(v) {
+    view = v;
+    if (hintT) { clearTimeout(hintT); hintT = 0; }
+    if (v.kind === 'hint' || v.kind === 'note') hintT = setTimeout(() => { hintT = 0; if (view === v) show({ kind: 'none' }); }, v.kind === 'hint' ? 1600 : 2400);
+    paintVs();
+  }
+  const btn = (act, label, i, cls) => '<button class="lnk' + (cls ? ' ' + cls : '') + '" type="button" data-act="' + act + '"' + (i != null ? ' data-i="' + i + '"' : '') + '>' + esc(label) + '</button>';
+  function paintVs() {
+    const v = view;
+    let cls = 'vs', h = '';
+    // 识别建议：这段还算数就一直在（不跟着几秒就收的提示一起消失）
+    const fxs = fx && fx.fixes.length ? fx.fixes.map((f, k) => f.done
+      ? '<span class="fx done"><span>已换成「<em>' + esc(f.to) + '</em>」</span>' + btn('unfix', '撤销', k) + '</span>'
+      : '<span class="fx"><span>可能是：<em>' + esc(f.from) + '</em> → <em>' + esc(f.to) + '</em></span>' + btn('fix', '换上', k) + '</span>').join('') : '';
+    if (cur && (cur.state === 'recording' || cur.state === 'waiting')) {
+      cls += ' rec';
+      h = cur.state === 'waiting' ? '<span class="st">麦克风在起来…</span>'
+        : '<span class="st">● 正在收音 <span id="vsdur">' + secs(cur.t0) + '</span></span><span>' + (cur.live ? '松开结束' : '没有实时文字，松手后转写') + '</span>';
+      h += btn('cancel', '取消这段');
+      if (cur.live) h += '<span class="pv">' + esc(cur.live) + '</span>';
+    } else if (cur && cur.state === 'transcribing') {
+      h = '<span class="st">正在转写…</span>' + btn('cancel', '取消') + btn('retry', '重录');
+    } else if (pends.length) {
+      const pd = pends[0];
+      // 新的一段出错了：说明放在「插在哪」上面，两样都看得到
+      if (v.kind === 'error') { cls += ' err'; h = '<span class="st">' + esc(v.title) + '</span>' + (v.why ? '<span class="why">' + esc(v.why) + '</span>' : '') + (v.settings ? btn('settings', '打开夏目设置') : '') + btn('ok', '知道了'); }
+      h += '<span class="st">转写好了，框里的字改过了：插在哪？' + (pends.length > 1 ? '（后面还有 ' + (pends.length - 1) + ' 段）' : '') + '</span>'
+        + (pd.anchor.lost ? '' : btn('here0', '插在原来的位置')) + btn('here', '插在光标处') + btn('drop', '不要这段')
+        + '<span class="pv">' + esc(pd.text) + '</span>';
+    } else if (fxs && v.kind !== 'error') {
+      // 有建议：顶替「说完了」（或一闪就收的提示）那一行，不多出一行；「撤销这段」推到行尾
+      h = fxs + (canUndo() ? btn('undo', '撤销这段', null, 'end') : '');
+    } else if (v.kind === 'done') {
+      h = '<span class="st">' + (v.again ? '还能接着撤销上一段' : '说完了 · 看一眼再发送') + '</span>' + (canUndo() ? btn('undo', '撤销这段') : '');
+    } else if (v.kind === 'error') {
+      cls += ' err';
+      h = '<span class="st">' + esc(v.title) + '</span>' + (v.why ? '<span class="why">' + esc(v.why) + '</span>' : '')
+        + (v.settings ? btn('settings', '打开夏目设置') : '') + btn('ok', '知道了');
+    } else if (v.kind === 'hint' || v.kind === 'note') {
+      h = '<span class="st">' + esc(v.text) + '</span>';
+    }
+    // 别的状态（出错说明、等着挑位置）要一直留着：建议另起一行跟在后面（少见：又录一段时建议就丢了）
+    if (fxs && !h.includes('class="fx')) h += '<span class="fx-br"></span>' + fxs;
+    vs.className = cls;
+    vs.innerHTML = h;
+    vs.hidden = !h;
+    mic.className = 'btn' + (cur && cur.state !== 'arming' && cur.state !== 'transcribing' ? ' on' : '');
+    paintTag();
+    paintKeys();
+    if (tickT && !(cur && cur.state === 'recording')) { clearTimeout(tickT); tickT = 0; }
+    size();
+  }
+
+  // 录音计时（PRO-527）：对齐到下一个整秒（从开始收音那一刻算，和 secs 的取整一致），只换时长那个节点的字，
+  // 不重画状态行。节点每次现找：实时预览一来状态行整块重画，旧节点就不在页面上了
+  function recTick() {
+    clearTimeout(tickT);
+    tickT = setTimeout(() => {
+      tickT = 0;
+      if (!cur || cur.state !== 'recording') return;
+      const d = document.getElementById('vsdur');
+      if (d) d.textContent = secs(cur.t0);
+      recTick();
+    }, 1000 - Math.max(0, Date.now() - cur.t0) % 1000 + 5);   // 多等 5 毫秒：宁可晚一点，也不要差一点没到整秒、又显示一遍上一秒
+  }
+
+  // 识别建议在这段原文里落在哪：nth = 第几处（从 1 数、不重叠，和 Lua 的数法一样）；找不到、和前面的重叠的不要；最多 3 条
+  function locate(text, list) {
+    const out = [];
+    for (const f of Array.isArray(list) ? list : []) {
+      if (out.length >= 3) break;
+      const from = f && typeof f.from === 'string' ? f.from : '', to = f && typeof f.to === 'string' ? f.to : '';
+      if (!from || !to || from === to || !(Number.isInteger(f.nth) && f.nth >= 1)) continue;
+      let at = 0, k = 0, i = -1;
+      while (k < f.nth) { i = text.indexOf(from, at); if (i < 0) break; k++; at = i + from.length; }
+      if (i < 0 || out.some(g => i < g.i + g.from.length && g.i < i + from.length)) continue;
+      out.push({ from, to, i, done: false });
+    }
+    return out;
+  }
+  // 换上（on）或撤销第 k 条：只动这段里那几个字。框里那几个字对不上（不该有）就整段建议都不要了
+  function applyFix(k, on) {
+    const f = fx && fx.fixes[k];
+    if (!f || f.done === on) return paintVs();
+    const a = on ? f.from : f.to, b = on ? f.to : f.from, p = fx.at + f.i, before = q.value;
+    if (before.slice(p, p + a.length) !== a) { fx = null; return paintVs(); }
+    const d = b.length - a.length;
+    q.value = before.slice(0, p) + b + before.slice(p + a.length);
+    fx.text = fx.text.slice(0, f.i) + b + fx.text.slice(f.i + a.length);
+    for (const g of fx.fixes) if (g !== f && g.i > f.i) g.i += d;
+    f.done = on;
+    fx.hist = fx.hist.filter(x => x !== k);
+    if (on) fx.hist.push(k);
+    const top = undo[undo.length - 1];              // 刚插进去的就是这段：「撤销这段」照样能用（整段连换上的词一起撤掉）
+    if (top && top.after === before) { top.after = q.value; top.caret += d; }
+    if (q.setSelectionRange) q.setSelectionRange(p + b.length, p + b.length); else { q.selectionStart = q.selectionEnd = p + b.length; }
+    fixing = true;
+    try { changed({ at: p, del: a.length, ins: b.length }); } finally { fixing = false; }
+    paintVs();
+    q.focus();
+  }
+
+  function voice(ev) {
+    ev = ev || {};
+    const mine = cur !== null && cur.seg === ev.seg;
+    switch (ev.state) {
+      case 'arming':                                // 按下了，还没满 0.4 秒：什么都不显示（单击只提示「按住说话」）
+        cur = { seg: ev.seg, state: 'arming', src: ev.src };
+        return paintVs();
+      case 'waiting':
+        if (!mine) return;
+        cur.state = 'waiting';
+        return paintVs();
+      case 'recording':                             // 真开始收音了：记下这一刻的光标或选区，转写好就插在这
+        if (!mine) return;
+        cur.state = 'recording'; cur.t0 = Date.now(); cur.live = '';
+        cur.anchor = { s: q.selectionStart || 0, e: q.selectionEnd || 0, value: q.value };
+        fx = null;                                  // 又录了一段：上一段晚到的建议不要了（Lua 那边也不再发）
+        recTick();
+        return show({ kind: 'none' });
+      case 'live':                                  // 实时转写只是预览，不进框
+        if (!mine || cur.state !== 'recording') return;
+        cur.live = String(ev.text || '');
+        return paintVs();
+      case 'transcribing':
+        if (!mine) return;
+        cur.state = 'transcribing';
+        return paintVs();
+      case 'final': {                               // 最终稿：框里的字没动过就插进去；动过就问插在哪（不改你手改的）
+        if (!mine || cur.state !== 'transcribing') return;
+        const a = cur.anchor || { s: q.value.length, e: q.value.length, value: q.value };
+        const text = String(ev.text || '').trim(), noFix = !!cur.noFix;
+        cur = null;
+        if (!text) return show({ kind: 'note', text: '这段没转出字' });
+        if (!a.moved && q.value === a.value) {      // 录音以后框里一个字没动过：直接插；只有这样插的才等识别建议（等着挑位置的不给）
+          const r = put(text, a.s, a.e);
+          fx = noFix ? null : { seg: ev.seg, at: r.at, text: r.text, fixes: [], hist: [] };
+          return show({ kind: 'done' });
+        }
+        pends.push({ seg: ev.seg, text, anchor: a });   // 前面还有没挑的：排在后面，不盖掉
+        changed();                                       // 等着的这段也进草稿（重载回来还在）
+        return show({ kind: 'none' });
+      }
+      case 'error':                                 // 别的（旧的）那段出的错不显示；没有段号的（按下就开不了麦）照样显示
+        if (!mine && ev.seg != null) return;
+        cur = null;
+        return show({ kind: 'error', title: ev.title || '没录成', why: ev.why, settings: !!ev.settings });
+      case 'hint':
+        if (mine) cur = null;
+        if (cur) return;
+        return show({ kind: 'hint', text: ev.text || '按住说话' });
+      case 'cancelled':
+        if (!mine) return;
+        cur = null;
+        return show(ev.why ? { kind: 'note', text: ev.why } : { kind: 'none' });
+      case 'fix': {                                 // 识别建议（PRO-693）：只认还算数的那段，一段只收一次；不改字，只出提示
+        if (!fx || fx.seg !== ev.seg || fx.fixes.length) return;
+        fx.fixes = locate(fx.text, ev.fixes);
+        if (!fx.fixes.length) fx = null;
+        return paintVs();
+      }
+    }
+  }
+
+  // 不要这段：录音中丢掉这段和预览；转写中不等结果。框里原来的字不动
+  function cancelSeg(note) {
+    if (!cur) return false;
+    const seg = cur.seg;
+    cur = null;
+    post({ type: 'mic', op: 'cancel', seg });
+    show(note ? { kind: 'hint', text: note } : { kind: 'note', text: '这段不要了，框里的字没动' });
+    return true;
+  }
+
+  // 话筒：按下、松开报给 Lua，满 0.4 秒才开始由 Lua 定（和卡里按住右 ⌥ 同一套）；松手在哪都算这段说完
+  let held = false;
+  function micDown(e) {
+    if (e && e.button) return;
+    if (e && e.preventDefault) e.preventDefault();  // 焦点留在输入框，光标和选区不丢
+    if (held) return;
+    held = true;
+    try { if (e && e.pointerId != null && mic.setPointerCapture) mic.setPointerCapture(e.pointerId); } catch (err) { /* 没有就算了 */ }
+    post({ type: 'mic', op: 'down' });
+  }
+  function micUp() {
+    if (!held) return;
+    held = false;
+    post({ type: 'mic', op: 'up' });
+  }
+  mic.addEventListener('pointerdown', micDown);
+  mic.addEventListener('pointerup', micUp);
+  mic.addEventListener('pointercancel', micUp);
+  mic.addEventListener('lostpointercapture', micUp);
+  document.addEventListener('pointerup', micUp);
+  document.addEventListener('mouseup', micUp);
+  mic.addEventListener('click', e => { if (e && e.preventDefault) e.preventDefault(); });
+  mic.addEventListener('mousedown', e => { if (e && e.preventDefault) e.preventDefault(); });   // WebKit 在 mousedown 挪焦点：留在输入框
+  // 卡片窗口有没有键盘焦点：Lua 只在卡片有焦点时把右 ⌥ 当成卡里的「按住说」（切到别的应用时右 ⌥ 照旧是口令）
+  if (window.addEventListener) {
+    window.addEventListener('blur', () => { micUp(); post({ type: 'focus', on: false }); });
+    window.addEventListener('focus', () => post({ type: 'focus', on: true }));
+  }
+
+  // 发送：只交当下框里看得到的字；没字时如果提醒在等确认，空着 ⌘↩ = 加上
+  function send() {
+    const t = q.value.trim();
+    if (!t) { if (pending) post({ type: 'remind', yes: true }); return; }
+    const n = q.value.length;
+    q.value = '';
+    undo = [];
+    changed({ at: 0, del: n, ins: 0 });
+    if (view.kind === 'done') show({ kind: 'none' });
+    post({ type: 'send', text: t });
+    q.focus();
+  }
+  document.getElementById('send').addEventListener('click', e => { if (e && e.preventDefault) e.preventDefault(); send(); });
+
+  vs.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('[data-act]');
+    if (!b) return;
+    if (e.preventDefault) e.preventDefault();
+    const act = b.dataset.act;
+    if (act === 'cancel') cancelSeg();
+    else if (act === 'retry') cancelSeg('按住话筒重说一遍');
+    else if (act === 'undo') undoSeg();
+    else if (act === 'settings') post({ type: 'openSettings' });
+    else if (act === 'ok') show({ kind: 'none' });
+    else if (act === 'fix' || act === 'unfix') return applyFix(Number(b.dataset.i), act === 'fix');
+    else if (pends.length && (act === 'here0' || act === 'here' || act === 'drop')) {
+      if (act === 'here0' && pends[0].anchor.lost) return paintVs();   // 原来的位置已经被改掉了：不插、也不丢
+      const p = pends.shift();
+      if (act === 'here0' && !p.anchor.lost) { put(p.text, p.anchor.s, p.anchor.e); show({ kind: 'done' }); }
+      else if (act === 'here') { put(p.text, q.selectionStart || 0, q.selectionEnd || 0); show({ kind: 'done' }); }
+      else { changed(); show({ kind: 'note', text: '这段不要了' }); }
+    }
+    q.focus();
+  });
+
+  // 你打字：草稿跟着存；还在转写的那段，记下的位置跟着挪；刚插进去的那段不能再「撤销这段」了
+  q.addEventListener('input', () => {
+    if (fx) { fx = null; paintVs(); }              // 手改过（改回原样也算）：这段的建议不要了
+    undo = [];
+    if (view.kind === 'done') show({ kind: 'none' });
+    changed();
+  });
+  ['keyup', 'mouseup', 'select', 'focus'].forEach(t => q.addEventListener(t, () => paintTag()));
+
+  q.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) return;          // 中文输入法还在选字：回车是上屏，不发
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); return send(); }
+    if ((e.key === 'z' || e.key === 'Z') && e.metaKey && !e.shiftKey) {
+      if (fx && fx.hist.length) { e.preventDefault(); return applyFix(fx.hist[fx.hist.length - 1], false); }   // 先撤最后换上的那个词
+      if (canUndo()) { e.preventDefault(); undoSeg(); }
+    }
+    // 别的回车：照常换行（textarea 自己处理）
+  });
+  document.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (cancelSeg()) return;                               // 录音、转写中：只丢这一段
+      if (view.kind === 'error') return show({ kind: 'none' });   // 有错误说明：先只收起它（等着挑位置的那段不动），再按一次才往下
+      if (pends.length) { pends.shift(); changed(); return show({ kind: 'note', text: '这段不要了' }); }
+      return post(pending ? { type: 'remind', yes: false } : { type: 'close' });
+    }
+    if (e.metaKey && !e.shiftKey && (e.key === 's' || e.key === 'S')) { e.preventDefault(); post({ type: 'save' }); }
+    else if (e.metaKey && (e.key === 'w' || e.key === 'W')) { e.preventDefault(); closing(); post({ type: 'close' }); }
+  });
+
+  log.addEventListener('click', e => {
+    const a = e.target.closest('a[data-url]');
+    if (a) { e.preventDefault(); return post({ type: 'link', url: a.dataset.url }); }
+    const mo = e.target.closest('button[data-more]');
+    if (mo) {                                        // 接着聊：报给 Lua 是哪句、哪个按钮；按钮马上收起，连点只报一次
+      e.preventDefault();
+      const id = mo.dataset.mid;
+      if (!id || usedMore === id) return;
+      usedMore = id;
+      post({ type: 'more', id, k: mo.dataset.more });
+      return repaint();
+    }
+    const r = e.target.closest('button[data-remind]');
+    if (r) { e.preventDefault(); r.disabled = true; return post({ type: 'remind', yes: r.dataset.remind === 'yes' }); }
+    const j = e.target.closest('button[data-ja]');
+    if (j) { e.preventDefault(); const id = j.dataset.ja; if (openJa.has(id)) openJa.delete(id); else openJa.add(id); return repaint(); }
+    const sy = e.target.closest('button[data-say]');
+    if (sy) { e.preventDefault(); return post({ type: 'replay', id: sy.dataset.say }); }
+    const sp = e.target.closest('button[data-stop]');
+    if (sp) { e.preventDefault(); return post({ type: 'stopSpeak' }); }
+    if (e.target.closest('button[data-retry]')) { e.preventDefault(); return post({ type: 'retry' }); }
+    if (e.target.closest('button[data-edit]')) { e.preventDefault(); return post({ type: 'edit' }); }
+    const b = e.target.closest('button[data-open]');
+    if (b) { e.preventDefault(); b.disabled = true; post({ type: 'open', id: b.dataset.open }); setTimeout(() => { b.disabled = false; q.focus(); }, 800); }
+  });
+
+  // 收卡：还在按着、还在收音的那段结束（Lua 那边停麦）；已经松手在转写的照旧转完插进草稿；框里的字留着
+  // 识别建议：收了卡这段就不要了；还在转写的那段转完照样插进框里，但不再等它的建议
+  function closing() {
+    held = false;
+    if (cur && cur.state !== 'transcribing') cur = null;
+    if (cur) cur.noFix = true;
+    fx = null;
+    paintVs();
+  }
+
+  window.chat = {
+    render,
+    voice,
+    closing,
+    // 正在念哪句（id；false = 没在念）：那行高亮、▶ 换成「■ 停」；不动滚动位置
+    speaking(o) { const id = o && typeof o === 'object' ? o.id : o; nowId = id || null; if (lastSt) lastSt = Object.assign({}, lastSt, { now: nowId }); repaint(); },
+    focus() { q.focus(); paintTag(); },
+    // 叫夏目说的、开卡带的那句：插到光标处（替换选区），能撤销，不发
+    insert(o) {
+      const t = String((o && o.text) || '').trim();
+      if (!t) return;
+      put(t, q.selectionStart == null ? q.value.length : q.selectionStart, q.selectionEnd == null ? q.value.length : q.selectionEnd);
+      show({ kind: 'done' });
+      q.focus();
+    },
+    // 重开（Hammerspoon 重载过）时把存着的草稿放回来；框里已经有字就不动。
+    // 重载前还没挑位置的那几段也放回来（原来的位置已经对不上了：只能插在光标处或不要）
+    setDraft(o) {
+      const t = o && typeof o === 'object' ? o.text : o;
+      const back = o && typeof o === 'object' && Array.isArray(o.pend) ? o.pend : [];
+      if (!q.value && t) {
+        q.value = String(t);
+        if (q.setSelectionRange) q.setSelectionRange(q.value.length, q.value.length);
+        changed({ at: 0, del: 0, ins: q.value.length });
+      }
+      if (!pends.length) for (const x of back) if (x) pends.push({ text: String(x), anchor: { s: 0, e: 0, lost: true } });
+      changed();
+      paintVs();
+    },
+  };
+  paintKeys();
+  paintTag();
+  new ResizeObserver(size).observe(card);
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

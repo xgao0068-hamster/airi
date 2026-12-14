@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>夏目选项</title>
+<!-- 选项小卡（#180 公共件，choice.lua 开关、摆位、管票）：她说一句话时贴在气泡下面的几个按钮，一行排开，放不下换行。
+     纸墨配色、2px 线、直角无投影；颜色全用 zhimo.css 的 tokens，主题和右键轮盘一样（data-theme）。
+     窗口不抢焦点（borderless + nonactivating），收不到按键；停住变色不靠 :hover（不抢焦点的窗口有时收不到鼠标移动），按下时变色。
+     Lua → 页面：window.choice.render({ ticket, items: [{ id, label }] })；window.choice.clear()；
+       window.choice.pickAt(x, y)（#253：点在卡上的鼠标事件 Lua 用 eventtap 吃掉了，不送到窗口、不激活 Hammerspoon，
+       左键按下的坐标（窗口内，点，带小数）交过来，这里按坐标找按钮选；没点中时 NEAR 点之内找最近的按钮。
+       点击自己进了页面时也一样吸附，两条路结果一致，#277）。
+     页面 → Lua：{ type: 'ready' }；{ type: 'size', ticket, w, h }（画好后卡的大小，点）；{ type: 'pick', ticket, id }；
+       { type: 'down', ticket }（点击还是送到了页面：可能激活了 Hammerspoon，Lua 查前台、还回去）。
+     点一下整张卡就不再收点击（Lua 那边也按票只认一次，这里只是少发几条）；只认左键。 -->
+<link rel="stylesheet" href="../../../design/zhimo.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent;overflow:hidden}
+body{font:var(--zm-weight-regular) 13px/1.3 var(--zm-font-ui);color:var(--zm-fg);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;cursor:default}
+#card{position:absolute;left:0;top:0;display:flex;flex-wrap:wrap;gap:6px;width:max-content;max-width:420px;padding:6px;background:var(--zm-bg);border:2px solid var(--zm-rule)}
+#card:empty{display:none}
+button{font:inherit;color:var(--zm-fg);background:var(--zm-bg);border:2px solid var(--zm-rule);border-radius:0;padding:5px 12px;white-space:nowrap;cursor:default;outline:none}
+button:active,button.on{background:var(--zm-accent-block);color:var(--zm-on-accent);border-color:var(--zm-accent-block);font-weight:var(--zm-weight-bold)}
+#card.used button{pointer-events:none}
+#card.used button:not(.on){color:var(--zm-muted)}
+</style>
+</head>
+<body>
+<div id="card" role="group" aria-label="夏目给的选项"></div>
+<script>
+(() => {
+  const post = m => { try { webkit.messageHandlers.choice.postMessage(m); } catch (e) { console.log('→lua', JSON.stringify(m)); } };
+  const card = document.getElementById('card');
+  let ticket = null, used = false;
+  const ids = new Map();     // 按钮 → 选项 id（pickAt 按坐标找到按钮后用）
+  // pickAt 没点中按钮时，离按钮这么近（点）也算点中（缩放、坐标换算差一点、点在边线外一丝）。按钮间隔 6 点，
+  // 取 2：两个按钮正中间那 2 点还是不选，免得分不清是哪个
+  const NEAR = 2;
+
+  // 离 (x, y) 不到 NEAR 点的最近那个按钮（没有就 null）：pickAt 和页面自己收到的点击（#277）都用
+  const nearest = (x, y) => {
+    let b = null, best = Infinity;
+    for (const k of ids.keys()) {
+      const r = k.getBoundingClientRect();
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d <= NEAR && d < best) { best = d; b = k; }
+    }
+    return b;
+  };
+
+  const pick = (b, id) => {
+    if (used || ticket == null) return;
+    used = true;
+    b.classList.add('on');
+    card.classList.add('used');
+    post({ type: 'pick', ticket, id });
+  };
+
+  window.choice = {
+    render(o) {
+      o = o || {};
+      ticket = o.ticket == null ? null : o.ticket;
+      used = false;
+      card.className = '';
+      card.textContent = '';
+      ids.clear();
+      for (const it of Array.isArray(o.items) ? o.items : []) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = String(it.label || it.id || '');
+        // mousedown 就算：不抢焦点的窗口第一下点击有时只到 mousedown（和 click 一起听，票管住只算一次）
+        // 只认左键（e.button === 0）：右键、中键按下去不选（#243 验收：以前没看 button，右键也发票）
+        b.addEventListener('mousedown', e => { if (e.button !== 0) return; e.preventDefault(); pick(b, it.id); });
+        b.addEventListener('click', e => { if (e.button !== 0) return; e.preventDefault(); pick(b, it.id); });
+        ids.set(b, it.id);
+        card.appendChild(b);
+      }
+      // 画好后量大小交给 Lua 摆位：先当场量一次（getBoundingClientRect 会排版；窗口还没显示时 requestAnimationFrame 可能不跑），
+      // 下一帧字体排好再量一次（Lua 认同一张票的重复大小）
+      const send = () => { const r = card.getBoundingClientRect(); post({ type: 'size', ticket, w: Math.ceil(r.width), h: Math.ceil(r.height) }); };
+      send();
+      requestAnimationFrame(send);
+    },
+    clear() { ticket = null; used = true; card.className = ''; card.textContent = ''; ids.clear(); },
+    pickAt(x, y) {
+      const el = document.elementFromPoint(x, y);
+      let b = el && el.closest ? el.closest('button') : null;
+      if (!(b && ids.has(b))) b = nearest(x, y);
+      if (b) pick(b, ids.get(b));
+    },
+    // 测试、截图用
+    state() { return { ticket, used, n: card.children.length }; },
+  };
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  // 点击进了页面（tap 放行了、没起来）：左键按在按钮外、NEAR 点之内，也选最近的按钮（和 pickAt 一样，#277）；任何按下都报 down
+  document.addEventListener('mousedown', e => {
+    const t = e && e.target;
+    if (e && e.button === 0 && !(t && t.closest && t.closest('button'))) {
+      const b = nearest(e.clientX, e.clientY);
+      if (b) pick(b, ids.get(b));
+    }
+    post({ type: 'down', ticket });
+  });
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>
