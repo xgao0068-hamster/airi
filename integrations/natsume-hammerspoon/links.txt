@@ -1,0 +1,4 @@
+hammerspoon/init.lua -> ~/.hammerspoon/init.lua
+hammerspoon/core -> ~/.hammerspoon/core
+hammerspoon/plugins -> ~/.hammerspoon/plugins
+hammerspoon/plugins.json -> ~/.hammerspoon/plugins.json

@@ -9,6 +9,7 @@
 要改时先备份成 settings.json.bak-<日期时间>。三条都是 async、timeout 5，不拖慢、不挡 Claude Code。
 Hammerspoon-界面设计/应用.sh 调它（装机.sh 的「应用」一步），另外两台 Mac 跑 装机.sh 就装上。
 """
+import argparse
 import json
 import os
 import shutil
@@ -51,8 +52,11 @@ def missing(cfg):
 
 
 def main():
-    check = "--check" in sys.argv
-    dry = "--dry-run" in sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--replace-from")
+    args = parser.parse_args()
     if os.path.exists(SETTINGS):
         with open(SETTINGS, encoding="utf-8") as f:
             text = f.read()
@@ -63,14 +67,39 @@ def main():
             return 1
     else:
         text, cfg = None, {}
+    replaced = []
+    if args.replace_from:
+        old_paths = {args.replace_from}
+        home = os.path.expanduser("~") + "/"
+        if args.replace_from.startswith(home):
+            old_paths.add("$HOME/" + args.replace_from[len(home):])
+        for event, (_, arg) in WANT.items():
+            group_list = (cfg.get("hooks") or {}).get(event) or []
+            new = command(arg)
+            have_new = any(hook.get("command") == new for group in group_list for hook in group["hooks"])
+            old = {f'sh "{path}" {arg}' for path in old_paths}
+            for group in list(group_list):
+                for hook in list(group["hooks"]):
+                    if hook.get("command") not in old:
+                        continue
+                    if have_new:
+                        group["hooks"].remove(hook)
+                    else:
+                        hook["command"] = new
+                        have_new = True
+                    replaced.append(event)
+                if not group["hooks"]:
+                    group_list.remove(group)
     todo = missing(cfg)
-    if not todo:
+    if not todo and not replaced:
         print("  不变  Claude Code 钩子（夏目盯着 Claude）已装")
         return 0
-    if check:
-        print("  没装  Claude Code 钩子：" + "、".join(ev for ev, _, _ in todo))
+    if args.check:
+        print("  需更新  Claude Code 钩子：" + "、".join([ev for ev, _, _ in todo] + replaced))
         return 1
-    if dry:
+    if args.dry_run:
+        for event in replaced:
+            print(f"  会换  {event} 的夏目钩子")
         for ev, matcher, arg in todo:
             print(f"  会加  {ev}{' [' + matcher + ']' if matcher else ''} → {command(arg)}")
         return 0
@@ -90,7 +119,7 @@ def main():
         json.dump(cfg, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, SETTINGS)
-    print("  改成  Claude Code 钩子加上了：" + "、".join(ev for ev, _, _ in todo))
+    print("  已更新  Claude Code 钩子：" + "、".join([ev for ev, _, _ in todo] + replaced))
     return 0
 
 

@@ -5,11 +5,13 @@ set -u
 HERE=${0:A:h}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+export HOME=$T/home
+mkdir -p "$HOME"
 export GIT_AUTHOR_NAME=测试 GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=测试 GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
 pass=0 fail=0
 ok() { if eval "$2"; then print "  ✓ $1"; (( pass++ )); else print "  ✗ $1"; (( fail++ )); fi }
 run() { run_at here "$@" }
-run_at() { local at=$1; shift; out=$(ZHIMO_ROOT=$T/$at zsh "$HERE/update.sh" "$@" 2>&1); res=$(print -r -- "$out" | grep '^结果' | tail -1) }
+run_at() { local at=$1; shift; out=$(NATSUME_CODE_REPO=$T/$at ZHIMO_ROOT=$T/$at zsh "$HERE/update.sh" "$@" 2>&1); res=$(print -r -- "$out" | grep '^结果' | tail -1) }
 gh() { git -C "$T/$1" "${@:2}"; }
 new() {
   rm -rf "$T"/{origin.git,here,other}
@@ -62,15 +64,14 @@ ok "HEAD 没动、没有 MERGE_HEAD、文件还是这台的" '[[ $(gh here rev-p
 
 print "不在 main 上：不动"
 new; gh here checkout -qb 试试; push_other g.txt x; run
-ok "结果 没更新" '[[ $res == *不在\ main* ]]'
+ok "结果 没更新" '[[ $res == *需要在\ main* ]]'
 
-print "开发检出在 dev 上：跟 GitHub 的 dev，不拉 main（2026-11-24 dev / main 两条线）"
+print "没有预发记录：不跟 fork 的 dev"
 new; gh other push -q origin main:dev; gh here fetch -q origin; gh here switch -q -c dev --track origin/dev
-gh other switch -q -c dev --track origin/dev; print 开发中 > "$T/other/dev.txt"; gh other add -A; gh other commit -qm 开发; gh other push -q origin dev
-gh other switch -q main; push_other 只在main.txt x
+gh other switch -q -c dev --track origin/dev
+push_other dev.txt x
 run
-ok "结果 已更新 1，说跟的是 dev" '[[ $res == "结果 已更新 1" && $out == *"线 dev"* ]]'
-ok "拉到 dev 的提交，没拉 main 的" '[[ -f $T/here/dev.txt && ! -f $T/here/只在main.txt && $(gh here rev-parse HEAD) == $(gh other rev-parse origin/dev) ]]'
+ok "提示预发需指定提交，不拉 dev" '[[ $res == *预发需指定* && ! -f $T/here/dev.txt ]]'
 
 print "停在没做完的合并里：不动"
 new; touch "$T/here/.git/MERGE_HEAD"; push_other h.txt x; run
@@ -156,8 +157,8 @@ done
 
 print "同一提交可以重试未完成的更新"
 new
-render=Hammerspoon-界面设计/renderer.sh
-engine=Hammerspoon-界面设计/engine/fixture.rs
+render=integrations/natsume-hammerspoon/renderer.sh
+engine=integrations/natsume-hammerspoon/engine/fixture.rs
 mkdir -p "$T/other/${engine:h}"
 print 'fixture' > "$T/other/$engine"
 push_other "$render" 'marker="${0:A:h:h}/../render-attempts"
@@ -176,8 +177,8 @@ run
 ok "Git 已追平时仍重试构建并保留重载路径" '[[ $(cat "$T/render-attempts") == 2 && $res == "结果 已更新 0" && $out == *"改了 $engine"* && $(gh here rev-parse HEAD) == "$before" ]]'
 pending=("${(@s: :)$(print -r -- "$out" | sed -n 's/^待生效 //p')}")
 ok "未收到生效确认，仍保留更新记录" '[[ -f $T/here/.git/zhimo-update-pending ]]'
-ok "过期的生效确认不删当前的更新记录" '! ZHIMO_ROOT=$T/here zsh "$HERE/update.sh" --ack "$pending[1]" "$pending[1]" && [[ -f $T/here/.git/zhimo-update-pending ]]'
-ok "收到对应提交的生效确认后清掉更新记录" 'ZHIMO_ROOT=$T/here zsh "$HERE/update.sh" --ack "$pending[1]" "$pending[2]" && [[ ! -f $T/here/.git/zhimo-update-pending ]]'
+ok "过期的生效确认不删当前的更新记录" '! NATSUME_CODE_REPO=$T/here ZHIMO_ROOT=$T/here zsh "$HERE/update.sh" --ack "$pending[1]" "$pending[1]" && [[ -f $T/here/.git/zhimo-update-pending ]]'
+ok "收到对应提交的生效确认后清掉更新记录" 'NATSUME_CODE_REPO=$T/here ZHIMO_ROOT=$T/here zsh "$HERE/update.sh" --ack "$pending[1]" "$pending[2]" && [[ ! -f $T/here/.git/zhimo-update-pending ]]'
 run
 ok "确认后再次检查显示最新" '[[ $res == "结果 最新" ]]'
 
@@ -203,7 +204,7 @@ prun_at() {
   local at=$1
   shift
   (( ${AUTO_RELOAD:-1} )) && [[ -e $T/$at-偏好 ]] && touch "$T/$at-偏好.在用"
-  out=$(HOME=$T/home ZHIMO_ROOT=$T/$at ZHIMO_PREFS=$T/$at-偏好 zsh "$HERE/update.sh" "$@" 2>&1)
+  out=$(HOME=$T/home NATSUME_CODE_REPO=$T/$at ZHIMO_ROOT=$T/$at ZHIMO_PREFS=$T/$at-偏好 zsh "$HERE/update.sh" "$@" 2>&1)
   prefs_rc=$?
   prefs_result=$(print -r -- "$out" | sed -n 's/^设置结果 //p')
   res=$(print -r -- "$out" | grep -E '^(代码)?结果 ' | tail -1)
@@ -242,7 +243,7 @@ context-menu.json merge=zhimo-prefs' > "$seed/.gitattributes"
 print "设置被面板锁住时，更新不动检出；锁释放后能同步"
 newp
 旧设置 here 12 soniox false
-out=$(HOME=$T/home ZHIMO_ROOT=$T/here ZHIMO_PREFS=$T/here-偏好 python3 -I - "$T/here-偏好.设置锁" "$HERE/update.sh" <<'PYLOCK'
+out=$(HOME=$T/home NATSUME_CODE_REPO=$T/here ZHIMO_ROOT=$T/here ZHIMO_PREFS=$T/here-偏好 python3 -I - "$T/here-偏好.设置锁" "$HERE/update.sh" <<'PYLOCK'
 import fcntl, subprocess, sys
 with open(sys.argv[1], "a") as lock:
     fcntl.lockf(lock, fcntl.LOCK_EX)
@@ -356,10 +357,10 @@ ok "偏好目录和 GitHub 上都回到 8" '[[ -z $(gh here status --porcelain -
 touch "$T/here-偏好.在用"; prun
 ok "读上新位置后：存档删掉，再点不再导入" '[[ ! -e $T/here/.git/zhimo-prefs-imported/settings.json && $out != *设置改了* ]]'
 
-print "代码那段停下（不在 main / dev 上）：设置照样同步"
+print "代码那段停下（不在 main 上）：设置照样同步"
 newp; prun_at other; prun; 新设置 other 15 soniox false; prun_at other
 gh here checkout -qb 试试; prun
-ok "设置改了、拿到 15，代码那段说不在 main 或 dev" '[[ $out == *"设置改了 settings.json"* && $(值 $T/here-偏好/settings.json listen.wakeIdle) == "[15]" && $res == *不在\ main\ 或\ dev* ]]'
+ok "设置改了、拿到 15，代码那段提示需要在 main 上" '[[ $out == *"设置改了 settings.json"* && $(值 $T/here-偏好/settings.json listen.wakeIdle) == "[15]" && $res == *需要在\ main* ]]'
 
 print "主检出停在半截合并里：设置照样同步"
 newp; prun_at other; prun; 新设置 other 15 soniox false; prun_at other
@@ -428,8 +429,8 @@ ok "说不是这个仓库的检出，代码照常" '[[ $out == *不是这个仓�
 # ---- 骨骼包每次都核对（#146 Mac 验收：已下载的骨骼包坏了也要发现）。装机.sh 桩：--dry-run 按 $T/pack-mode 回话，真的跑一次记一笔
 pack_repo() {
   new; rm -f "$T/pack-mode" "$T/pack-real"
-  mkdir -p "$T/other/Hammerspoon-界面设计/hammerspoon/plugins/natsume"
-  print -r -- '-- 测试桩' > "$T/other/Hammerspoon-界面设计/hammerspoon/plugins/natsume/natsume.lua"
+  mkdir -p "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume"
+  print -r -- '-- 测试桩' > "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume/natsume.lua"
   push_other 装机.sh 'R=${0:A:h}; T=${R:h}
 if [[ ${2:-} == --dry-run ]]; then
   case $(cat "$T/pack-mode") in
@@ -490,8 +491,8 @@ size $size"
     push_other .gitattributes '*.sample filter=lfs -text'
     if [[ -n ${1:-} ]]; then
       rm -f "$T/validate-attempts"
-      mkdir -p "$T/other/Hammerspoon-界面设计/hammerspoon/plugins/natsume"
-      print -r -- '-- 测试桩' > "$T/other/Hammerspoon-界面设计/hammerspoon/plugins/natsume/natsume.lua"
+      mkdir -p "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume"
+      print -r -- '-- 测试桩' > "$T/other/integrations/natsume-hammerspoon/hammerspoon/plugins/natsume/natsume.lua"
       push_other 装机.sh 'marker="${0:A:h}/../validate-attempts"
 n=$(( $(cat "$marker" 2>/dev/null || print 0) + 1 ))
 print $n > "$marker"
@@ -519,7 +520,7 @@ size $size"
   ok "输出待生效（两个提交一样），建更新记录和素材记录" '[[ $out == *"待生效 $same_head $same_head"* && $(gh here rev-parse HEAD) == $same_head ]] && records && grep -Fxq asset.sample "$T/here/.git/zhimo-update-assets"'
   run
   ok "没确认生效就再点：仍交给面板重载，不报最新" '[[ $res == "结果 已更新 0" && $out == *"改了 asset.sample"* && $out == *"待生效 $same_head $same_head"* ]]'
-  ok "确认后两份记录都删掉" 'ZHIMO_ROOT=$T/here zsh "$HERE/update.sh" --ack $same_head $same_head && no_records'
+  ok "确认后两份记录都删掉" 'NATSUME_CODE_REPO=$T/here ZHIMO_ROOT=$T/here zsh "$HERE/update.sh" --ack $same_head $same_head && no_records'
   run
   ok "素材齐了、确认过再点：直接报最新" '[[ $res == "结果 最新" ]]'
 

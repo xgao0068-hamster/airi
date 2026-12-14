@@ -440,7 +440,9 @@ P.push = push
 --   core/、init.lua、plugins.json，或新加的插件 → 要整体重载（11-04：整体重载要用户同意），面板给「重载 Hammerspoon」按钮
 --   代码树里旧位置的共享偏好（settings.json、voice-vocabulary.json、context-menu.json；还没迁到 prefs 分支的机器在读）→ 不重载，直接重读（applyPrefs）
 --   prefs 分支上的设置（#145）不经这里：update.sh 输出「设置改了 <文件>」，面板直接重读；「设置迁移」（一台只一次）要整体重载
-local HS = "Hammerspoon-界面设计/hammerspoon/"
+local APP = "integrations/natsume-hammerspoon/"
+local HS = APP .. "hammerspoon/"
+local UPDATE = require("core.paths").app .. "/update.sh"
 local PREFS = { ["settings.json"] = true, ["plugins/natsume-listen/voice-vocabulary.json"] = true, ["plugins/natsume-desktop/context-menu.json"] = true }
 local function reloadPlan(paths)
   local plugs, full, prefs = {}, false, false
@@ -451,8 +453,8 @@ local function reloadPlan(paths)
       if PREFS[rest] then prefs = true
       elseif name then plugs[name] = true
       elseif rest:match("^core/") or rest == "init.lua" or rest == "plugins.json" then full = true end
-    elseif p:find("Hammerspoon-界面设计/engine/", 1, true) == 1
-      or p == "Hammerspoon-界面设计/renderer.sh"
+    elseif p:find(APP .. "engine/", 1, true) == 1
+      or p == APP .. "renderer.sh"
       or p:find("Hammerspoon-界面设计/语音助手/美术工作区/outputs/桌面骨骼包/", 1, true) == 1
       or p == "Hammerspoon-界面设计/语音助手/桌面宿主.html" or p:find("Hammerspoon-界面设计/语音助手/走路阶段/", 1, true) == 1
       or p:find("Hammerspoon-界面设计/语音助手/美术工作区/outputs/桌面动作包/", 1, true) == 1 then
@@ -482,7 +484,7 @@ local function finishUpdate(pending, text)
       drop(task)
       if code == 0 then return finished() end
       publishUpdate({ busy = false, text = "当前版本已生效，更新记录未确认。可以再点一次检查更新。", full = false })
-    end, { HERE .. "/update.sh", "--ack", pending.source, pending.head }))
+    end, { UPDATE, "--ack", pending.source, pending.head }))
     if not task or not task:start() then
       drop(task)
       publishUpdate({ busy = false, text = "当前版本已生效，更新记录未确认。可以再点一次检查更新。", full = false })
@@ -587,7 +589,7 @@ local function runUpdate(prefer)
   if not ok or not reportPath then
     return publishUpdate({ busy = false, text = "没更新：建不了本次更新的临时结果文件", full = false })
   end
-  local args = { HERE .. "/update.sh", "--面板结果", reportPath }
+  local args = { UPDATE, "--面板结果", reportPath }
   if prefer then
     args[4], args[5], args[6], args[7] = "--prefer", prefer, "--签名", sig
   end

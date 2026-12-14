@@ -121,9 +121,6 @@ for pair in "deepseek-api:DeepSeek（问大模型、聊天、口令）" "fish-au
 done
 (( ${#missing} )) && note "钥匙串里还缺：${(j:、:)missing}。以后在夏目设置「密钥」页填，或者在命令行里再跑一次这个脚本"
 
-# 插件工坊默认叫 Claude Code 写插件（dev-tools.json）：没有 claude 命令时提一句
-command -v claude >/dev/null || [[ -x $HOME/.local/bin/claude ]] || note "没有 claude 命令：夏目的插件工坊默认用它做新插件（也可以在夏目设置「插件」页换成 Codex / DeepSeek Harness）"
-
 # ---------------------------------------------------------------- 5 Hammerspoon（ZHIMO_NO_RELOAD=1 时不动：在用着的这台上试跑时）
 if [[ -n ${ZHIMO_NO_RELOAD:-} ]]; then
   say "不重载 Hammerspoon（ZHIMO_NO_RELOAD）"
