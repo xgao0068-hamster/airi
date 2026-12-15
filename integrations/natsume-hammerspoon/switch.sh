@@ -82,7 +82,7 @@ clear_record() {
   destination=$(mktemp -d "$state_dir/switch-history.XXXXXXXX") &&
     mv -- "$switch_record" "$destination"
 }
-old_renderer="$old_app/夏目渲染器.sh"
+old_renderer="$old_app/夏目渲染器.sh" # rename:keep-legacy
 
 if (( rollback )); then
   [[ -r $switch_record/snapshot.json ]] || fail 'The switch record is missing. Restore the original links and hooks from a backup.'
@@ -144,7 +144,7 @@ prefs_common=$(pg rev-parse --path-format=absolute --git-common-dir) || exit 1
 [[ -f $prefs_dir/.git && $(git -C "$prefs_dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) == "$prefs_common" ]] ||
   fail 'Set up the prefs worktree from the settings checkout before switching.'
 if [[ ! -f $prefs_dir/settings.json || ! -f $prefs_dir/voice-vocabulary.json || ! -f $prefs_dir/context-menu.json ]]; then
-  [[ -f $prefs_dir/设置.json && -f $prefs_dir/语音词表.json && -f $prefs_dir/右键菜单.json ]] ||
+  [[ -f $prefs_dir/设置.json && -f $prefs_dir/语音词表.json && -f $prefs_dir/右键菜单.json ]] || # rename:keep-legacy
     fail 'The prefs worktree must have all three settings files.'
 fi
 if [[ ! -e $code_repo && ! -L $code_repo ]]; then

@@ -30,7 +30,7 @@ N.start({ ... }, ctx)
 | `running()` | → boolean | `start` 成功过、还没 `stop`（也没因故障停掉） |
 | `ready()` | → boolean | 后端报过「包装好了」（`ready` 事件里没有 `box` 的那一条） |
 | `call(fn, arg)` | `fn` 字符串，`arg` 表（可省，当空对象） | 发一条命令给外壳，等于原来宿主页的 `window.natsume.<fn>(arg)`。命令名和参数同 `action-engine-command-interface.md` 和 `natsume.lua` 里的 `js("…")`，接口不规定有哪些命令。没连上时按次序排队，连上后按次序补发；后端没起（`running()` 为 false）时丢掉 |
-| `window(frame)` | `{x, y, w, h, level, above?, followPointer?, bubbleBelow?, stayDesktop?}` | 夏目窗口的框（Hammerspoon 坐标）和层级，由窗代理 `shellwin.lua` 发。各字段意思见原生渲染协议.md 的 `window` 一行。没连上时只留最新一条，连上后补发。后端没起时丢掉 |
+| `window(frame)` | `{x, y, w, h, level, above?, followPointer?, bubbleBelow?, stayDesktop?}` | 夏目窗口的框（Hammerspoon 坐标）和层级，由窗代理 `shellwin.lua` 发。各字段意思见 [原生渲染协议](../../../engine/render-protocol.md) 的 `window` 一行。没连上时只留最新一条，连上后补发。后端没起时丢掉 |
 | `show()` / `hide()` | | 显示 / 收起。后端要记住最近一次是哪个：没连上时先记下，连上后补发 `hide`；重启后端会重置成显示 |
 | `moved()` | | 夏目各处挪完窗口后调。窗口框已经由 `window` 发过，后端不需要这个提醒的话留空函数 |
 | `watchPointer(on)` | boolean | 开 / 关光标位置回传。开着时光标在她附近移动、进出附近，后端发 `pointerMoved` 事件 |
@@ -53,7 +53,7 @@ N.start({ ... }, ctx)
 
 ## 事件（后端 → Lua）
 
-事件是一张带 `type` 的表，经 `o.message` 交给夏目；名字和字段同原生渲染协议.md 的「渲染器 → Lua」。后端自己用掉、不往上交的有：`error`（走 `fail`）、`warn`（只记 `log`）、`metrics`、`cmdResult`、`dragWindows` 的回答（走 `reply`）。
+事件是一张带 `type` 的表，经 `o.message` 交给夏目；名字和字段见 [原生渲染协议](../../../engine/render-protocol.md) 的「渲染器 → Lua」。后端自己用掉、不往上交的有：`error`（走 `fail`）、`warn`（只记 `log`）、`metrics`、`cmdResult`、`dragWindows` 的回答（走 `reply`）。
 
 | 事件 | 主要字段 | 什么时候 |
 |---|---|---|

@@ -13,7 +13,7 @@ HS = HOME / ".hammerspoon"
 STATE = HOME / ".local/state/natsume"
 RECORD = STATE / "switch"
 HOOKS = HOME / ".claude/settings.json"
-LEGACY_LINKS = ("插件.json", "设置.json")
+LEGACY_LINKS = ("插件.json", "设置.json")  # rename:keep-legacy
 PREF_NAMES = ("settings.json", "context-menu.json", "voice-vocabulary.json")
 
 
