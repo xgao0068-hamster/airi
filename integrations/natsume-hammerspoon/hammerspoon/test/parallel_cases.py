@@ -22,7 +22,8 @@ def mac_only_specs():
 def main():
     files = [line.rstrip("\n") for line in sys.stdin]
     whitebox = os.environ.get("ZHIMO_WHITEBOX") == "1"
-    required_skips = mac_only_specs() if whitebox and sys.platform == "linux" else None
+    mac_specs = mac_only_specs()
+    required_skips = mac_specs if whitebox and sys.platform == "linux" else None
     if required_skips is not None:
         missing = required_skips.difference(files)
         for name in sorted(missing):
@@ -72,13 +73,13 @@ def main():
                 print(f"━━━━ {name}")
                 with log.open("rb") as output:
                     shutil.copyfileobj(output, sys.stdout.buffer)
-                skip = rc == 77 and whitebox
+                skip = rc == 77
                 if required_skips is not None and skip != (name in required_skips):
                     failed += 1
                     print(f"!!!! {name} 退出码 {rc} 与 mac-only-tests.txt 不符")
                 elif rc == 0:
                     passed += 1
-                elif skip:
+                elif skip and (whitebox or name in mac_specs):
                     skipped += 1
                     print(f"跳过 {name}")
                 else:

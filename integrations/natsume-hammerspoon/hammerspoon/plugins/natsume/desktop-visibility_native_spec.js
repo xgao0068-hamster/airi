@@ -10,6 +10,8 @@ const readline = require('node:readline');
 const {isDeepStrictEqual} = require('node:util');
 const {execFileSync, spawn, spawnSync} = require('node:child_process');
 const {setTimeout: wait} = require('node:timers/promises');
+const hammerspoonJson = require('./hammerspoon-json.cjs');
+const { nativeRenderer, nativePack, skipNative } = require('./native-prerequisites.cjs');
 
 // 原截图是 24 位 BGR，系统将透明 PNG 转为 32 位 BGRA。按人物框比例采样，兼容不同屏幕倍率。
 function silhouette(file) {
@@ -57,8 +59,8 @@ function silhouette(file) {
 }
 
 async function native(hs, binary, pack) {
-  const lua = code => execFileSync(hs, ['-c', code], {encoding:'utf8', timeout:6000}).trim();
-  const screen = JSON.parse(lua('return hs.json.encode(hs.screen.mainScreen():frame().table)'));
+  const luaJson = code => hammerspoonJson(hs, code);
+  const screen = luaJson('return hs.json.encode(hs.screen.mainScreen():frame().table)');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natsume-desktop-'));
   let passed = false;
   const child = spawn(binary, ['--shell'], {stdio:['pipe','pipe','inherit']});
@@ -107,19 +109,19 @@ async function native(hs, binary, pack) {
   function windowBounds(png) {
     const capture = png ? `local im = hs.window.snapshotForID(w.kCGWindowNumber, true)
         assert(im and im:saveToFile(${JSON.stringify(png)}), "测试窗口截图失败")` : '';
-    return JSON.parse(lua(`for _, w in ipairs(hs.window.list()) do
+    return luaJson(`for _, w in ipairs(hs.window.list()) do
       if w.kCGWindowOwnerPID == ${child.pid} then
         ${capture}
         return hs.json.encode({w.kCGWindowBounds.Width, w.kCGWindowBounds.Height})
       end
-    end; return "null"`));
+    end; return "null"`);
   }
   // 超时时的现场：渲染器自己的几何、这个进程在 WindowServer 里的全部窗口（含没上屏的）、最后一条 presentation
   async function dumpScene(label, elapsed, size, expected) {
     let backing, panel, windows;
     try { const s = await status(); backing = s.backing; panel = s.panel; } catch (e) { backing = '取不到：' + e.message; }
     try {
-      windows = lua(`local out = {}
+      windows = luaJson(`local out = {}
         for _, w in ipairs(hs.window.list(true)) do
           if w.kCGWindowOwnerPID == ${child.pid} then
             out[#out + 1] = {number = w.kCGWindowNumber, layer = w.kCGWindowLayer, onscreen = w.kCGWindowIsOnscreen,
@@ -130,7 +132,7 @@ async function native(hs, binary, pack) {
     const presentation = messages.filter(m => m.type === 'presentation').at(-1);
     console.error(`  [#278 现场] ${label}：等了 ${elapsed} ms，WindowServer 尺寸 ${JSON.stringify(size)}，预期 ${JSON.stringify(expected)}`);
     console.error('    渲染器 panel ' + JSON.stringify(panel) + ' backing ' + JSON.stringify(backing));
-    console.error('    本进程全部窗口 ' + windows);
+    console.error('    本进程全部窗口 ' + JSON.stringify(windows));
     console.error('    最后一条 presentation ' + JSON.stringify(presentation));
   }
   // #278：原来 status 回来后固定等 200 ms 只取一次。全套连跑时偶发取到上一个尺寸（靠右藏着收起再露出来：
@@ -251,25 +253,11 @@ async function run() {
   const good = silhouette(path.join(__dirname, 'fixtures/desktop-idle-full.bmp'));
   assert.deepEqual(good.failures, [], JSON.stringify(good));
   console.log('  原始坏帧触发四项裁切断言，修复后的实机参考帧全部通过');
-  // 白盒模式（.github/ci/白盒.sh，PRO-446）：执行器是日用的 Mac，下面会调它的 Hammerspoon、起渲染器，一律不进
-  if (process.env.ZHIMO_WHITEBOX) {
-    console.log('  跳过实机：白盒模式');
-    process.exit(77);
-  }
-  if (process.platform !== 'darwin' ||
-      spawnSync('/bin/launchctl', ['print', 'gui/' + process.getuid()], {stdio:'ignore'}).status !== 0) {
-    console.log('  跳过实机截图：需要 macOS 图形会话');
-    return;
-  }
-  const binary = path.resolve(__dirname, '../../../engine/renderer/target/release/natsume-render');
-  if (!fs.existsSync(binary)) {
-    console.log('  跳过实机截图：需要已构建的原生渲染器');
-    return;
-  }
-  const pack = require('./installed-pack.cjs')();
+  const binary = nativeRenderer();
+  const pack = nativePack();
   const hs = ['hs', '/Applications/Hammerspoon.app/Contents/Frameworks/hs/hs'].find(file =>
     file.includes('/') ? fs.existsSync(file) : spawnSync('which', [file], {stdio:'ignore'}).status === 0);
-  assert.ok(hs, '实机截图需要 Hammerspoon 的 hs 命令行工具');
+  if (!hs) skipNative('需要 Hammerspoon 的 hs 命令行工具');
   await native(hs, binary, pack);
   console.log('  实机通过：待机、缩放、左右两侧收起气泡、藏着收起再露出，图层几何与倍率一致');
 }

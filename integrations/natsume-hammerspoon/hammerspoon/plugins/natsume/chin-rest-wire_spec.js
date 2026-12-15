@@ -1,7 +1,7 @@
 // 桌面动作包里 #168（托腮换简化手）和 #170（网络未接通退出收线头）的回归：只读当前桌面包（natsume.lua 的 modulePack，
 // 或 NATSUME_PACK 指的文件），不出图。0.3.13 上 6 条里 4 条失败（托腮旧手、线头末帧、线头突然消失、托腮打断被拒），0.3.15 起全过。
 // #182 第二批加的两条（网络九段、全包附件不再指向旧五指图集）在 0.3.15 上失败，0.3.16 起全过。
-// 包还是 Git LFS 指针（服务器上没拉素材）时跳过，免得多一个环境失败。跑：sh test/run.sh 托腮网线
+// 白盒模式跳过。跑：sh test/run.sh chin-rest-wire
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,10 +14,7 @@ if (process.env.ZHIMO_WHITEBOX === '1') {
   process.exit(77);
 }
 const source = require('./installed-pack.cjs')();
-const assets = process.env.NATSUME_ASSETS_ROOT;
-assert(assets, '请用 NATSUME_ASSETS_ROOT 指定美术工具所在的素材目录');
-const tools = path.join(assets, '美术工作区/工具');
-const { engine, readPackage } = require(path.join(tools, '引擎.cjs'));
+const { engine, readPackage, engineDirectory } = require('../../../engine/core/wasm/art-test-engine.cjs');
 const { pack, set } = readPackage(source);
 const model = new engine.Model(pack);
 const OLD = '三维手/五指-原UV-旧图皮肤图集.png';
@@ -118,9 +115,14 @@ it('对照：普通断线/恢复反馈（netDown/netUp，及从网络未接通�
 it('#168 独立托腮中途打断（1/3、2/3）接受取消、回到候命', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'natsume-chin-'));
   try {
+    const assets = process.env.NATSUME_ASSETS_ROOT;
     const check = process.env.NATSUME_ART_CHECK ||
-      path.resolve(assets, '../hammerspoon/plugins/natsume/美术检验.cjs');
-    execFileSync(process.execPath, [check, out, source, '托腮'], { stdio: 'pipe' });
+      (assets && path.resolve(assets, '../hammerspoon/plugins/natsume/美术检验.cjs'));
+    assert.ok(check, '请用 NATSUME_ART_CHECK 指定美术检验脚本');
+    execFileSync(process.execPath, [check, out, source, '托腮'], {
+      env: { ...process.env, ENGINE: engineDirectory },
+      stdio: 'pipe',
+    });
     const report = JSON.parse(fs.readFileSync(path.join(out, '检验.json'), 'utf8'));
     const action = report.项.find(x => x.名 === '托腮' && x.种 === '动作');
     assert(action, '美术检验没有跑到托腮动作');

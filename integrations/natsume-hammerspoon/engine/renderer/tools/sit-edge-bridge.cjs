@@ -1,6 +1,6 @@
 'use strict';
 // 扶边坐验收（--shell）：Node 照 natsume.lua 的扶边坐做法驱动渲染器——
-//   setInteraction 扶边坐 → sit {on:true} → 收到 sit ready {下伸} 就把窗口往下伸 ⌈下伸·k⌉ 再 sitGo → 坐 2.5 秒 →
+//   setInteraction 扶边坐 → sit {on:true} → 收到 sit ready {reachDown} 就把窗口往下伸 ⌈下伸·k⌉ 再 sitGo → 坐 2.5 秒 →
 //   sit {on:false} → 收到 sit out 就缩回窗口再 sitDone。
 // 渲染器开 NATSUME_LOG_LAYOUT，每次摆窗打印「屏幕上人物框顶」；整个过程里它应该一直不变（她不跳）。
 // 跑三遍：Lua 立刻回 window（正常）、晚 120 毫秒回、晚 400 毫秒回、晚 1.5 秒回（超过渲染器等的 1 秒，看兜底：会跳一下，之后对上）。窗口在屏幕外。
@@ -10,6 +10,7 @@ const fs = require('fs'), path = require('path'), net = require('net'), { spawn 
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
+const readSitReady = require('./sit-ready.cjs');
 const 包 = process.argv[2];
 if (!包) { console.error('用法：node sit-edge-bridge.cjs <动作包> [--flush]'); process.exit(2) }
 const 核心 = path.resolve(__dirname, '../../core'), 插件 = path.resolve(__dirname, '../../../hammerspoon/plugins/natsume');
@@ -23,15 +24,15 @@ const 等 = ms => new Promise(r => setTimeout(r, ms));
 function 查掌缘(人物框顶, 板上沿, k) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'natsume-palm-'));
   try {
-    const layout = JSON.parse(fs.readFileSync(path.join(核心, 'shell.json'))).布局;
-    const { engine, readPackage } = require('../../../语音助手/美术工作区/tools/引擎.cjs');
+    const { layout } = JSON.parse(fs.readFileSync(path.join(核心, 'shell.json'), 'utf8'));
+    const { engine, readPackage } = require('../../core/wasm/art-test-engine.cjs');
     const { pack, set } = readPackage(包);
     const density = pack.每点像素;
     const pose = new engine.Model(pack).sample('姿势.坐窗口边沿.停住', 0);
     const knee = side => pose.world[set.锚点[side+'膝'].骨].slice(4);
     const dpr = 2;
-    const view = { width: layout.框宽*k, height: (layout.框高+54)*k, dpr, zoom:k, density,
-      rootX: layout.框宽*k/2, rootY: (layout.框高-layout.下安全边)*k };
+    const view = { width: layout.frameWidth*k, height: (layout.frameHeight+54)*k, dpr, zoom:k, density,
+      rootX: layout.frameWidth*k/2, rootY: (layout.frameHeight-layout.bottomSafeMargin)*k };
     const cases = [['进入', 540], ['进入', 680], ['进入', 740], ['进入', 850], ['停住', 0], ['停住', 0, .48], ['停住', 640]];
     const frames = [];
     for (const [phase,t,sway] of cases) {
@@ -134,11 +135,11 @@ async function 一遍(延迟, 贴顶 = false) {
     while ((i = buf.indexOf('\n')) >= 0) {
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); 收.push(m);
       if (m.type === 'sit' && m.state === 'ready') {
-        const surface = m['座面'];
+        const { extension, seat: surface } = readSitReady(m, k, 贴顶);
         有掌缘 = surface?.visible;
         if (surface) 座面高度 = surface.bottom - (surface.visible ? 0 : 8);
         setTimeout(() => {
-          下伸 = Math.ceil(m['下伸'] * k);
+          下伸 = extension;
           W.h = h0 + 下伸;
           窗();
           写({ type: 'natsume', fn: 'sitGo', arg: {} });
@@ -190,10 +191,12 @@ async function 一遍(延迟, 贴顶 = false) {
   if (贴顶) {
     写({type:'natsume', fn:'say', arg:{text:'坐稳了。', hold:900}});
     for (let i=0; i<100 && !W.bubbleBelow; i++) await 等(15);
+    assert(W.bubbleBelow > 0, '贴顶气泡须回报面板需要的空间');
     const 状态 = await 取状态();
+    assert.deepEqual(状态.panel, [W.w, W.h], '原生面板须使用探针请求的尺寸');
     assert(状态.bubble, '贴顶气泡须交给原生窗口绘制');
     const [bx,by,bw,bh] = 状态.bubble, [pw,ph] = 状态.panel;
-    assert(bw>0 && bh>0 && bx>=-.5 && by>=0 && bx+bw<=pw+.5 && by+bh<=ph+.5, '整句气泡应位于原生面板的可绘范围内');
+    assert(bw>0 && bh>0 && bx>=-.5 && by>=0 && bx+bw<=pw+.5 && by+bh<=ph+.5, `整句气泡应位于原生面板的可绘范围内。气泡 ${状态.bubble}，面板 ${状态.panel}`);
     写({type:'natsume',fn:'clearBubble',arg:{}});
     for (const key of ['copied','pasted','saved']) {
       写({type:'natsume',fn:'feedback',arg:{name:key}});

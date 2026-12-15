@@ -68,7 +68,7 @@ if [ $UPDATE = 1 ] && [ $FROMHEAD = 1 ]; then
   H=$W/head/$REL/engine/core
   # 回归工具用这次工作区里的（HEAD 里可能还没有）
   rm -rf $H/compare/regress-core && cp -R $C/compare/regress-core $H/compare/
-  cp $C/compare/regress.sh $C/compare/regress-tools.js $C/compare/sequence.js $H/compare/
+  cp $C/compare/package.json $C/compare/regress.sh $C/compare/regress-tools.js $C/compare/sequence.js $H/compare/
   [ -d $STD ] && { rm -rf $H/compare/golden; cp -R $STD $H/compare/; }
   FASTARG=(); [ $FAST = 1 ] && FASTARG=(--快); [ $LOOSE = 1 ] && FASTARG+=(--允许不同); [ $ONLYSEQ = 1 ] && FASTARG+=(--只加序列)
   NARG=(); [ $NSET = 1 ] && NARG=(--随机 $N)
