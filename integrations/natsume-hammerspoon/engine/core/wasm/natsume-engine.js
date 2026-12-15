@@ -1931,7 +1931,7 @@ if(typeof module==='object'&&module.exports)module.exports=E;
     cmd(name,o){
       const S=this.S;S.syncSet();S.time();const rc=X.nmw_host_cmd(S.h,...args(name,toJSON(o??{})));
       const v=rc===0?outJSON():undefined,err=rc===0?null:outText();this.after();if(err!==null)throw Error(err);
-      if(name!=="flush"&&name!=="接口状态"&&name!=="倾听预算状态"&&!this.flushPending){
+      if(name!=="flush"&&name!=="interfaceState"&&name!=="listenBudgetState"&&!this.flushPending){
         this.flushPending=true;
         queueMicrotask(()=>{
           this.flushPending=false;
@@ -1997,11 +1997,11 @@ if(typeof module==='object'&&module.exports)module.exports=E;
     get rootPoint(){return this.info().rootPoint}
     gesture(o={},force=false){return this.cmd('gesture',{...o,__force:force===true})}
     interrupt(){return this.cmd('interrupt')}
-    试动作(name){return this.cmd('试动作',{name})}
-    试姿势(name){return this.cmd('试姿势',{name:name??null})}
-    状态变化(s={}){this.cmd('状态变化',s)}
-    接口状态(){return this.cmd('接口状态')}
-    倾听预算状态(){return this.cmd('倾听预算状态')}
+    试动作(name){return this.cmd('tryAction',{name})}
+    试姿势(name){return this.cmd('tryPose',{name:name??null})}
+    状态变化(s={}){this.cmd('stateChanged',s)}
+    接口状态(){return this.cmd('interfaceState')}
+    倾听预算状态(){return this.cmd('listenBudgetState')}
     destroy(){
       if(!this[SESSION])return;
       try{this.cmd('destroy')}finally{root.removeEventListener?.('resize',this.onDisplayChange);this.canvas?.remove?.();this.renderer?.dispose?.()}
