@@ -34,6 +34,9 @@ jobs:
       - name: Scan secrets
         run: scripts/natsume/scan-secrets.sh --all
 
+      - name: Build and install script tests
+        run: bash scripts/natsume/app-scripts_spec.sh
+
       - name: Lua tests
         env:
           ZHIMO_WHITEBOX: "1"

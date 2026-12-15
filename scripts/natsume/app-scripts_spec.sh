@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Tests for build.sh and install.sh. Every command runs against stubs in a temporary directory.
+# Nothing is built, signed, or installed. The stubs make the scripts believe that they run on macOS.
+# Usage: bash scripts/natsume/app-scripts_spec.sh
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+T="$(mktemp -d)"
+T="$(cd "$T" && pwd -P)"
+trap 'rm -rf "$T"' EXIT
+pass=0
+fail=0
+ok() {
+  if eval "$2"; then echo "  ok: $1"; pass=$((pass + 1)); else echo "  FAIL: $1"; fail=$((fail + 1)); fi
+}
+
+export HOME="$T/home"
+mkdir -p "$HOME" "$T/stubs"
+export NATSUME_PLISTBUDDY="$T/stubs/plistbuddy"
+export PATH="$T/stubs:$PATH"
+log="$T/calls.log"
+
+stub() {
+  printf '#!/bin/sh\n%s\n' "$2" >"$T/stubs/$1"
+  chmod +x "$T/stubs/$1"
+}
+stub uname 'echo Darwin'
+stub security 'echo "  1) ABCDEF \"${STUB_IDENTITY:-Natsume AIRI Local Signing}\"" ; echo "     1 valid identities found"'
+stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; if [ "$1" = -F ] && [ "$4" = electron-builder ]; then mkdir -p "$STUB_APP"; fi'
+stub codesign 'echo "codesign $*" >> "$STUB_LOG"'
+stub ditto 'echo "ditto $*" >> "$STUB_LOG"; mkdir -p "$2"; cp -R "$1/." "$2/"'
+stub pgrep 'exit 1'
+stub open 'echo "open $*" >> "$STUB_LOG"'
+stub plistbuddy 'cat "$(dirname "$3")/bundle-id"'
+export STUB_LOG="$log"
+
+make_repo() {
+  # A fake checkout with the files that build.sh reads.
+  rm -rf "$1"
+  mkdir -p "$1/scripts/natsume" "$1/apps/stage-tamagotchi"
+  cp "$here/build.sh" "$1/scripts/natsume/build.sh"
+  : >"$1/apps/stage-tamagotchi/electron-builder.natsume.config.ts"
+}
+make_app() {
+  mkdir -p "$1/Contents"
+  echo "$2" >"$1/Contents/bundle-id"
+  : >"$1/Contents/Info.plist"
+}
+
+echo "build.sh"
+repo="$T/airi-app-build"
+make_repo "$repo"
+export STUB_APP="$repo/apps/stage-tamagotchi/dist/mac-arm64/NatsumeAIRI.app"
+stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) mkdir -p "$STUB_APP/Contents"; echo dev.natsume.airi > "$STUB_APP/Contents/bundle-id"; : > "$STUB_APP/Contents/Info.plist" ;; esac'
+
+: >"$log"
+out="$(bash "$repo/scripts/natsume/build.sh" 2>&1)"; code=$?
+ok "builds in a separate directory and prints the app path last" '[ $code -eq 0 ] && [ "$(echo "$out" | tail -n 1)" = "$STUB_APP" ]'
+ok "runs install, packages, app build, and packaging in order" '[ "$(grep -c . "$log")" -ge 4 ] && grep -n "" "$log" | sed -n "1p" | grep -q "install --frozen-lockfile" && grep -q "pnpm build:packages" "$log" && grep -q "electron-builder --config electron-builder.natsume.config.ts --mac dir -c.appId=dev.natsume.airi" "$log"'
+ok "prints the time of each step and the disk use" 'echo "$out" | grep -q "install dependencies took" && echo "$out" | grep -q "disk use"'
+
+: >"$log"
+bash "$repo/scripts/natsume/build.sh" --skip-install >/dev/null 2>&1
+ok "--skip-install skips the dependency install" '! grep -q "install --frozen-lockfile" "$log"'
+
+STUB_IDENTITY="Other Name" bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
+ok "stops when the signing identity is missing" '[ $code -eq 1 ] && grep -q "create-signing-cert.sh" "$T/out"'
+
+mkdir -p "$HOME"
+make_repo "$HOME/airi"
+bash "$HOME/airi/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
+ok "refuses to build in the daily code root" '[ $code -eq 1 ] && grep -q "do not build in" "$T/out"'
+
+echo dev.example.wrong >"$STUB_APP/Contents/bundle-id"
+stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) mkdir -p "$STUB_APP/Contents"; echo ai.moeru.airi > "$STUB_APP/Contents/bundle-id"; : > "$STUB_APP/Contents/Info.plist" ;; esac'
+bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
+ok "fails when the bundle ID is the official one" '[ $code -eq 1 ] && grep -q "expected dev.natsume.airi" "$T/out"'
+
+echo "install.sh"
+app="$T/built/NatsumeAIRI.app"
+make_app "$app" dev.natsume.airi
+apps="$T/Applications"
+bin="$T/bin"
+: >"$log"
+bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >"$T/out" 2>&1; code=$?
+ok "installs the app and the launcher" '[ $code -eq 0 ] && [ -d "$apps/NatsumeAIRI.app" ] && [ -x "$bin/natsume-airi" ]'
+ok "the launcher sets the data directory and the port" 'grep -q "APP_USER_DATA_PATH=$HOME/Library/Application Support/NatsumeAIRI" "$bin/natsume-airi" && grep -q "SERVER_CHANNEL_PORT=6122" "$bin/natsume-airi"'
+ok "the launcher uses open so the grants stay on the app" 'grep -q "exec open --env" "$bin/natsume-airi"'
+ok "creates the data directory" '[ -d "$HOME/Library/Application Support/NatsumeAIRI" ]'
+
+NATSUME_CHANNEL_PORT=7000 NATSUME_USER_DATA_PATH="$T/data" bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >/dev/null 2>&1
+ok "takes another port and data directory from the environment" 'grep -q "SERVER_CHANNEL_PORT=7000" "$bin/natsume-airi" && grep -q "APP_USER_DATA_PATH=$T/data" "$bin/natsume-airi"'
+
+NATSUME_CHANNEL_PORT=6121 bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >/dev/null 2>&1; code=$?
+ok "refuses the official port" '[ $code -eq 2 ]'
+NATSUME_USER_DATA_PATH="$HOME/Library/Application Support/ai.moeru.airi" bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >/dev/null 2>&1; code=$?
+ok "refuses the official data directory" '[ $code -eq 2 ]'
+NATSUME_USER_DATA_PATH="relative/path" bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >/dev/null 2>&1; code=$?
+ok "refuses a relative data directory" '[ $code -eq 2 ]'
+
+official="$T/built/Official.app"
+make_app "$official" ai.moeru.airi
+bash "$here/install.sh" --app "$official" --applications "$T/Applications2" --bin "$bin" >/dev/null 2>&1; code=$?
+ok "refuses an app with the official bundle ID and leaves no copy" '[ $code -eq 1 ] && [ ! -e "$T/Applications2/NatsumeAIRI.app" ]'
+
+bash "$here/install.sh" >/dev/null 2>&1; code=$?
+ok "needs --app" '[ $code -eq 2 ]'
+
+echo
+echo "passed $pass, failed $fail"
+[ "$fail" -eq 0 ]
