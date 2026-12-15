@@ -1,4 +1,4 @@
-"""按跑.sh 传入的顺序回放每个文件的输出。"""
+"""按 run.sh 传入的顺序回放每个文件的输出。"""
 import os
 import shutil
 import subprocess

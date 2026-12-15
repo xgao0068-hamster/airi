@@ -1,7 +1,7 @@
 // 网页那边的测试用（R4）：node 跑，不用网页应用。
 // load(文件, [名字…])：在一个假的 window / document 里跑那个页面脚本，把闭包里这些名字的函数拿出来。
 // 页面脚本不用为测试改：读进来后在最后的「})();」前面插一行把名字交出来，原文件不动。
-// 时区按跑.sh 设的 TZ=Asia/Shanghai（本地当北京）。
+// 时区按 run.sh 设的 TZ=Asia/Shanghai（本地当北京）。
 'use strict';
 const fs = require('fs');
 const vm = require('vm');

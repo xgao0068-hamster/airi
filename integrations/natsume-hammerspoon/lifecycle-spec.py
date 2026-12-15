@@ -14,8 +14,8 @@ APP_DIR = Path("integrations/natsume-hammerspoon")
 OLD_APP = Path("Hammerspoon-界面设计")
 PACK = Path("美术工作区/outputs/桌面骨骼包/0.3.25/宿主入口.local.json")
 SETTINGS = ("settings.json", "voice-vocabulary.json", "context-menu.json")
-OLD_NAMES = ("设置.json", "语音词表.json", "右键菜单.json")
-OLD_LINKS = ("init.lua", "core", "plugins", "插件.json", "设置.json")
+OLD_NAMES = ("设置.json", "语音词表.json", "右键菜单.json")  # rename:keep-legacy
+OLD_LINKS = ("init.lua", "core", "plugins", "插件.json", "设置.json")  # rename:keep-legacy
 
 
 def put(path, contents, *, executable=False):
@@ -111,7 +111,7 @@ exit 1
                 name += "/fixture"
             put(seed / OLD_APP / "hammerspoon" / name, "fixture\n")
         put(seed / OLD_APP / "语音助手" / PACK, "pack\n")
-        put(seed / OLD_APP / "夏目渲染器.sh", "#!/bin/zsh\nexit 0\n")
+        put(seed / OLD_APP / "夏目渲染器.sh", "#!/bin/zsh\nexit 0\n")  # rename:keep-legacy
         put(seed / "装机.sh", "#!/bin/zsh\nprint '  不变  本机素材校验通过'\n")
         self.git(seed, "add", "--", OLD_APP, "装机.sh")
         self.git(seed, "commit", "-qm", "Old local integration")
@@ -160,7 +160,7 @@ exit 1
         return seed, remote
 
     def remove_legacy_integration(self, seed):
-        self.git(seed, "rm", "-qr", "--", OLD_APP / "hammerspoon", OLD_APP / "夏目渲染器.sh")
+        self.git(seed, "rm", "-qr", "--", OLD_APP / "hammerspoon", OLD_APP / "夏目渲染器.sh")  # rename:keep-legacy
         self.git(seed, "commit", "-qm", "Remove the old integration")
         self.git(seed, "push", "-q", "origin", "main")
         return self.git(seed, "rev-parse", "HEAD")
