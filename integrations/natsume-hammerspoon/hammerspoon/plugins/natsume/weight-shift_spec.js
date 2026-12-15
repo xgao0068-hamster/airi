@@ -4,7 +4,7 @@
 //   增量交稿的补丁文件已经删掉。
 // 真包：动作集有换重心、段在包里、从候命播（没有从姿势）、时长 2.5–4 秒；取消接续是原轨反向（拖起、叫她能接上）。
 // 在 a37d40c5（dev，包还是 0.3.18）上：配置 5 条全失败。未组装时真包那几条跳过（CI 就是这样；Mac 黑盒里要求不出现「跳过」）。
-// 跑：sh test/run.sh 换重心
+// 跑：sh hammerspoon/test/run.sh weight-shift_spec.js
 'use strict';
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -13,7 +13,7 @@ const path = require('node:path');
 
 const { execFileSync } = require('node:child_process');
 const dir = __dirname;
-const app = path.resolve(dir, '../../..');            // Hammerspoon-界面设计/
+const app = path.resolve(dir, '../../..');            // integrations/natsume-hammerspoon/
 const read = p => fs.readFileSync(p, 'utf8');
 const lua = read(path.join(dir, 'natsume.lua'));
 const E = JSON.parse(read(path.join(dir, 'enabled.json')));
@@ -168,7 +168,7 @@ assetCase('0.3.22 分件新增的七段、拿纸姿势和取消接续都登记�
     assert(set.取消接续[n], n + ' 没登记取消接续');
   }
   assert.deepEqual(set.姿势.拿纸, { 进入: '姿势.拿纸.进入', 停住: '姿势.拿纸.停住', 退出: '姿势.拿纸.退出', 状态: '候选' });
-  for (const a of ['复制成功', '粘贴成功', '保存完成']) {
+  for (const a of ['复制成功', '粘贴成功', '保存完成']) { // rename:keep-legacy 动作集里的动作名是骨骼包数据，不是渲染器契约键
     assert.equal(set.动作[a].从姿势.拿纸, `动作.${a}.从拿纸`, a);
     assert.equal(set.动作[a].段, `动作.${a}`, a + ' 原来的段不能丢');
   }

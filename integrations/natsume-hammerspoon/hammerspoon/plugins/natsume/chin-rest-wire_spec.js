@@ -103,7 +103,7 @@ it('#170 网络未接通退出：线头逐帧淡出，不在某一帧突然消�
 });
 
 it('对照：普通断线/恢复反馈（netDown/netUp，及从网络未接通接的恢复退出）末帧线头照旧收掉', () => {
-  const clips = ['网络断开', '网络恢复'].map(n => set.动作[n]?.段 ?? '动作.' + n);
+  const clips = ['网络断开', '网络恢复'].map(n => set.动作[n]?.段 ?? '动作.' + n); // rename:keep-legacy 动作集里的动作名是骨骼包数据，不是渲染器契约键
   const fromPose = set.动作.网络恢复?.从姿势?.网络未接通;
   if (fromPose) clips.push(fromPose);
   for (const clip of clips) {

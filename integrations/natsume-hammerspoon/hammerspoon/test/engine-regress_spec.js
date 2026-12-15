@@ -32,3 +32,21 @@ test('the regression script reaches the golden resource hash check under the for
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout, /资源不是录标准时那份（sha256 [0-9a-f]{64}，标准是 [0-9a-f]{64}）/);
 });
+
+test('every command the JS host wrapper sends is a command the Rust host accepts', () => {
+  // PRO-772: the wrapper kept the old Chinese command names after the Rust host switched to English.
+  // The unknown name made the engine answer false, so tryAction never started and #168 saw no interrupt.
+  const wasm = path.join(core, 'wasm');
+  const wrapper = fs.readFileSync(path.join(wasm, 'appearance.js'), 'utf8');
+  const listed = wrapper.match(/const COMMANDS=\[([^\]]*)\]/);
+  assert.ok(listed, 'the wrapper has a COMMANDS list');
+  const names = new Set([...wrapper.matchAll(/this\.cmd\('([^']+)'/g)].map(match => match[1]));
+  for (const match of listed[1].matchAll(/'([^']+)'/g)) names.add(match[1]);
+  assert.ok(names.has('tryAction'), 'the wrapper sends tryAction');
+  const rust = ['src/play/host.rs', 'src/wasm.rs'].map(file => fs.readFileSync(path.join(core, file), 'utf8')).join('\n');
+  const missing = [...names].filter(name => !new RegExp(`"${name}"\\s*(=>|\\|)`).test(rust));
+  assert.deepEqual(missing, []);
+  // The committed bundle is the wrapper with the wasm inserted, so it must carry the same command strings.
+  const bundle = fs.readFileSync(path.join(wasm, 'natsume-engine.js'), 'utf8');
+  for (const name of names) assert.ok(bundle.includes(`'${name}'`) || bundle.includes(`"${name}"`), name);
+});
