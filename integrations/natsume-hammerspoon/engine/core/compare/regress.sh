@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-W=$(mktemp -d -t natsume-回归)
+W=$(mktemp -d "${TMPDIR:-/tmp}/natsume-回归.XXXXXXXX")
 trap 'rm -rf $W' EXIT
 
 # ---------------------------------------------------------------- 资源
