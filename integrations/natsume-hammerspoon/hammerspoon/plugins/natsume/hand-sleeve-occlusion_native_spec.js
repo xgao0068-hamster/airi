@@ -4,20 +4,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
-const binary = path.resolve(__dirname, '../../../engine/renderer/target/release/natsume-render');
-if (process.env.ZHIMO_WHITEBOX) {   // 白盒模式（.github/ci/白盒.sh，PRO-446）：不起原生渲染器
-  console.log('  跳过实机：白盒模式');
-  process.exit(77);
-}
-const packFile = require('./installed-pack.cjs')();
-if (!packFile || process.platform !== 'darwin' || !fs.existsSync(binary) ||
-    spawnSync('/bin/launchctl', ['print', 'gui/'+process.getuid()], {stdio:'ignore'}).status !== 0) {
-  console.log('  跳过：手袖像素验收需要动作包和可运行的 macOS 原生绘制器');
-  return;
-}
-
-const { readPackage, engine } = require(require('node:path').join(process.env.NATSUME_ASSETS_ROOT, '美术工作区/工具/引擎.cjs'));
+const { execFileSync } = require('node:child_process');
+const { nativeRenderer, nativePack } = require('./native-prerequisites.cjs');
+const binary = nativeRenderer();
+const packFile = nativePack();
+const { readPackage, engine } = require('../../../engine/core/wasm/art-test-engine.cjs');
 const { pack } = readPackage(packFile);
 const model = new engine.Model(pack);
 const slots = new Map(pack.插槽.map(s => [s.名, s]));

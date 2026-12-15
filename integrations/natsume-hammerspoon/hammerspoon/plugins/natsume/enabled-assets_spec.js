@@ -11,7 +11,7 @@ for (const n of E.poses) must(S.姿势[n], '包里没有姿势 ' + n);
 console.log('  ✓ 名单里的动作、姿势都能从当前桌面包进入');
 
 const name = '示意';
-const {readPackage, engine} = require(require('node:path').join(process.env.NATSUME_ASSETS_ROOT, '美术工作区/工具/引擎.cjs'));
+const {readPackage, engine} = require('../../../engine/core/wasm/art-test-engine.cjs');
 const {pack, set} = readPackage(包);
 const clip = set.动作[name].段;
 const end = pack.动画[clip].毫秒;

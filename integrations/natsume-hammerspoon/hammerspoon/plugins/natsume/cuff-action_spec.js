@@ -1,10 +1,13 @@
 'use strict';
 const assert = require('node:assert/strict');
 const source = require('./installed-pack.cjs').forAssetSpec();
-const { engine, readPackage } = require(require('node:path').join(process.env.NATSUME_ASSETS_ROOT, '美术工作区/工具/引擎.cjs'));
+const { engine, readPackage } = require('../../../engine/core/wasm/art-test-engine.cjs');
 
 const { pack, set } = readPackage(source);
-if (process.env.NATSUME_PACK && !set.锚点.可见座面) { console.log('  跳过：指定了旧手形包'); return; }
+if (process.env.NATSUME_PACK && !set.锚点.可见座面) {
+  console.log('  跳过：指定了旧手形包');
+  process.exit(77);
+}
 assert(set.锚点.可见座面, '桌面动作包应标出可见的着力点');
 const model = new engine.Model(pack);
 const sides = ['右','左'];
