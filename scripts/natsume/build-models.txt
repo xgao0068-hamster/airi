@@ -1,0 +1,9 @@
+# The Sherpaw files that every Natsume desktop build bundles. build.sh checks each cached file against this list.
+# Each model is https://huggingface.co/moeru-ai/<id>, file install/bin/wasm/<file> at <revision>.
+# The IDs and revisions come from packages/stage-ui/src/libs/voice/kws-model-info.ts and
+# packages/stage-shared/src/speaker-model.ts. When a revision changes there, change it and the hashes here.
+# Columns: <id> <revision> <file> <sha256>
+sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20 1770a4b22db32184c110ac43c601db17cc9c93f8 preload.data 4ca3ae0d147df1576fac87a4837f5a8959f4f87600a8306c57cc67eb8b40494d
+sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20 1770a4b22db32184c110ac43c601db17cc9c93f8 preload.js.metadata e7e223298765f02cdc868d8d1af52fd2c0da6aeef2a5af4122489fd7a8ed1e7b
+sherpaw-campplus-zh-en-advanced 5fc23543ac94200ae77514cf1c40596c5d70f6e8 preload.data aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2
+sherpaw-campplus-zh-en-advanced 5fc23543ac94200ae77514cf1c40596c5d70f6e8 preload.js.metadata 871501919c13f0a758e4d80f2ea1b358a3c9ef7a7e7b0951009532c1994de0b3
