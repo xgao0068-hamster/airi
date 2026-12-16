@@ -8,13 +8,15 @@
 #   scan-secrets.sh --base <ref>   scan files added or changed since <ref> (default origin/dev)
 #   scan-secrets.sh --all          scan all tracked files under the Natsume directories
 #   scan-secrets.sh --dir <dir>    scan all files in a directory, with no git (for samples)
-# Exit code: 0 when clean, 1 when a match is found, 2 for a usage error.
+# Exit code: 0 when clean, 1 when a match is found, 2 for a usage error, 3 when the scan cannot run.
+#
+# The matching runs in python3, not in grep: the macOS grep has no `-P`.
 set -euo pipefail
 export LC_ALL=C
 
 scope=(integrations/natsume-hammerspoon scripts/natsume docs/zhimo .github)
 
-# Format: rule name, then a PCRE pattern.
+# Format: rule name, then a Python regular expression.
 rules=(
   'aws-access-key-id|\b(AKIA|ASIA)[0-9A-Z]{16}\b'
   'github-token|\bgh[pousr]_[A-Za-z0-9]{36,}\b'
@@ -43,6 +45,21 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Prints "<rule name> <line number>" for each match. It skips binary files (a file with a NUL byte).
+matcher='
+import re, sys
+with open(sys.argv[1], "rb") as handle:
+    data = handle.read()
+rules = [rule.split("|", 1) for rule in sys.argv[2:]]
+compiled = [(name, re.compile(pattern.encode())) for name, pattern in rules]
+if b"\0" not in data:
+    lines = data.split(b"\n")
+    for name, pattern in compiled:
+        for number, line in enumerate(lines, 1):
+            if pattern.search(line):
+                print(name, number)
+'
+
 list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 root=.
@@ -61,17 +78,15 @@ while IFS= read -r path; do
   [ -n "$path" ] || continue
   [ -f "$root/$path" ] || continue
   count=$((count + 1))
-  for rule in "${rules[@]}"; do
-    name="${rule%%|*}"
-    pattern="${rule#*|}"
-    # -I skips binary files. -o with -n gives the line number. The sed removes the matched text.
-    if hits="$(grep -I -n -o -P -- "$pattern" "$root/$path" 2>/dev/null | sed 's/:.*//')" && [ -n "$hits" ]; then
-      for line in $hits; do
-        echo "FAIL: $name: $path:$line"
-      done
-      bad=1
-    fi
-  done
+  if ! hits="$(python3 -I -c "$matcher" "$root/$path" "${rules[@]}")"; then
+    echo "scan-secrets: cannot scan: $path" >&2
+    exit 3
+  fi
+  [ -n "$hits" ] || continue
+  while read -r name line; do
+    echo "FAIL: $name: $path:$line"
+  done <<<"$hits"
+  bad=1
 done <"$list"
 
 if [ "$bad" -eq 0 ]; then

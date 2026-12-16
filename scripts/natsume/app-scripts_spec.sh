@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for build.sh and install.sh. Every command runs against stubs in a temporary directory.
+# Tests for build.sh, install.sh, and create-signing-cert.sh. Every command runs against stubs in a temporary directory.
 # Nothing is built, signed, or installed. The stubs make the scripts believe that they run on macOS.
 # Usage: bash scripts/natsume/app-scripts_spec.sh
 set -u
@@ -39,6 +39,7 @@ make_repo() {
   mkdir -p "$1/scripts/natsume" "$1/apps/stage-tamagotchi"
   cp "$here/build.sh" "$1/scripts/natsume/build.sh"
   : >"$1/apps/stage-tamagotchi/electron-builder.natsume.config.ts"
+  printf '{\n  "packageManager": "pnpm@9.9.9"\n}\n' >"$1/package.json"
 }
 make_app() {
   mkdir -p "$1/Contents"
@@ -55,12 +56,40 @@ stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) mkdir
 : >"$log"
 out="$(bash "$repo/scripts/natsume/build.sh" 2>&1)"; code=$?
 ok "builds in a separate directory and prints the app path last" '[ $code -eq 0 ] && [ "$(echo "$out" | tail -n 1)" = "$STUB_APP" ]'
-ok "runs install, packages, app build, and packaging in order" '[ "$(grep -c . "$log")" -ge 4 ] && grep -n "" "$log" | sed -n "1p" | grep -q "install --frozen-lockfile" && grep -q "pnpm build:packages" "$log" && grep -q "electron-builder --config electron-builder.natsume.config.ts --mac dir -c.appId=dev.natsume.airi" "$log"'
+# The exact pnpm calls, one per line and in order: a missing, extra, or swapped step fails.
+expected_calls='pnpm install --frozen-lockfile
+pnpm build:packages
+pnpm -F @proj-airi/stage-tamagotchi build
+pnpm -F @proj-airi/stage-tamagotchi exec electron-builder --config electron-builder.natsume.config.ts --mac dir -c.appId=dev.natsume.airi'
+ok "runs install, packages, app build, and packaging in order" '[ "$(grep "^pnpm " "$log")" = "$expected_calls" ]'
 ok "prints the time of each step and the disk use" 'echo "$out" | grep -q "install dependencies took" && echo "$out" | grep -q "disk use"'
 
 : >"$log"
-bash "$repo/scripts/natsume/build.sh" --skip-install >/dev/null 2>&1
-ok "--skip-install skips the dependency install" '! grep -q "install --frozen-lockfile" "$log"'
+bash "$repo/scripts/natsume/build.sh" --skip-install >/dev/null 2>&1; code=$?
+ok "--skip-install builds and skips the dependency install" '[ $code -eq 0 ] && grep -q "electron-builder" "$log" && ! grep -q "install --frozen-lockfile" "$log"'
+
+# `security` writes its second line late. A reader that stops at the first match then breaks the pipe.
+cp "$T/stubs/security" "$T/security.fast"
+stub security 'echo "  1) ABCDEF \"Natsume AIRI Local Signing\""; sleep 0.1; echo "     1 valid identities found"'
+: >"$log"
+bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
+ok "finds the identity when security writes slowly" '[ $code -eq 0 ] && [ "$(grep -c "^pnpm " "$log")" -eq 4 ]'
+bash "$here/create-signing-cert.sh" >"$T/out" 2>&1; code=$?
+ok "create-signing-cert keeps an existing identity when security writes slowly" '[ $code -eq 0 ] && grep -q "identity already exists" "$T/out"'
+cp "$T/security.fast" "$T/stubs/security"
+
+# A machine with no `pnpm` on PATH: the stubs without pnpm, plus the system tools.
+mkdir -p "$T/nopnpm"
+cp "$T/stubs/uname" "$T/stubs/security" "$T/stubs/codesign" "$T/nopnpm/"
+cp "$T/stubs/pnpm" "$T/pnpm.stub"
+printf '#!/bin/sh\necho "npm $*" >> "$STUB_LOG"; mkdir -p "$3/node_modules/.bin"; cp "%s" "$3/node_modules/.bin/pnpm"\n' "$T/pnpm.stub" >"$T/nopnpm/npm"
+chmod +x "$T/nopnpm/npm"
+: >"$log"
+PATH="$T/nopnpm:/usr/bin:/bin" bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
+ok "installs the declared pnpm next to the checkout when pnpm is missing" '[ $code -eq 0 ] && grep -q "npm install --prefix $repo-tools pnpm@9.9.9" "$log" && grep -q "pnpm build:packages" "$log"'
+: >"$log"
+PATH="$T/nopnpm:/usr/bin:/bin" bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
+ok "uses the pnpm next to the checkout at the next run" '[ $code -eq 0 ] && ! grep -q "^npm " "$log" && grep -q "pnpm build:packages" "$log"'
 
 STUB_IDENTITY="Other Name" bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
 ok "stops when the signing identity is missing" '[ $code -eq 1 ] && grep -q "create-signing-cert.sh" "$T/out"'

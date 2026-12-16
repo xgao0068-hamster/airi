@@ -11,7 +11,9 @@
 #   check-names.sh --base <ref>   check files added, renamed, or changed since <ref> (default origin/dev)
 #   check-names.sh --all          check all tracked files under the Natsume directories
 #   check-names.sh --dir <dir>    check all files in a directory, with no git (for samples)
-# Exit code: 0 when clean, 1 when a problem is found, 2 for a usage error.
+# Exit code: 0 when clean, 1 when a problem is found, 2 for a usage error, 3 when the check cannot run.
+#
+# The matching runs in python3, not in grep: the macOS grep has no `-P`.
 set -euo pipefail
 export LC_ALL=C
 
@@ -34,7 +36,8 @@ done
 
 # Each line is a path. The root for reading the file is $root.
 list="$(mktemp)"
-trap 'rm -f "$list"' EXIT
+code_text="$(mktemp)"
+trap 'rm -f "$list" "$code_text"' EXIT
 root=.
 case "$mode" in
   base)
@@ -52,14 +55,36 @@ esac
 
 bad=0
 report() { echo "FAIL: $1"; bad=1; }
+fatal() { echo "check-names: cannot check: $1" >&2; exit 3; }
+
+# has_non_ascii text <string> | file <path>
+# Returns 0 when there is a byte above 0x7F, and 1 when there is none. Any other result stops the script.
+has_non_ascii() {
+  local code=0
+  python3 -I -c '
+import os, sys
+kind, value = sys.argv[1], sys.argv[2]
+if kind == "file":
+    with open(value, "rb") as handle:
+        data = handle.read()
+else:
+    data = os.fsencode(value)
+sys.exit(10 if any(byte > 127 for byte in data) else 0)
+' "$1" "$2" || code=$?
+  case "$code" in
+    10) return 0 ;;
+    0) return 1 ;;
+    *) fatal "python3 exit $code" ;;
+  esac
+}
 
 while IFS= read -r path; do
   [ -n "$path" ] || continue
-  if printf '%s' "$path" | grep -q -P '[^\x00-\x7F]'; then
+  if has_non_ascii text "$path"; then
     report "non-English character in the file or directory name: $path"
     continue
   fi
-  if printf '%s' "$path" | grep -q -E "$skip_re"; then
+  if [[ "$path" =~ $skip_re ]]; then
     continue
   fi
   case "$path" in
@@ -69,7 +94,8 @@ while IFS= read -r path; do
     *) continue ;;
   esac
   [ -f "$root/$path" ] || continue
-  if python3 "$strip" "$lang" "$root/$path" | grep -n -P '[^\x00-\x7F]' >/dev/null; then
+  python3 "$strip" "$lang" "$root/$path" >"$code_text" || fatal "strip-code.py failed on $path"
+  if has_non_ascii file "$code_text"; then
     report "non-English character in code (outside comments and strings): $path"
   fi
 done <"$list"
