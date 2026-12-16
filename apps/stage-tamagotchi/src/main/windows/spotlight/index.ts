@@ -1,4 +1,4 @@
-import type { ShortcutAccelerator, ShortcutBinding } from '@proj-airi/stage-shared/global-shortcut'
+import type { ShortcutAccelerator, ShortcutBinding, ShortcutFailureReason } from '@proj-airi/stage-shared/global-shortcut'
 
 import type { globalAppConfigSchema } from '../../configs/global'
 import type { Config } from '../../libs/electron/persistence'
@@ -35,6 +35,8 @@ const defaultSpotlightAccelerator: ShortcutAccelerator = { modifiers: ['ctrl', '
 export interface SpotlightWindowManager {
   show: () => Promise<void>
   getShortcutAccelerator: () => ShortcutAccelerator
+  /** Why the configured shortcut is not in effect. An empty string means that it is registered. */
+  getShortcutError: () => ShortcutFailureReason | ''
   updateShortcutAccelerator: (accelerator: ShortcutAccelerator | null) => ReturnType<GlobalShortcutService['registerMainShortcut']>
 }
 
@@ -162,7 +164,9 @@ export function setupSpotlightWindowManager(params: {
       onTriggered: handleShortcutTriggered,
     })
 
+    // A failed change keeps the earlier binding, so it does not change the error state.
     if (registration.ok) {
+      shortcutError = ''
       params.appConfig.update({
         ...params.appConfig.get(),
         spotlightShortcutAccelerator: nextAccelerator,
@@ -181,6 +185,8 @@ export function setupSpotlightWindowManager(params: {
     onTriggered: handleShortcutTriggered,
   })
 
+  let shortcutError: ShortcutFailureReason | '' = shortcutResult.ok ? '' : shortcutResult.reason
+
   if (!shortcutResult.ok) {
     log.warn(`Failed to register Spotlight shortcut: ${shortcutResult.reason}`)
     notify(params.i18n.t('tamagotchi.settings.spotlight.errors.shortcutRegistrationFailed'))
@@ -188,6 +194,7 @@ export function setupSpotlightWindowManager(params: {
 
   return {
     getShortcutAccelerator,
+    getShortcutError: () => shortcutError,
     show,
     updateShortcutAccelerator,
   }

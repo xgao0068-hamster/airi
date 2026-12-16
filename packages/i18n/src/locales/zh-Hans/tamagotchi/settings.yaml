@@ -50,6 +50,7 @@ pages:
       spotlight:
         title: Spotlight 快捷键
         description: 点击快捷键后按下新的快捷键，按 Esc 取消。
+        inactive: 此快捷键没有生效，可能被其他应用或快捷键占用。请录制其他按键。
       push-to-talk:
         title: 按住说话快捷键
         description: 在任意应用中按住此快捷键对 AIRI 说话。点击快捷键后按下新的快捷键，按 Esc 取消。

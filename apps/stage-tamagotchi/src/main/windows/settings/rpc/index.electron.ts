@@ -22,6 +22,7 @@ import {
   electronOpenDevtoolsWindow,
   electronOpenEditor,
   electronOpenSettingsDevtools,
+  electronSpotlightShortcutError,
   electronSpotlightShortcutGet,
   electronSpotlightShortcutSet,
 } from '../../../../shared/eventa'
@@ -50,6 +51,7 @@ export function setupSettingsPageInvokes(params: {
 }) {
   const { context, window } = params
   defineInvokeHandler(context, electronSpotlightShortcutGet, () => params.spotlightWindow.getShortcutAccelerator())
+  defineInvokeHandler(context, electronSpotlightShortcutError, () => params.spotlightWindow.getShortcutError())
   defineInvokeHandler(context, electronSpotlightShortcutSet, (payload) => {
     if (payload?.accelerator === undefined)
       throw new TypeError('electronSpotlightShortcutSet called with invalid payload')

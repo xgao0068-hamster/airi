@@ -12,6 +12,7 @@ import { toast } from 'vue-sonner'
 import PushToTalkShortcut from '../../../components/settings/push-to-talk-shortcut.vue'
 
 import {
+  electronSpotlightShortcutError,
   electronSpotlightShortcutGet,
   electronSpotlightShortcutSet,
 } from '../../../../shared/eventa'
@@ -20,12 +21,14 @@ import { acceleratorFromKeyboardEvent } from '../../../utils/shortcut-recording'
 
 const getShortcut = useElectronEventaInvoke(electronSpotlightShortcutGet)
 const setShortcut = useElectronEventaInvoke(electronSpotlightShortcutSet)
+const getShortcutError = useElectronEventaInvoke(electronSpotlightShortcutError)
 const { trackSettingsChanged } = useAnalytics()
 const { t } = useI18n()
 const tt = (key: string) => t(`tamagotchi.settings.pages.system.window-shortcuts.${key}`)
 
 const accelerator = shallowRef<ShortcutAccelerator>()
 const recording = shallowRef(false)
+const registrationError = shallowRef<ShortcutFailureReason | ''>('')
 
 const shortcutLabel = computed(() => {
   if (recording.value)
@@ -51,6 +54,7 @@ async function saveShortcut(next: ShortcutAccelerator | null) {
       return
     }
     accelerator.value = result.actualAccelerator ?? next ?? accelerator.value
+    registrationError.value = ''
     // Value is intentionally coarse (customized / reset) — the exact key
     // combo is a fingerprinting-adjacent detail no dashboard needs.
     trackSettingsChanged({
@@ -90,6 +94,7 @@ function recordShortcut(event: KeyboardEvent) {
 onMounted(async () => {
   try {
     accelerator.value = await getShortcut()
+    registrationError.value = await getShortcutError()
   }
   catch {
     toast.error(tt('errors.load'))
@@ -133,6 +138,10 @@ onMounted(async () => {
         @click="saveShortcut(null)"
       />
     </div>
+
+    <p v-if="registrationError" role="alert" :class="['text-xs text-red-600 leading-relaxed dark:text-red-400']">
+      {{ tt('spotlight.inactive') }}
+    </p>
   </section>
 
   <PushToTalkShortcut :class="['mt-4']" />

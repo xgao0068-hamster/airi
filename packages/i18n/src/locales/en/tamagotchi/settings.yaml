@@ -50,6 +50,7 @@ pages:
       spotlight:
         title: Spotlight shortcut
         description: Click the shortcut, then press a new shortcut. Press Esc to cancel.
+        inactive: This shortcut is not in effect. Another app or shortcut can hold these keys. Record other keys.
       push-to-talk:
         title: Push to Talk shortcut
         description: Hold this shortcut in any app while you speak to AIRI. Click the shortcut, then press a new shortcut. Press Esc to cancel.

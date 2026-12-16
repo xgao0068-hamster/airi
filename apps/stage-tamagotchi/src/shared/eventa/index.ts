@@ -8,6 +8,7 @@ import type { ServerOptions } from '@proj-airi/server-runtime/server'
 import type {
   ShortcutAccelerator,
   ShortcutBinding,
+  ShortcutFailureReason,
   ShortcutRegistrationResult,
 } from '@proj-airi/stage-shared/global-shortcut'
 import type {
@@ -417,6 +418,8 @@ export const electronSpotlightHide = defineInvokeEventa<void>('eventa:invoke:ele
 export const electronSpotlightShowResultNotification = defineInvokeEventa<void, { body: string }>('eventa:invoke:electron:windows:spotlight:show-result-notification')
 export const electronSpotlightShortcutGet = defineInvokeEventa<ShortcutAccelerator>('eventa:invoke:electron:windows:spotlight:shortcut:get')
 export const electronSpotlightShortcutSet = defineInvokeEventa<ShortcutRegistrationResult, { accelerator: ShortcutAccelerator | null }>('eventa:invoke:electron:windows:spotlight:shortcut:set')
+/** Why the configured Spotlight shortcut is not in effect. An empty string means that it is registered. */
+export const electronSpotlightShortcutError = defineInvokeEventa<ShortcutFailureReason | ''>('eventa:invoke:electron:windows:spotlight:shortcut:error')
 export const electronOpenSettingsDevtools = defineInvokeEventa('eventa:invoke:electron:windows:settings:devtools:open')
 export const electronOpenDevtoolsWindow = defineInvokeEventa<void, { key: string, route?: string, width?: number, height?: number, x?: number, y?: number }>('eventa:invoke:electron:windows:devtools:open')
 
