@@ -47,6 +47,9 @@ packages:
   - apps/**
   - server/**
   - '!**/dist/**'
+  # The Natsume Hammerspoon code has `package.json` files that only set the module type. As workspace packages they
+  # add empty importers to `pnpm-lock.yaml` at each build.
+  - '!integrations/natsume-hammerspoon/**'
 
 overrides:
   # NOTICE:

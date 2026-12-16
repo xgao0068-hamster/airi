@@ -25,20 +25,31 @@ stub() {
 }
 stub uname 'echo Darwin'
 stub security 'echo "  1) ABCDEF \"${STUB_IDENTITY:-Natsume AIRI Local Signing}\"" ; echo "     1 valid identities found"'
-stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; if [ "$1" = -F ] && [ "$4" = electron-builder ]; then mkdir -p "$STUB_APP"; fi'
 stub codesign 'echo "codesign $*" >> "$STUB_LOG"'
 stub ditto 'echo "ditto $*" >> "$STUB_LOG"; mkdir -p "$2"; cp -R "$1/." "$2/"'
 stub pgrep 'exit 1'
 stub open 'echo "open $*" >> "$STUB_LOG"'
 stub plistbuddy 'cat "$(dirname "$3")/bundle-id"'
 export STUB_LOG="$log"
+# What `electron-builder` makes: `<mac.executableName>.app`. Without that field the upstream name `airi` applies.
+# Usage: fake-builder <bundle ID>
+cat >"$T/stubs/fake-builder" <<'STUB'
+#!/bin/sh
+name="$(sed -n "s/^ *executableName: '\([^']*\)'.*/\1/p" apps/stage-tamagotchi/electron-builder.natsume.config.ts)"
+contents="apps/stage-tamagotchi/dist/mac-arm64/${name:-airi}.app/Contents"
+mkdir -p "$contents"
+echo "$1" >"$contents/bundle-id"
+: >"$contents/Info.plist"
+STUB
+chmod +x "$T/stubs/fake-builder"
 
 make_repo() {
   # A fake checkout with the files that build.sh reads.
   rm -rf "$1"
   mkdir -p "$1/scripts/natsume" "$1/apps/stage-tamagotchi"
   cp "$here/build.sh" "$1/scripts/natsume/build.sh"
-  : >"$1/apps/stage-tamagotchi/electron-builder.natsume.config.ts"
+  # The real config: the `electron-builder` stub takes the app name from it.
+  cp "$here/../../apps/stage-tamagotchi/electron-builder.natsume.config.ts" "$1/apps/stage-tamagotchi/"
   printf '{\n  "packageManager": "pnpm@9.9.9"\n}\n' >"$1/package.json"
 }
 make_app() {
@@ -51,7 +62,7 @@ echo "build.sh"
 repo="$T/airi-app-build"
 make_repo "$repo"
 export STUB_APP="$repo/apps/stage-tamagotchi/dist/mac-arm64/NatsumeAIRI.app"
-stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) mkdir -p "$STUB_APP/Contents"; echo dev.natsume.airi > "$STUB_APP/Contents/bundle-id"; : > "$STUB_APP/Contents/Info.plist" ;; esac'
+stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) fake-builder dev.natsume.airi ;; esac'
 
 : >"$log"
 out="$(bash "$repo/scripts/natsume/build.sh" 2>&1)"; code=$?
@@ -80,7 +91,7 @@ cp "$T/security.fast" "$T/stubs/security"
 
 # A machine with no `pnpm` on PATH: the stubs without pnpm, plus the system tools.
 mkdir -p "$T/nopnpm"
-cp "$T/stubs/uname" "$T/stubs/security" "$T/stubs/codesign" "$T/nopnpm/"
+cp "$T/stubs/uname" "$T/stubs/security" "$T/stubs/codesign" "$T/stubs/fake-builder" "$T/nopnpm/"
 cp "$T/stubs/pnpm" "$T/pnpm.stub"
 printf '#!/bin/sh\necho "npm $*" >> "$STUB_LOG"; mkdir -p "$3/node_modules/.bin"; cp "%s" "$3/node_modules/.bin/pnpm"\n' "$T/pnpm.stub" >"$T/nopnpm/npm"
 chmod +x "$T/nopnpm/npm"
@@ -99,10 +110,14 @@ make_repo "$HOME/airi"
 bash "$HOME/airi/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
 ok "refuses to build in the daily code root" '[ $code -eq 1 ] && grep -q "do not build in" "$T/out"'
 
-echo dev.example.wrong >"$STUB_APP/Contents/bundle-id"
-stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) mkdir -p "$STUB_APP/Contents"; echo ai.moeru.airi > "$STUB_APP/Contents/bundle-id"; : > "$STUB_APP/Contents/Info.plist" ;; esac'
+stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) fake-builder ai.moeru.airi ;; esac'
 bash "$repo/scripts/natsume/build.sh" >"$T/out" 2>&1; code=$?
 ok "fails when the bundle ID is the official one" '[ $code -eq 1 ] && grep -q "expected dev.natsume.airi" "$T/out"'
+
+echo "config"
+config="$here/../../apps/stage-tamagotchi/electron-builder.natsume.config.ts"
+ok "signs without the Apple timestamp server" 'grep -q "^ *timestamp: .none.,$" "$config"'
+ok "keeps the Natsume package.json files out of the pnpm workspace" 'grep -q "^  - .!integrations/natsume-hammerspoon/\*\*.$" "$here/../../pnpm-workspace.yaml"'
 
 echo "install.sh"
 app="$T/built/NatsumeAIRI.app"
