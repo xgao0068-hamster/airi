@@ -1,0 +1,106 @@
+import type { LauncherAction, ProcessEntry, SystemCommand } from '../../../../shared/natsume-launcher/types'
+
+import { settingsPaneScheme } from '../../../../shared/natsume-launcher/catalog'
+
+export interface ExecuteOps {
+  /** Resolves to an empty string on success, as Electron `shell.openPath` does. */
+  openPath: (path: string) => Promise<string>
+  reveal: (path: string) => void
+  openUrl: (url: string) => Promise<void>
+  copy: (text: string) => void
+  copyClipboard: (id: string) => Promise<void>
+  /** Runs a program with an argument list. No shell reads the arguments. */
+  run: (file: string, args: string[]) => Promise<string>
+  processes: () => Promise<ProcessEntry[]>
+  kill: (pid: number) => void
+  keepAwake: (on: boolean) => void
+}
+
+const URL_PROTOCOLS = ['http:', 'https:', settingsPaneScheme]
+// The companion app of the character stays open when the user quits all apps.
+const KEPT_APPS = ['Finder', 'Hammerspoon']
+const osascript = '/usr/bin/osascript'
+
+async function quitApp(ops: ExecuteOps, path: string): Promise<void> {
+  // The quit event lets the app ask to save. The path goes in as an argument, not as script text.
+  await ops.run(osascript, ['-e', 'on run argv', '-e', 'tell application (item 1 of argv) to quit', '-e', 'end run', path])
+}
+
+async function quitApps(ops: ExecuteOps, keepFront: boolean): Promise<void> {
+  const front = keepFront
+    ? (await ops.run(osascript, ['-e', 'tell application "System Events" to get POSIX path of (application file of first process whose frontmost is true)'])).trim().replace(/\/$/, '')
+    : ''
+  const targets = (await ops.processes()).filter(entry => !KEPT_APPS.includes(entry.name) && entry.path !== front)
+  // One app that refuses must not stop the others.
+  await Promise.allSettled(targets.map(entry => quitApp(ops, entry.path)))
+}
+
+async function runSystem(ops: ExecuteOps, command: SystemCommand): Promise<void> {
+  const script = async (...lines: string[]) => {
+    await ops.run(osascript, lines.flatMap(line => ['-e', line]))
+  }
+  const commands: Record<SystemCommand, () => Promise<void> | void> = {
+    lock: () => script('tell application "System Events" to keystroke "q" using {control down, command down}'),
+    sleep: async () => {
+      await ops.run('/usr/bin/pmset', ['sleepnow'])
+    },
+    displaySleep: async () => {
+      await ops.run('/usr/bin/pmset', ['displaysleepnow'])
+    },
+    emptyTrash: () => script('tell application "Finder" to empty trash'),
+    openTrash: () => script('tell application "Finder" to open trash', 'tell application "Finder" to activate'),
+    eject: () => script('tell application "Finder" to eject (every disk whose ejectable is true)'),
+    hideOthers: () => script('tell application "System Events" to set visible of (every process whose visible is true and frontmost is false) to false'),
+    quitAll: () => quitApps(ops, false),
+    quitOthers: () => quitApps(ops, true),
+    keepAwake: () => ops.keepAwake(true),
+    stopAwake: () => ops.keepAwake(false),
+  }
+  await commands[command]()
+}
+
+/** Runs one action that the user selected. It runs on this machine, and no model sees it. */
+export async function executeAction(action: LauncherAction, ops: ExecuteOps): Promise<void> {
+  switch (action.type) {
+    case 'openApp':
+    case 'openPath': {
+      if (!action.path.startsWith('/'))
+        throw new Error('The path must be absolute')
+      const problem = await ops.openPath(action.path)
+      if (problem)
+        throw new Error(problem)
+      return
+    }
+    case 'reveal':
+      ops.reveal(action.path)
+      return
+    case 'openUrl': {
+      if (!URL_PROTOCOLS.includes(new URL(action.url).protocol))
+        throw new Error('The URL protocol is not allowed')
+      await ops.openUrl(action.url)
+      return
+    }
+    case 'copy':
+      ops.copy(action.text)
+      return
+    case 'copyClipboard':
+      await ops.copyClipboard(action.id)
+      return
+    case 'runShortcut':
+      await ops.run('/usr/bin/shortcuts', ['run', action.name])
+      return
+    case 'quitProcess': {
+      // A process ID can go to another program after the list was read, so it must still be the same app.
+      const running = (await ops.processes()).some(entry => entry.pid === action.pid && entry.path === action.path)
+      if (!running)
+        return
+      if (action.force)
+        ops.kill(action.pid)
+      else
+        await quitApp(ops, action.path)
+      return
+    }
+    case 'system':
+      await runSystem(ops, action.command)
+  }
+}

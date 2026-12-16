@@ -1,0 +1,63 @@
+placeholder: Search apps, or type "f " for files
+searching: Searching…
+noMatch: No match
+confirmAgain: 'Press Return again: {title}'
+open: Open {target}
+webSearch: Search the web for "{query}"
+hints:
+  main: Return to open · Command Return to show in Finder · Command C to copy · Esc to close
+  processes: Return to quit · Option Command Return to force quit · Esc to go back
+errors:
+  shortcutFailed: The launcher shortcut did not register.
+  actionFailed: The launcher action failed.
+kinds:
+  quick: Quick command
+  url: Address
+  calc: Calculator
+  app: App
+  pane: System Settings
+  command: Command
+  shortcut: Shortcut
+  web: Web
+  file: File
+  folder: Folder
+  process: Running app
+  clipboard: Clipboard
+commands:
+  lock: Lock screen
+  sleep: Sleep
+  displaySleep: Turn display off
+  emptyTrash: Empty Trash
+  openTrash: Open Trash
+  eject: Eject all disks
+  hideOthers: Hide other apps
+  quitAll: Quit all apps
+  quitOthers: Quit other apps
+  keepAwake: Keep awake
+  stopAwake: Stop keeping awake
+  downloads: Latest downloads
+  files: Search files
+  procs: Quit a running app
+  clipboard: Clipboard history
+panes:
+  bluetooth: Bluetooth
+  wifi: Wi-Fi
+  network: Network
+  displays: Displays
+  sound: Sound
+  keyboard: Keyboard
+  trackpad: Trackpad
+  mouse: Mouse
+  accessibility: Accessibility
+  privacy: Privacy & Security
+  notifications: Notifications
+  focus: Focus
+  battery: Battery
+  desktop: Desktop & Dock
+  wallpaper: Wallpaper
+  menuBar: Menu Bar
+  softwareUpdate: Software Update
+  storage: Storage
+  loginItems: Login Items
+  users: Users & Groups
+  dateTime: Date & Time

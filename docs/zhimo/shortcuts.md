@@ -8,6 +8,7 @@ It changes no setting. The switch below starts only after PRO-838 passes every d
 | Entry | Keys | Owner | Where the keys are set |
 | --- | --- | --- | --- |
 | Launcher | ⌘Space (the other choice is ⌥Space) | Hammerspoon plugin `launcher` | `launcher.hotkey` in the shared `settings.json` |
+| NatsumeAIRI launcher (off by default) | Ctrl+Alt+Shift+L when on | NatsumeAIRI | `natsume-launcher-config.json` |
 | Ask by voice | Hold right ⌘ | Hammerspoon plugin `natsume-ask` | In the plugin code |
 | Answer of a free question | Same key | DeepSeek, or NatsumeAIRI if the question bridge is on | See the integration README |
 | Voice command | Hold right ⌥ | Hammerspoon plugin `natsume-listen` | In the plugin code |
@@ -60,13 +61,24 @@ Do this for one entry at a time. The old keys go first, because two owners of on
 
 ### Launcher
 
-Not possible yet. NatsumeAIRI has no launcher window that replaces the Hammerspoon launcher. Spotlight is a chat input.
+NatsumeAIRI has its own launcher window. It is off until you turn it on. See [launcher.md](launcher.md) for the config, the gaps, and the test run.
+Do not move ⌘Space for daily use before the gaps that you use are closed.
 `launcher.hotkey` is in the shared settings, so one change reaches every Mac that syncs them.
 
-1. Snapshot: write down `launcher.hotkey`. Copy `app-options.json` from the NatsumeAIRI data directory.
-2. Unbind the old key: in the Natsume settings panel, set the launcher key to ⌥Space. Check that ⌘Space no longer opens the launcher.
-3. Bind the new entry: record ⌘Space for the new AIRI launcher. Check that it opens once, takes focus, and survives a restart.
-4. If a step fails, remove the new binding first. Then set the launcher key back to ⌘Space and press it.
+1. In the Natsume settings panel, set the launcher key to ⌥Space. Check that ⌘Space no longer opens the launcher.
+2. Run the NatsumeAIRI app. Then run the switch command:
+
+   ```sh
+   python3 -I -B scripts/natsume/launcher-handoff.py switch --data-dir "<NatsumeAIRI data directory>" \
+     --settings "$(hs -c 'return require("core.paths").settings')"
+   ```
+
+3. Check that ⌘Space opens the new launcher once, that it takes focus, and that it survives a restart.
+4. To go back, run the rollback command. After it prints the old key, set that key in the settings panel:
+
+   ```sh
+   python3 -I -B scripts/natsume/launcher-handoff.py rollback --data-dir "<NatsumeAIRI data directory>"
+   ```
 
 ### Voice keys
 

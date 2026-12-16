@@ -1,0 +1,45 @@
+import type { ExecuteOps } from './execute'
+
+import { describe, expect, it, vi } from 'vitest'
+
+import { executeAction } from './execute'
+
+function fakeOps() {
+  return {
+    openPath: vi.fn<ExecuteOps['openPath']>(async () => ''),
+    reveal: vi.fn<ExecuteOps['reveal']>(),
+    openUrl: vi.fn<ExecuteOps['openUrl']>(async () => {}),
+    copy: vi.fn<ExecuteOps['copy']>(),
+    copyClipboard: vi.fn<ExecuteOps['copyClipboard']>(async () => {}),
+    run: vi.fn<ExecuteOps['run']>(async () => ''),
+    processes: vi.fn<ExecuteOps['processes']>(async () => [{ pid: 7, name: 'Sample', path: '/Applications/Sample.app', memory: 1 }]),
+    kill: vi.fn<ExecuteOps['kill']>(),
+    keepAwake: vi.fn<ExecuteOps['keepAwake']>(),
+  }
+}
+
+describe('launcher actions', () => {
+  it.each(['file:///etc/hosts', 'javascript:alert(1)'])('refuses to open %s', async (url) => {
+    const ops = fakeOps()
+
+    await expect(executeAction({ type: 'openUrl', url }, ops)).rejects.toThrow()
+    expect(ops.openUrl).not.toHaveBeenCalled()
+  })
+
+  it('asks an app to quit with its path as an argument', async () => {
+    const ops = fakeOps()
+
+    await executeAction({ type: 'quitProcess', pid: 7, path: '/Applications/Sample.app', force: false }, ops)
+
+    expect(ops.run.mock.calls[0][1].at(-1)).toBe('/Applications/Sample.app')
+    expect(ops.kill).not.toHaveBeenCalled()
+  })
+
+  it('does not kill a process ID that now belongs to another app', async () => {
+    const ops = fakeOps()
+
+    await executeAction({ type: 'quitProcess', pid: 7, path: '/Applications/Other.app', force: true }, ops)
+
+    expect(ops.kill).not.toHaveBeenCalled()
+  })
+})
