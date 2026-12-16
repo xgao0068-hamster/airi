@@ -18,5 +18,6 @@
   { "name": "natsume-roam", "enabled": true },
   { "name": "natsume-desktop", "enabled": true },
   { "name": "natsume-settings", "enabled": true, "core": true },
-  { "name": "menuclock", "enabled": true }
+  { "name": "menuclock", "enabled": true },
+  { "name": "natsume-airi", "enabled": true }
 ]

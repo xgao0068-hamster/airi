@@ -70,6 +70,7 @@ import { setupSherpawModelAssetsProtocol } from './services/electron/bundled-she
 import { setupGlobalShortcutService } from './services/electron/global-shortcut'
 import { setupPermissionHandlers } from './services/electron/media-permissions'
 import { setupSherpawModelAssets } from './services/electron/sherpaw-model-assets'
+import { setupNatsumeReplyBubble } from './services/natsume'
 import { setupTray } from './tray'
 import { setupAboutWindowReusable } from './windows/about'
 import { setupAnnouncementsWindowReusable } from './windows/announcements'
@@ -439,6 +440,14 @@ app.whenReady().then(async () => {
         return service.dispose()
       })
       return service
+    },
+  })
+
+  injeca.provide('services:natsume-reply-bubble', {
+    build: async ({ on }) => {
+      const bubble = await setupNatsumeReplyBubble({ context: createContext(ipcMain).context, userDataPath: app.getPath('userData') })
+      on('stop', () => bubble.close())
+      return bubble
     },
   })
 
