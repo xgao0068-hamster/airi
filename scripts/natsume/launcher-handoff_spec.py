@@ -19,26 +19,39 @@ PID = 4321
 class FakeApp:
     """Stands in for the app: it reads the config on each tick and writes the status, as the app does."""
 
-    def __init__(self, data_dir, result="registered", alive=True):
+    def __init__(self, data_dir, result="registered", alive=True, held=None, hangs_after=None, exits_on_off=False):
         self.data_dir = data_dir
         self.result = result
         self.alive = alive
+        # The earlier shortcut that the app keeps after a failed change.
+        self.held = held
+        # The app hangs after it writes this state: it stays alive and writes nothing more.
+        self.hangs_after = hangs_after
+        # The app exits when it reads the request to turn off, before it writes `off`.
+        self.exits_on_off = exits_on_off
+        self.hung = False
         self.events = []
 
     def sleep(self, _seconds):
-        if not self.alive:
+        if not self.alive or self.hung:
             return
         config = handoff.read_json(os.path.join(self.data_dir, handoff.CONFIG)) or {}
+        if not config.get("enabled") and self.exits_on_off:
+            self.alive = False
+            return
         if not config.get("enabled"):
             status = {"state": "off", "pid": PID}
         elif self.result == "registered":
             status = {"state": "registered", "shortcut": config["shortcut"], "pid": PID}
         else:
             status = {"state": "failed", "shortcut": config["shortcut"], "reason": "conflict", "pid": PID}
+            if self.held:
+                status["held"] = self.held
         path = os.path.join(self.data_dir, handoff.STATUS)
         if handoff.read_json(path) != status:
             self.events.append(status["state"])
             handoff.write_json(path, status)
+            self.hung = status["state"] == self.hangs_after
 
     def running(self, pid):
         return self.alive and pid == PID
@@ -60,6 +73,15 @@ class HandoffTest(unittest.TestCase):
 
     def config(self):
         return handoff.read_json(os.path.join(self.data_dir, handoff.CONFIG))
+
+    def write_failed_status(self):
+        """Leaves the files of an earlier switch that the app refused and that nobody turned off."""
+        handoff.write_json(os.path.join(self.data_dir, handoff.CONFIG), {"enabled": True, "shortcut": "Cmd+Space"})
+        handoff.write_json(os.path.join(self.data_dir, handoff.STATUS),
+                           {"state": "failed", "shortcut": "Cmd+Space", "reason": "conflict", "pid": PID})
+
+    def note(self):
+        return handoff.read_json(os.path.join(self.data_dir, handoff.NOTE))
 
     def switch(self, app, shortcut="Cmd+Space"):
         handoff.switch(self.data_dir, self.settings, shortcut, sleep=app.sleep, running=app.running, out=self.messages.append)
@@ -90,6 +112,39 @@ class HandoffTest(unittest.TestCase):
             self.switch(app)
         self.assertFalse(self.config()["enabled"])
         self.assertEqual(app.events, ["failed", "off"])
+
+    def test_failed_switch_waits_until_the_app_releases_the_earlier_key(self):
+        app = FakeApp(self.data_dir, result="failed", held="Ctrl+Alt+Shift+L")
+        with self.assertRaisesRegex(handoff.Refused, "holds no key.*back to Cmd\\+Space"):
+            self.switch(app)
+        self.assertEqual(app.events, ["failed", "off"])
+
+    def test_failed_switch_keeps_the_old_key_back_while_the_app_does_not_confirm(self):
+        app = FakeApp(self.data_dir, result="failed", hangs_after="failed")
+        with self.assertRaisesRegex(handoff.Refused, "can still hold Cmd\\+Space"):
+            self.switch(app)
+        self.assertEqual(app.events, ["failed"])
+        self.assertEqual(self.note(), {"oldKey": "Cmd+Space"})
+
+    def test_failed_switch_counts_a_stopped_app_as_released(self):
+        app = FakeApp(self.data_dir, result="failed", exits_on_off=True)
+        with self.assertRaisesRegex(handoff.Refused, "holds no key"):
+            self.switch(app)
+        self.assertEqual(app.events, ["failed"])
+        self.assertIsNone(self.note())
+
+    def test_switch_does_not_take_an_old_failed_status_as_the_answer(self):
+        self.write_failed_status()
+        app = FakeApp(self.data_dir)
+        self.switch(app)
+        self.assertEqual(app.events, ["off", "registered"])
+
+    def test_rollback_does_not_take_a_failed_status_as_released(self):
+        self.write_failed_status()
+        with self.assertRaises(handoff.Refused):
+            handoff.rollback(self.data_dir, sleep=lambda _seconds: None, running=FakeApp(self.data_dir).running,
+                             out=self.messages.append)
+        self.assertEqual(self.messages, [])
 
     def test_a_failed_switch_leaves_no_old_key_for_a_later_rollback(self):
         with self.assertRaises(handoff.Refused):
