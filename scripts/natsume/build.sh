@@ -10,7 +10,13 @@
 # When `pnpm` is not on PATH, the script uses the one in `<checkout>-tools`, for example `~/airi-app-build-tools`.
 # If that directory has none, it installs the version that `package.json` declares there. It installs nothing globally.
 #
-# Usage: build.sh [--skip-install]
+# The Turbo cache goes to `<checkout>/.turbo/cache`, unless `TURBO_CACHE_DIR` is set.
+# Before the Electron build, it checks the pinned models of `build-models.txt` in `<checkout>/.cache`.
+# A cached file with a wrong SHA-256 is removed. The build downloads each missing file.
+#
+# Usage: build.sh [--skip-install] [--model-cache <dir>]
+#   --model-cache <dir>  copy missing models from the `.cache` directory of another checkout, after a SHA-256 check
+# Environment: `HF_ENDPOINT` names a model mirror. With `HTTPS_PROXY`, the Electron build sets `NODE_USE_ENV_PROXY=1`.
 # Output: apps/stage-tamagotchi/dist/mac-<arch>/NatsumeAIRI.app (the path is printed on the last line)
 # Exit code: 0 on success, 1 for a failure, 2 for a usage error.
 set -euo pipefail
@@ -24,9 +30,14 @@ identity="${NATSUME_SIGN_IDENTITY:-Natsume AIRI Local Signing}"
 app_id=dev.natsume.airi
 
 skip_install=0
+model_cache=
 while [ $# -gt 0 ]; do
   case "$1" in
     --skip-install) skip_install=1; shift ;;
+    --model-cache)
+      [ -n "${2:-}" ] || { echo "--model-cache needs a directory" >&2; exit 2; }
+      model_cache="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "build: no such model cache directory: $2" >&2; exit 2; }
+      shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -59,11 +70,68 @@ step() {
   shift
   local start=$SECONDS
   echo "build: $label"
-  "$@"
+  # A caller with `||` turns off `set -e` here, so return the failure explicitly.
+  "$@" || return
   echo "build: $label took $((SECONDS - start)) s"
 }
 
+manifest="$here/build-models.txt"
+endpoint="${HF_ENDPOINT:-https://huggingface.co}"
+while [ "${endpoint%/}" != "$endpoint" ]; do endpoint="${endpoint%/}"; done
+
+# Usage: has_hash <file> <sha256>
+has_hash() {
+  local sum
+  [ -f "$1" ] || return 1
+  sum="$(shasum -a 256 "$1")" || return 1
+  [ "${sum%% *}" = "$2" ]
+}
+
+# Checks the pinned models in the checkout cache, and fills gaps from `--model-cache`.
+prepare_models() {
+  local id revision file sha path target
+  while read -r id revision file sha <&3; do
+    case "$id" in ''|'#'*) continue ;; esac
+    path="sherpaw/$id/$revision/$file"
+    target="$repo/.cache/$path"
+    if has_hash "$target" "$sha"; then
+      echo "build: model $id@$revision $file: verified cache $target"
+      continue
+    fi
+    # The download step trusts any file that exists, so a wrong one must go.
+    if [ -e "$target" ]; then
+      rm -f "$target"
+      echo "build: model $id@$revision $file: wrong SHA-256, removed $target"
+    fi
+    if [ -n "$model_cache" ]; then
+      if has_hash "$model_cache/$path" "$sha"; then
+        mkdir -p "$(dirname "$target")"
+        cp "$model_cache/$path" "$target"
+        echo "build: model $id@$revision $file: verified copy from $model_cache/$path"
+        continue
+      fi
+      echo "build: model $id@$revision $file: no verified copy at $model_cache/$path"
+    fi
+    echo "build: model $id@$revision $file: will download from $endpoint/moeru-ai/$id/resolve/$revision/install/bin/wasm/$file"
+  done 3<"$manifest"
+}
+
+# Prints each pinned model that has no verified file in the checkout cache. Returns 1 when there is one.
+check_models() {
+  local id revision file sha bad=0
+  while read -r id revision file sha <&3; do
+    case "$id" in ''|'#'*) continue ;; esac
+    if ! has_hash "$repo/.cache/sherpaw/$id/$revision/$file" "$sha"; then
+      echo "build: model $id@$revision $file: no verified file at $repo/.cache/sherpaw/$id/$revision/$file" >&2
+      bad=1
+    fi
+  done 3<"$manifest"
+  return "$bad"
+}
+
 cd "$repo"
+export TURBO_CACHE_DIR="${TURBO_CACHE_DIR:-$repo/.turbo/cache}"
+echo "build: Turbo cache $TURBO_CACHE_DIR"
 total_start=$SECONDS
 if ! command -v pnpm >/dev/null 2>&1; then
   tools="$repo-tools"
@@ -82,7 +150,37 @@ if [ "$skip_install" -eq 0 ]; then
   step "install dependencies" pnpm install --frozen-lockfile
 fi
 step "build workspace packages" pnpm build:packages
-step "build the Electron app" pnpm -F @proj-airi/stage-tamagotchi build
+prepare_models
+
+# Node `fetch` downloads the models, and it ignores the proxy variables unless `NODE_USE_ENV_PROXY` is set.
+# Node 22.21, 24, and later read it. Print only whether a variable is set, because a proxy URL can hold a password.
+app_env=(env)
+proxy_state=
+usable_proxy=1
+for name in HTTPS_PROXY https_proxy HTTP_PROXY http_proxy; do
+  [ -n "${!name:-}" ] || continue
+  proxy_state="$proxy_state $name"
+  case "${!name}" in http://*|https://*) ;; *) usable_proxy=0 ;; esac
+done
+if [ -n "${HTTPS_PROXY:-}${https_proxy:-}" ] && [ "$usable_proxy" -eq 1 ] && [ -z "${NODE_USE_ENV_PROXY:-}" ]; then
+  app_env+=(NODE_USE_ENV_PROXY=1)
+fi
+echo "build: proxy variables set:${proxy_state:- none}, node $(node --version 2>/dev/null || echo unknown)"
+
+if ! step "build the Electron app" "${app_env[@]}" pnpm -F @proj-airi/stage-tamagotchi build; then
+  echo "build: the Electron app build failed" >&2
+  if check_models; then
+    echo "build: all pinned models are verified in $repo/.cache, so the failure is not a model download" >&2
+  else
+    echo "build: to retry the download, run: $here/build.sh --skip-install" >&2
+    echo "build: to retry from a cache, run: $here/build.sh --skip-install --model-cache <another checkout>/.cache" >&2
+  fi
+  exit 1
+fi
+if ! check_models; then
+  echo "build: the build passed, but the pinned models do not match $manifest" >&2
+  exit 1
+fi
 step "package and sign" pnpm -F @proj-airi/stage-tamagotchi exec electron-builder \
   --config electron-builder.natsume.config.ts --mac dir "-c.appId=$app_id"
 echo "build: total $((SECONDS - total_start)) s"
