@@ -119,7 +119,8 @@ def switch(data_dir, settings_path, shortcut, sleep=time.sleep, running=alive, o
         status = None
     # The note keeps the key that the old launcher had before the first switch.
     note = os.path.join(data_dir, NOTE)
-    if read_json(note) is None:
+    first = read_json(note) is None
+    if first:
         write_json(note, {"oldKey": shortcut})
 
     set_launcher(data_dir, enabled=True, shortcut=shortcut)
@@ -133,6 +134,9 @@ def switch(data_dir, settings_path, shortcut, sleep=time.sleep, running=alive, o
         return
     reason = result.get("reason", "unknown") if result else "no answer, so check that NatsumeAIRI runs"
     freed = release(data_dir, sleep, running)
+    # A switch that took no key must not name an old key to a later rollback.
+    if first and freed:
+        os.remove(note)
     hint = "The new launcher is off." if freed else "The new launcher did not confirm that it is off. Quit NatsumeAIRI."
     raise Refused(f"NatsumeAIRI did not take {shortcut}: {reason}. {hint}")
 

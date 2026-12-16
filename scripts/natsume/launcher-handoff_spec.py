@@ -91,6 +91,14 @@ class HandoffTest(unittest.TestCase):
         self.assertFalse(self.config()["enabled"])
         self.assertEqual(app.events, ["failed", "off"])
 
+    def test_a_failed_switch_leaves_no_old_key_for_a_later_rollback(self):
+        with self.assertRaises(handoff.Refused):
+            self.switch(FakeApp(self.data_dir, result="failed"))
+        app = FakeApp(self.data_dir)
+        self.switch(app, "Ctrl+Space")
+        self.rollback(app)
+        self.assertIn("Ctrl+Space", self.messages[-1])
+
     def test_switch_without_a_running_app_leaves_the_new_launcher_off(self):
         with self.assertRaises(handoff.Refused):
             self.switch(FakeApp(self.data_dir, alive=False))
