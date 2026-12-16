@@ -36,7 +36,7 @@ Lua 发送 `feedbackTable` 前去掉 JSON 原文的换行符，再拼成一行 `
 
 ### 渲染器 → Lua
 
-外壳原样转发 `ready {box, gap}`、`bubble {w, h}`、`line`、`settled`、`pos`、`walk`、`tap {y}`、`doubleTap`、`rightClick {y, screen, button}`、`scale {step}`、`down`、`engine`、`edge`、`sit` 和 `lead`。状态改变时发送 `state {state, target, stage, sessionTurn, bubble, reduceMotion}`。轮盘使用按下时的全局屏幕点 `screen: [x, y]`，`button` 是 `right` 或 Control+左键的 `left`。渲染器自身回报 `ready {images}`、`metrics`、`warn`、`error` 和 `status {interface, window, …}`。人物像素的命中变化会发 `hover {on}`，实际可见性变化会发 `presentation {visible, window}`。`window` 是面板的系统窗口号（NSWindow.windowNumber，Mac 以外是 null），Lua 拿它查 `hs.spaces.windowSpaces`，知道她在哪个桌面（#152）。Lua 用命中和可见性控制悬停反馈。
+外壳原样转发 `ready {box, gap}`、`bubble {w, h}`、`line`、`settled`、`pos`、`walk`、`tap {y}`、`doubleTap`、`rightClick {y, screen, button}`、`scale {step}`、`down`、`engine`、`edge`、`sit` 和 `lead`。左键在人物身上按下后，松开时（不管松在哪）渲染器自己回 `up {screen: [x, y]}`；`status` 回报带 `pointerUp: true` 表示有这条（PRO-851）。没有自己监听鼠标的宿主靠它结束拖动。状态改变时发送 `state {state, target, stage, sessionTurn, bubble, reduceMotion}`。轮盘使用按下时的全局屏幕点 `screen: [x, y]`，`button` 是 `right` 或 Control+左键的 `left`。渲染器自身回报 `ready {images}`、`metrics`、`warn`、`error` 和 `status {interface, window, …}`。人物像素的命中变化会发 `hover {on}`，实际可见性变化会发 `presentation {visible, window}`。`window` 是面板的系统窗口号（NSWindow.windowNumber，Mac 以外是 null），Lua 拿它查 `hs.spaces.windowSpaces`，知道她在哪个桌面（#152）。Lua 用命中和可见性控制悬停反馈。
 
 ### 渲染器怎么画、怎么判（实现约定）
 

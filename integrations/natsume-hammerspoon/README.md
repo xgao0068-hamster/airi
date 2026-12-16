@@ -24,6 +24,9 @@ The rollback keeps copies of the newer settings in the switch history directory.
 
 ## NatsumeAIRI reply bubble
 
+If the built-in renderer host of NatsumeAIRI is on, the reply shows only on its character, and this socket does not open.
+See `apps/stage-tamagotchi/src/main/services/natsume/renderer-host/README.md`.
+
 The `natsume-airi` plugin shows the final reply of a message that you send in NatsumeAIRI on the Natsume bubble.
 The mouth moves and no voice plays. The reply is cut to 200 characters. It is off until you turn on both sides.
 A reply that arrives while Natsume is hidden is dropped, and it does not show later.

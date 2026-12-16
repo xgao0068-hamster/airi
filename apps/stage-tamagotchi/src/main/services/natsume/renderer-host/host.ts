@@ -1,11 +1,14 @@
 import type { InferOutput } from 'valibot'
 
+import type { ScreenRuntime } from './character'
 import type { RendererLaunch } from './config'
 
 import { join } from 'node:path'
 
 import { errorMessageFrom } from '@moeru/std'
-import { array, looseObject, number, optional, parse, safeParse, string } from 'valibot'
+import { array, boolean, looseObject, number, optional, parse, safeParse, string, tuple } from 'valibot'
+
+import { NatsumeCharacter } from './character'
 
 /** Version of `engine/render-protocol.md` that this host speaks. */
 const PROTOCOL_VERSION = 2
@@ -18,6 +21,9 @@ const SIGNAL_TIMEOUT_MS = 1_000
 // The shortest idle delay of `natsume.lua`.
 const IDLE_DELAY_MS = 30_000
 
+// The enabled list of the Natsume install names its interactions in Chinese. This one is "lead the pointer".
+const LEAD_INTERACTION = '牵光标'
+
 const names = optional(array(string()), [])
 const enabledListSchema = looseObject({ actions: names, poses: names, interactions: names })
 
@@ -27,6 +33,13 @@ const rendererMessageSchema = looseObject({
   state: optional(string()),
   why: optional(string()),
   box: optional(looseObject({ w: number(), h: number() })),
+  gap: optional(number()),
+  pointerUp: optional(boolean()),
+  screen: optional(tuple([number(), number()])),
+  offset: optional(tuple([number(), number()])),
+  w: optional(number()),
+  h: optional(number()),
+  text: optional(string()),
 })
 
 export interface RendererProcess {
@@ -43,8 +56,8 @@ export interface RendererSocket {
   onClose: (listener: () => void) => void
 }
 
-/** The process, socket, file, and display boundary of the host. */
-export interface RendererRuntime {
+/** The process, socket, file, pointer, and display boundary of the host. */
+export interface RendererRuntime extends ScreenRuntime {
   readText: (path: string) => Promise<string>
   /** Creates a new private directory. Only this launch uses it. */
   createSocketDirectory: () => Promise<string>
@@ -52,8 +65,6 @@ export interface RendererRuntime {
   spawn: (binaryPath: string, args: string[]) => RendererProcess
   socketExists: (path: string) => boolean
   connect: (path: string) => Promise<RendererSocket>
-  /** Work area of the primary display, in points. */
-  workArea: () => { x: number, y: number, width: number, height: number }
 }
 
 interface Session {
@@ -65,7 +76,9 @@ interface Session {
   socket?: RendererSocket
   buffer: string
   compatible: boolean
-  box?: { w: number, h: number }
+  canLead: boolean
+  reportsRelease: boolean
+  character?: NatsumeCharacter
   engineReady: boolean
   timers: Set<ReturnType<typeof setTimeout>>
   settle: (error?: Error) => void
@@ -103,6 +116,8 @@ export class NatsumeRendererHost {
         processEnded: false,
         buffer: '',
         compatible: false,
+        canLead: false,
+        reportsRelease: false,
         engineReady: false,
         timers: new Set(),
         settle: error => error ? reject(error) : resolve(),
@@ -112,6 +127,16 @@ export class NatsumeRendererHost {
     })
   }
 
+  /**
+   * Shows one reply in the bubble of the character. A reply that arrives before the character
+   * is ready, or after a stop, is dropped, so it never shows late.
+   */
+  showReply(text: string) {
+    const session = this.session
+    if (session?.engineReady && !session.closing)
+      session.character?.say(text)
+  }
+
   stop(): Promise<void> {
     return this.session ? this.close(this.session, 'The renderer host stopped') : Promise.resolve()
   }
@@ -119,6 +144,7 @@ export class NatsumeRendererHost {
   private async launch(session: Session) {
     const enabled = parse(enabledListSchema, JSON.parse(await this.runtime.readText(session.launch.enabledListPath)))
     const feedbackTable: unknown = JSON.parse(await this.runtime.readText(session.launch.feedbackTablePath))
+    session.canLead = enabled.interactions.includes(LEAD_INTERACTION)
     session.install = JSON.stringify({
       type: 'install',
       enabled: { actions: enabled.actions, poses: enabled.poses, interactions: enabled.interactions },
@@ -212,6 +238,9 @@ export class NatsumeRendererHost {
         return this.fail(session, 'The renderer has a different protocol version. Build the renderer again.')
 
       session.compatible = true
+      session.reportsRelease = message.pointerUp === true
+      if (!session.reportsRelease)
+        this.log('The renderer does not report button releases, so drag is off. Build the renderer again.')
       this.send(session, { type: 'load', pack: session.launch.packPath, shell: session.launch.shellPath })
       session.socket?.write(`${session.install}\n`)
       return
@@ -219,8 +248,7 @@ export class NatsumeRendererHost {
 
     // The renderer also sends a `ready` with an image count. Only the shell `ready` has a box.
     if (message.type === 'ready' && message.box) {
-      session.box = message.box
-      this.show(session, message.box)
+      this.show(session, message.box, message.gap)
       this.finishStart(session)
     }
     else if (message.type === 'engine' && message.state === 'ready') {
@@ -232,25 +260,30 @@ export class NatsumeRendererHost {
     else if (message.type === 'engine' && message.state === 'failed') {
       this.fail(session, `The action engine failed: ${message.why}`)
     }
+    else {
+      session.character?.receive(message)
+    }
   }
 
   /** Puts the character on screen. Without a `window` message the renderer shows nothing. */
-  private show(session: Session, box: { w: number, h: number }) {
+  private show(session: Session, box: { w: number, h: number }, gap = 8) {
     const { scale, level, position } = session.launch
-    const area = this.runtime.workArea()
-    const w = Math.ceil(box.w * scale)
-    const h = Math.ceil(box.h * scale)
-    const x = position?.x ?? area.x + 40
-    const y = position?.y ?? area.y + area.height - h
-
-    this.send(session, { type: 'natsume', fn: 'setScale', arg: { k: scale } })
-    this.send(session, { type: 'natsume', fn: 'world', arg: { w: area.width / scale, x: (x - area.x) / scale } })
-    this.send(session, { type: 'window', x, y, w, h, level })
-    this.send(session, { type: 'show' })
+    session.character?.dispose()
+    session.character = new NatsumeCharacter({
+      screen: this.runtime,
+      send: message => this.send(session, message),
+      scale,
+      level,
+      position,
+      box,
+      gap,
+      canLead: session.canLead,
+      reportsRelease: session.reportsRelease,
+    })
   }
 
   private finishStart(session: Session) {
-    if (!session.box || !session.engineReady)
+    if (!session.character || !session.engineReady)
       return
 
     this.clearTimers(session)
@@ -276,6 +309,7 @@ export class NatsumeRendererHost {
       return session.closing
 
     this.clearTimers(session)
+    session.character?.dispose()
     // Has no effect when the start already resolved.
     session.settle(new Error(reason))
     session.closing = this.release(session)

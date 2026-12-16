@@ -24,7 +24,10 @@ const rendererHostConfigSchema = variant('enabled', [
     scale: optional(pipe(number(), finite(), gtValue(0)), 2),
     /** Window level. The default, 3, is the macOS floating level, above normal windows. */
     level: optional(pipe(number(), integer()), 3),
-    /** Top-left corner of the window, in points from the top-left of the primary display. */
+    /**
+     * Where the character starts, in points from the top-left of the primary display. It selects the display
+     * and the left edge. The character always stands on the bottom edge of the work area.
+     */
     position: optional(object({ x: coordinate, y: coordinate })),
   }),
 ])
