@@ -43,6 +43,11 @@ export default {
     // that are signed by a different identity.
     hardenedRuntime: false,
     notarize: false,
-    executableName: 'natsume-airi',
+    // A local self-signed build needs no trusted timestamp. The default makes `codesign` call a network server,
+    // and the build stops when that call fails.
+    timestamp: 'none',
+    // electron-builder names the `.app` directory and its main binary from this field, not from `productName`.
+    // `build.sh` and `install.sh` expect `NatsumeAIRI.app`.
+    executableName: 'NatsumeAIRI',
   },
 } satisfies Configuration

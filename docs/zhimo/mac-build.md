@@ -23,9 +23,9 @@ macOS keeps the Accessibility, Microphone, and Screen Recording grants by the co
 
 The certificate and its password stay in the keychain of the Mac. They never enter the repository, a card, or a PR.
 
-## No update, no notarization
+## No update, no notarization, no timestamp
 
-The Natsume config sets `publish` to `null`, `notarize` to `false`, and `hardenedRuntime` to `false`. The app has no update feed.
+The Natsume config sets `publish` to `null`, `notarize` to `false`, and `hardenedRuntime` to `false`. The app has no update feed. It sets `timestamp` to `none`, because a local self-signed build needs no trusted timestamp from a network server. `mac.executableName` gives the app its directory name, `NatsumeAIRI.app`.
 
 ## Tests
 
