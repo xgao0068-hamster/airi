@@ -1,3 +1,6 @@
+import type { LauncherRow } from './rows'
+import type { LauncherAction, ManageAction } from './types'
+
 import { differenceInMilliseconds } from 'date-fns'
 import { millisecondsInSecond } from 'date-fns/constants'
 
@@ -82,14 +85,33 @@ export function clickIntent(event: { detail: number, metaKey: boolean }): 'defau
   return event.metaKey ? 'reveal' : 'default'
 }
 
+export type RunVariant = Extract<KeyIntent, { type: 'enter' }>['variant']
+
+/** What a run of a row does. `null` when it does nothing. */
+export function runEffect(row: LauncherRow, variant: RunVariant):
+  | { type: 'fill', text: string }
+  | { type: 'stay', stay: ManageAction }
+  | { type: 'action', action: LauncherAction }
+  | null {
+  if (variant === 'default' && row.fill)
+    return { type: 'fill', text: row.fill }
+  if (variant === 'default' && row.stay)
+    return { type: 'stay', stay: row.stay }
+  const action = variant === 'force'
+    ? row.force
+    : variant === 'reveal' ? row.reveal : variant === 'terminal' ? row.terminal ?? row.action : row.action
+  return action ? { type: 'action', action } : null
+}
+
 /** The part of a row that decides if it can be selected. */
 interface SelectableRow {
   key: string
   kind?: string
+  hold?: boolean
 }
 
-/** A status row and the "now playing" row only tell a state. */
-const selectable = (row: SelectableRow | undefined) => row !== undefined && row.kind !== 'status' && row.kind !== 'playing'
+/** A status row and the "now playing" row only tell a state. A status row with `hold` is the exception. */
+const selectable = (row: SelectableRow | undefined) => row !== undefined && (row.hold || (row.kind !== 'status' && row.kind !== 'playing'))
 
 /** Index of the first row that can be selected. It is 0 when no row can. */
 export function firstSelectable(rows: SelectableRow[]): number {

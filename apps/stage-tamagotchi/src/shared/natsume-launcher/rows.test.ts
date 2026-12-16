@@ -3,6 +3,7 @@ import type { LauncherApp } from './types'
 
 import { describe, expect, it } from 'vitest'
 
+import { firstSelectable, keyIntent, lateSelection, moveSelection, runEffect } from './keys'
 import { buildRows } from './rows'
 
 const app = (name: string): LauncherApp => ({ path: `/Applications/${name}.app`, name, names: [], aliases: [] })
@@ -102,7 +103,7 @@ describe('launcher results', () => {
     [{ pending: true }, 'loading'],
     [{ pending: false, state: { table: null, offline: true } }, 'unavailable'],
   ])('tells the state of the rates without a table', (rates, key) => {
-    expect(rows('100 usd', { rates })[0]).toEqual({ key: 'currency:status', kind: 'status', title: `tamagotchi.natsumeLauncher.currency.${key}` })
+    expect(rows('100 usd', { rates })[0]).toEqual({ key: 'currency:status', kind: 'status', title: `tamagotchi.natsumeLauncher.currency.${key}`, hold: true })
   })
 
   it('keeps the window open for a command of the player screen and hides skips for a video', () => {
@@ -224,5 +225,96 @@ describe('launcher results', () => {
 
   it('puts an example from the help screen in the input', () => {
     expect(rows('?timer').find(row => row.key === 'help:timer')).toMatchObject({ fill: '25m tea' })
+  })
+})
+
+// https://linear.app/issue/PRO-859
+// ROOT CAUSE:
+//
+// The state row of a conversion could not be selected. So the Ask row or the web search was selected
+// while the rates loaded, and Return sent the input away.
+// We fixed this by letting that row be selected. It runs nothing.
+describe('launcher Return on a conversion (PRO-859)', () => {
+  const table = { fetchedAt: 0, sources: [{ name: 'ECB', date: '2026-01-05', base: 'USD', rates: { CNY: 7, AUD: 1.5, TOP: 2 } }] }
+  const loading = { rates: { pending: true } }
+  const failed = { rates: { pending: false, state: { table: null, offline: true } } }
+  const loaded = { rates: { pending: false, state: { table, offline: false } } }
+  const stale = { rates: { pending: false, state: { table, offline: true } } }
+  const untouched = { moved: false, empty: false }
+
+  /** What a press of Return on the row does. */
+  function press(row: ReturnType<typeof rows>[number], keys: { metaKey?: boolean, altKey?: boolean, repeat?: boolean } = {}) {
+    const intent = keyIntent({ key: 'Enter', metaKey: false, ctrlKey: false, altKey: false, isComposing: false, repeat: false, ...keys })
+    return intent?.type === 'enter' ? runEffect(row, intent.variant) : null
+  }
+
+  it.each(['100 usd', '100 usd to cny', '10 top'])('runs nothing on Return while %s waits or has no rates', (query) => {
+    for (const state of [loading, failed]) {
+      const result = rows(query, state)
+      const row = result[firstSelectable(result)]
+
+      expect(row.key).toBe('currency:status')
+      for (const keys of [{}, { repeat: true }, { metaKey: true }, { altKey: true }, { metaKey: true, altKey: true }])
+        expect(press(row, keys)).toBeNull()
+    }
+  })
+
+  it('selects the first result that arrives late, and Return copies it', () => {
+    const before = rows('100 usd', loading)
+    const after = rows('100 usd', loaded)
+
+    const row = after[lateSelection(before, after, firstSelectable(before), untouched)]
+
+    expect(press(row)).toEqual({ type: 'action', action: { type: 'copy', text: '700.00' } })
+    expect(press(row, { repeat: true })).toBeNull()
+  })
+
+  it('stays on the state row when the fetch fails', () => {
+    const before = rows('100 usd', loading)
+    const after = rows('100 usd', failed)
+
+    expect(after[lateSelection(before, after, firstSelectable(before), untouched)].key).toBe('currency:status')
+  })
+
+  it('copies from a cached table after a failed refresh', () => {
+    const result = rows('100 usd to cny', stale)
+
+    expect(press(result[firstSelectable(result)])).toEqual({ type: 'action', action: { type: 'copy', text: '700.00' } })
+  })
+
+  it('holds Return when the cached table lacks the currency', () => {
+    const result = rows('100 eur', stale)
+
+    expect(press(result[firstSelectable(result)])).toBeNull()
+  })
+
+  it.each(['ask', 'web'])('keeps the %s row that the user moved to, and Return runs it', (key) => {
+    const before = rows('100 usd', loading)
+    const after = rows('100 usd', loaded)
+    let selected = firstSelectable(before)
+    while (before[selected].key !== key)
+      selected = moveSelection(before, selected, 1)
+
+    const row = after[lateSelection(before, after, selected, { moved: true, empty: false })]
+
+    expect(row.key).toBe(key)
+    expect(press(row)).toMatchObject({ type: 'action' })
+  })
+
+  it('lets the arrows come back to the state row', () => {
+    const result = rows('100 usd', loading)
+
+    expect(moveSelection(result, moveSelection(result, 0, 1), -1)).toBe(0)
+  })
+
+  it.each(['3 min', '2 pdf'])('does not take %s for a conversion', (query) => {
+    for (const state of [loading, failed, loaded])
+      expect(rows(query, state).some(row => row.key.startsWith('currency'))).toBe(false)
+  })
+
+  it('converts 10 top with a table that has the code', () => {
+    const result = rows('10 top', loaded)
+
+    expect(result[firstSelectable(result)].kind).toBe('currency')
   })
 })

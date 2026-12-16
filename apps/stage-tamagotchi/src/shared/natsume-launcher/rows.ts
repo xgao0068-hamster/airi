@@ -45,6 +45,8 @@ export type LauncherRowKind
 export interface LauncherRow {
   key: string
   kind: LauncherRowKind
+  /** A `status` row that can still be selected. */
+  hold?: boolean
   title: string
   detail?: string
   /** Return runs this. A row without `action` and `fill` cannot be selected. */
@@ -342,6 +344,12 @@ function timeZoneRows(input: LauncherResultsInput, raw: string): { top: boolean,
   return { top: found.top, rows }
 }
 
+/**
+ * The state of a conversion that has no result. It can be selected and runs nothing, so Return stays
+ * in the conversion and does not reach the model or the web.
+ */
+const holdRow = (key: string, title: string): LauncherRow => ({ key, kind: 'status', title, hold: true })
+
 /** A row that only tells a state. It cannot be selected. */
 const noteRow = (key: string, title: string): LauncherRow => ({ key, kind: 'status', title })
 
@@ -352,10 +360,10 @@ function currencyRows(input: LauncherResultsInput, query: string): LauncherRow[]
     return []
   if (found.state === 'unavailable') {
     const key = !input.rates || input.rates.pending ? 'loading' : 'unavailable'
-    return [noteRow('currency:status', input.translate(`tamagotchi.natsumeLauncher.currency.${key}`))]
+    return [holdRow('currency:status', input.translate(`tamagotchi.natsumeLauncher.currency.${key}`))]
   }
   if (found.state === 'unknown')
-    return [noteRow('currency:status', input.translate('tamagotchi.natsumeLauncher.currency.unknown', { code: found.code }))]
+    return [holdRow('currency:status', input.translate('tamagotchi.natsumeLauncher.currency.unknown', { code: found.code }))]
 
   const cached = input.rates?.state?.offline ? ` \u00B7 ${input.translate('tamagotchi.natsumeLauncher.currency.cached')}` : ''
   return found.conversions.map((conversion) => {
