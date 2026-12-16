@@ -47,7 +47,8 @@ Other conditions:
 | No transcription provider | A press shows a message that asks you to set one up. |
 | Recognition or capture error | The stage window shows an error message. |
 | The key did not register | Settings → System → window shortcuts shows the reason. |
-| No Microphone or Accessibility grant | Not tested. Write down the message that you see. |
+| No Accessibility grant | macOS asks for the grant. Settings → System → window shortcuts shows that AIRI cannot read global keys. |
+| No Microphone grant | A press shows an error message from the capture. Not tested. Write down the text. |
 | Speech is not set up | A text reply only. The console logs `Speech output is unavailable`. |
 
 ## Isolated test run
