@@ -43,6 +43,9 @@ Limits:
 | Esc | Clear the input. Press it again to close and give the focus back. |
 | ⌘Q, ⌘W | Close the launcher. They do not quit an app. |
 
+A held key and a double click run no second time, so they cannot confirm a row.
+A quick command for a system command that needs a second Return also needs it.
+
 Start the input with `f ` for files, `k ` for running apps, `c ` for the clipboard, or `dl ` for downloads.
 
 macOS can ask for permission on the first use of a command: Automation, Accessibility, or folder access.

@@ -18,6 +18,8 @@ export interface KeyInput {
   ctrlKey: boolean
   altKey: boolean
   isComposing: boolean
+  /** The key is held down, and the system sends it again. */
+  repeat: boolean
 }
 
 /** Maps one key press of the input to a launcher action. `null` leaves the key to the input. */
@@ -29,10 +31,12 @@ export function keyIntent(event: KeyInput): KeyIntent | null {
     return { type: 'move', delta: 1 }
   if (event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'p'))
     return { type: 'move', delta: -1 }
+  // A key that runs a row counts once for each press. A held key would confirm a row that needs a
+  // second press, or open a result twice.
   if (event.key === 'Enter')
-    return { type: 'enter', variant: event.metaKey ? event.altKey ? 'force' : 'reveal' : 'default' }
+    return event.repeat ? { type: 'ignore' } : { type: 'enter', variant: event.metaKey ? event.altKey ? 'force' : 'reveal' : 'default' }
   if (event.metaKey && /^[1-9]$/.test(event.key))
-    return { type: 'pick', offset: Number(event.key) - 1 }
+    return event.repeat ? { type: 'ignore' } : { type: 'pick', offset: Number(event.key) - 1 }
   if (event.metaKey && event.key.toLowerCase() === 'c')
     return { type: 'copy' }
   // The panel does not make this app active, so an unhandled quit or close key could reach another app.
@@ -43,6 +47,16 @@ export function keyIntent(event: KeyInput): KeyIntent | null {
   if (event.key === 'Tab')
     return { type: 'ignore' }
   return null
+}
+
+/**
+ * Maps one click on a row. The later clicks of a double click do nothing, so a double click cannot
+ * confirm a row. `detail` is the click count of the mouse event.
+ */
+export function clickIntent(event: { detail: number, metaKey: boolean }): 'default' | 'reveal' | null {
+  if (event.detail > 1)
+    return null
+  return event.metaKey ? 'reveal' : 'default'
 }
 
 /** Esc goes back one step: leave a list, then clear the text, then close. */

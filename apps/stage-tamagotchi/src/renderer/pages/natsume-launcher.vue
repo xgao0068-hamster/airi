@@ -24,7 +24,7 @@ import {
   electronNatsumeLauncherSearchFiles,
   electronNatsumeLauncherTiming,
 } from '../../shared/eventa/natsume-launcher'
-import { escapeStep, keyIntent, restoredText } from '../../shared/natsume-launcher/keys'
+import { clickIntent, escapeStep, keyIntent, restoredText } from '../../shared/natsume-launcher/keys'
 import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
 
 const ROW_HEIGHT = 40
@@ -214,6 +214,12 @@ function run(row: LauncherRow | undefined, variant: 'default' | 'reveal' | 'forc
   void execute({ action, requestedAt: Date.now() })
 }
 
+function handleClick(row: LauncherRow, event: MouseEvent) {
+  const variant = clickIntent(event)
+  if (variant)
+    run(row, variant)
+}
+
 function handleKeydown(event: KeyboardEvent) {
   const intent = keyIntent(event)
   if (!intent)
@@ -229,9 +235,7 @@ function handleKeydown(event: KeyboardEvent) {
     disarm()
   }
   else if (intent.type === 'enter') {
-    // A held key must not confirm, and it must not open a result twice.
-    if (!event.repeat)
-      run(rows.value[selected.value], intent.variant)
+    run(rows.value[selected.value], intent.variant)
   }
   else if (intent.type === 'pick') {
     const top = Math.round((listRef.value?.scrollTop ?? 0) / ROW_HEIGHT)
@@ -331,7 +335,7 @@ function segments(row: LauncherRow) {
           ]"
           @mousemove="handlePointer($event, position)"
           @mousedown.prevent
-          @click="run(row, $event.metaKey ? 'reveal' : 'default')"
+          @click="handleClick(row, $event)"
         >
           <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' ? 'font-mono' : '']">
             <template v-if="armed === row.key">

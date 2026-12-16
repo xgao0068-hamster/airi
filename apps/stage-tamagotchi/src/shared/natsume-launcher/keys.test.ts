@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { escapeStep, keyIntent, restoredText } from './keys'
+import { clickIntent, escapeStep, keyIntent, restoredText } from './keys'
 
 function press(key: string, patch: Partial<Parameters<typeof keyIntent>[0]> = {}) {
-  return keyIntent({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, ...patch })
+  return keyIntent({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, repeat: false, ...patch })
 }
 
 describe('launcher keys', () => {
@@ -23,6 +23,18 @@ describe('launcher keys', () => {
 
   it('leaves every key to the input method while it composes', () => {
     expect(press('Enter', { isComposing: true })).toBeNull()
+  })
+
+  it('runs no row while a key is held, so a held key cannot confirm', () => {
+    expect(press('1', { metaKey: true })).toEqual({ type: 'pick', offset: 0 })
+    expect(press('1', { metaKey: true, repeat: true })).toEqual({ type: 'ignore' })
+    expect(press('Enter', { repeat: true })).toEqual({ type: 'ignore' })
+    expect(press('ArrowDown', { repeat: true })).toEqual({ type: 'move', delta: 1 })
+  })
+
+  it('runs no row on the second click of a double click', () => {
+    expect(clickIntent({ detail: 1, metaKey: false })).toBe('default')
+    expect(clickIntent({ detail: 2, metaKey: false })).toBeNull()
   })
 
   it('clears the text before it closes', () => {

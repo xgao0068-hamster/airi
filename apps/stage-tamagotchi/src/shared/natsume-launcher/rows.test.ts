@@ -53,6 +53,13 @@ describe('launcher results', () => {
     expect(rows('k note', { processes }).map(row => row.title)).toEqual(['Notes', 'Sticky Notes'])
   })
 
+  it('asks for a second press on a quick command that empties the Trash', () => {
+    const action = { type: 'system' as const, command: 'emptyTrash' as const }
+    const index = { apps: [], usage: {}, quickCommands: [{ phrase: 'tidy', action }], shortcuts: [] }
+
+    expect(rows('tidy', { index })[0]).toMatchObject({ kind: 'quick', confirm: true })
+  })
+
   it('puts a quick command before every other result', () => {
     const index = {
       apps: [app('Notes')],

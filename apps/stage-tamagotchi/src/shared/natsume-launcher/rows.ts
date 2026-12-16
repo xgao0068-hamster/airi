@@ -68,6 +68,10 @@ export function parseQuery(query: string): { mode: LauncherMode, term: string } 
 
 export const baseName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
+/** A quick command for a system command keeps the second press of that command. */
+const needsConfirm = (action: LauncherAction) =>
+  action.type === 'system' && catalogCommands.some(command => command.confirm && command.system === action.command)
+
 const better = (a: Match | null, b: Match | null) => !b || (a && a.tier * 1000 + a.bonus >= b.tier * 1000 + b.bonus) ? a : b
 
 function paneApps(input: LauncherResultsInput): LauncherApp[] {
@@ -139,7 +143,7 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
   // The quick commands come first: their phrase runs the local action of the owner.
   for (const quick of input.index.quickCommands) {
     if (normalizeQuery(quick.phrase) === query)
-      rows.push({ key: `quick:${quick.phrase}`, kind: 'quick', title: quick.phrase, action: quick.action })
+      rows.push({ key: `quick:${quick.phrase}`, kind: 'quick', title: quick.phrase, action: quick.action, confirm: needsConfirm(quick.action) })
   }
 
   const url = urlFromQuery(raw)
