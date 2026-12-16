@@ -4,6 +4,9 @@
 -- - 选中的字：按下时用辅助功能读；读不到的应用（网页应用、Electron）松手时悄悄按一次 ⌘C 再把剪贴板放回原样。
 -- - 松手认出字以后先停在「确认」（11-03 用户：实时识别以后要有人工决定接不接受这个结果）：卡片只亮出认出的那句，
 --   ↩ 才发给 DeepSeek，按住右 ⌘ 重说这一句，Esc 不要（追问时只丢掉这一轮）。A.config.confirm 关掉就照以前认完直接发。
+-- - PRO-855：本机开了 NatsumeAIRI 问话桥时（natsume-airi 提供的服务 airi，默认关），没选中文字、没框选、不是写作口令、没提剪贴板的
+--   自由提问交给 NatsumeAIRI 的正常对话回答：只发问句，回答整条进这张卡，念和气泡归 NatsumeAIRI。走哪边在第一次发时定下，追问跟着走。
+--   出错停在卡上（回车重试、按钮关掉桥接），不自己改问 DeepSeek。
 -- - 结果显示在答案卡（ask.html）。11-12 起答案卡能对话（用户选的）：底下常驻一行输入，认出的字先放进这行能改，↩ 发；
 --   答完后在这行打字 ↩ 就是接着聊，再按住右 ⌘ 说也是追问；输入行空着时 ↩ 照旧把结果放进去（改写→替换选中，写→贴到光标处，答→复制）。
 --   卡片在确认、答完时拿键盘（nonactivating，前台应用不变），拿着键盘时按键都由卡片处理；没拿键盘时敲了别的键照旧让开。
@@ -29,6 +32,10 @@ A.config = {
   maxTurns = 6,                 -- 追问最多带最近几轮
   confirm = true,               -- 认出字先给你看，↩ 才发（11-03）；关掉就认完直接发
   maxContext = 20000,           -- 选中的字、框里的字最多发这么多
+  -- 要产出文字的口令（PRO-855）：问话桥开着也照旧问 DeepSeek，结果能贴回去。语音词表「大模型」的 writing 可以再加
+  writing = { "翻译", "译成", "润色", "缩短", "扩写", "续写", "改写", "重写", "改成", "改一下", "改得", "改短", "改长", "写一", "写个",
+    "写封", "写段", "写条", "帮我写", "帮我改", "帮我回", "帮忙写", "帮忙改", "回复一", "回一下", "起草", "错别字",
+    "translate", "rewrite", "proofread" },
   url = "https://api.deepseek.com/chat/completions",
   model = "deepseek-flash",
   width = 480, wide = 560,
@@ -407,13 +414,17 @@ local function preset(q)
   return nil, llm["preference"]
 end
 
+local function mentionsClipboard(q)
+  return q:find("剪贴板", 1, true) or q:find("刚复制", 1, true) or q:find("复制的", 1, true)
+end
+
 local function firstUserMessage(c, q)
   local ctx = c.ctx
   local parts = { string.format("【前台】%s%s", ctx.app, ctx.title ~= "" and ("：" .. ctx.title) or "") }
   parts[#parts + 1] = ctx.editable and "【光标】在输入框里" or "【光标】不在输入框里"
   if ctx.selection then parts[#parts + 1] = "【选中的文字】\n" .. clip(ctx.selection, A.config.maxContext) end
   if c.regionText then parts[#parts + 1] = "【框选区域里认出的文字】\n" .. clip(c.regionText, A.config.maxContext) end
-  if q:find("剪贴板", 1, true) or q:find("刚复制", 1, true) or q:find("复制的", 1, true) then
+  if mentionsClipboard(q) then
     local cb = hs.pasteboard.readString()
     if cb and cb:match("%S") then parts[#parts + 1] = "【剪贴板】\n" .. clip(cb, A.config.maxContext) end
   end
@@ -453,7 +464,8 @@ local MODE_OF = { ["#改写"] = "rewrite", ["#写"] = "write", ["#答"] = "answe
 local function view(c)
   local cur = c.turns[#c.turns]
   local s = {
-    phase = c.phase, mode = cur.mode or c.mode or "", app = c.ctx.app, editable = c.ctx.editable,
+    phase = c.phase, mode = cur.mode or c.mode or "", app = c.backend == "airi" and "NatsumeAIRI" or c.ctx.app, editable = c.ctx.editable,
+    by = c.backend == "airi" and "NATSUMEAIRI" or nil,   -- 页脚写谁答的（不给就是 DEEPSEEK）
     time = c.phase == "confirm" and "" or c.t1 and string.format("%.1fs", c.t1 - c.t0) or (c.t0 and string.format("%.1fs", now() - c.t0) or ""),
     wide = c.wide, ocrOpen = c.ocrOpen, error = c.error, turns = {}, src = c.src, items = c.items, empty = c.empty,
     draft = c.draft or "", draftSeq = c.draftSeq or 0,   -- 输入行里放什么（draftSeq 变了页面才换，不冲掉你正在改的）
@@ -639,9 +651,114 @@ local function finishTurn(c, err)
     log("答完：%s %d 字 %.1fs", t.mode or "?", utf8.len(t.text or "") or 0, c.t1 - c.t0)
     T("response", { id = c.ctx.id, turn = #c.turns, mode = t.mode, chars = utf8.len(t.text or ""), text = not c.nolog and t.text or nil, raw = not c.nolog and t.raw or nil,
       totalMs = msSince(c.t0), reqMs = msSince(c.tReq) })
-    if t.mode == "answer" and c.mode ~= "list" then speakReply(c, t) else reactEv("success", "好了。") end
+    if c.backend == "airi" then turnEv("cancel")     -- 回答由 NatsumeAIRI 念，这边不出声
+    elseif t.mode == "answer" and c.mode ~= "list" then speakReply(c, t) else reactEv("success", "好了。") end
   end
   setDraft(c, "")                                  -- 答完（或出错）：输入行空着、拿键盘，打字就是接着聊（11-12）
+  render()
+  cardKey()
+end
+
+-- ---------------------------------------------------------------- NatsumeAIRI 问话桥（PRO-855）
+local function bridge()
+  local a = svc("airi")
+  if a and a.enabled() then return a end
+end
+
+-- 写、改、翻译……这类要产出文字的话
+local function isWriting(q)
+  local llm = L.vocab.llm and L.vocab.llm() or {}
+  local low = q:gsub("[A-Z]", string.lower)        -- 只动英文字母：string.lower 整句随 locale，可能拆坏汉字
+  local t = low:gsub("^%s+", "")
+  for _, polite in ipairs({ "请", "麻烦", "帮我", "帮忙", "给我" }) do
+    if t:sub(1, #polite) == polite then t = t:sub(#polite + 1) end
+  end
+  for _, head in ipairs({ "写", "改", "翻", "回复" }) do
+    if t:sub(1, #head) == head then return true end
+  end
+  for _, list in ipairs({ A.config.writing, llm["writing"] or {} }) do
+    for _, w in ipairs(list) do
+      if type(w) == "string" and w ~= "" and low:find(w, 1, true) then return true end
+    end
+  end
+  return false
+end
+
+-- 这张卡问谁：第一次发时定下（按回车时认出的字可能改过，选区可能刚到），追问跟着走
+local function backend(c)
+  if not c.backend then
+    local q = c.turns[#c.turns].q
+    local free = c.voice and not c.ctx.selection and not c.region and not c.regionText
+      and not mentionsClipboard(q) and not isWriting(q) and not preset(q)
+    c.backend = (free and bridge()) and "airi" or "ds"
+  end
+  return c.backend
+end
+
+local AIRI_ERROR = {
+  connect = { "连不上 NatsumeAIRI。", "打开 NatsumeAIRI（那边的问话桥开关也要开着），回车重试。" },
+  ["no-accept"] = { "NatsumeAIRI 没接这一问。", "回车接着要同一问的结果。" },
+  ["no-reply"] = { "没等到 NatsumeAIRI 的回答。", "回车接着要同一问的结果，它的聊天窗口里也能看到。" },
+  lost = { "和 NatsumeAIRI 的连接断了。", "回车接着要同一问的结果，它的聊天窗口里也能看到。" },
+  ["not-ready"] = { "NatsumeAIRI 还没准备好。", "等它起来、有一个打开的对话，回车重试。" },
+  ["no-chat"] = { "NatsumeAIRI 没配好对话模型。", "在它的设置里配好，回车重试。" },
+  ["no-session"] = { "刚才那个对话不在了。", "回车改在它现在的对话里问。" },
+  archived = { "刚才那个对话归档了。", "回车改在它现在的对话里问。" },
+  busy = { "NatsumeAIRI 手上的问题太多。", "等一会儿回车重试。" },
+  timeout = { "NatsumeAIRI 答得太久，这一问停了。", "回车再问一次。" },
+  empty = { "NatsumeAIRI 回了一条空的。", "回车再问一次。" },
+  failed = { "NatsumeAIRI 没答出来。", "原因在它的聊天窗口里，回车重试。" },
+}
+
+local function sendAiri(c)
+  if c ~= conv then return end
+  stopStream(c)                                     -- 上一问还没回来：取消，一次只等一个回答
+  local turn = c.turns[#c.turns]
+  local a = bridge()
+  if not a then
+    return finishTurn(c, { title = "NatsumeAIRI 问话桥关了。", why = "关掉这张卡，按住右 ⌘ 重新问。" })
+  end
+  local id = turn.airiId or a.newId()               -- 结果不明的重试沿用原来的 id
+  turn.airiId, turn.raw, turn.text, turn.mode, turn.body, turn.ja = id, nil, "", "answer", nil, nil
+  setDraft(c, "")
+  c.phase, c.t0, c.t1, c.error = "thinking", c.t0 or now(), nil, nil
+  render()
+  turnEv("task_started")
+  c.tReq = now()
+  T("request", { id = c.ctx.id, turn = #c.turns, backend = "airi", text = not c.nolog and turn.q or nil })
+  local task = {}
+  task.terminate = function() if task.handle then task.handle.cancel() end end
+  c.task = task
+  local function current() return c == conv and c.task == task end
+  task.handle = a.ask({ id = id, session = c.airiSession, text = turn.q }, {
+    accepted = function(session) if current() then c.airiSession = session end end,
+    reply = function(text)
+      if not current() then return end
+      turn.airiId = nil
+      turn.text, turn.raw = text, "#答\n" .. text
+      if c.turns[#c.turns] ~= turn then c.task = nil; return render() end   -- 又按住在说下一句了：只补上这一轮的字
+      finishTurn(c)
+    end,
+    fail = function(code, unknown)
+      if not unknown then turn.airiId = nil end
+      if not current() then return end
+      c.task = nil
+      if code == "no-session" or code == "archived" then c.airiSession = nil end
+      if c.turns[#c.turns] ~= turn then return render() end
+      local e = AIRI_ERROR[code] or AIRI_ERROR.failed
+      finishTurn(c, { title = e[1], why = e[2], button = "关掉桥接" })
+    end,
+  })
+end
+
+-- 出错卡上的「关掉桥接」：清掉本机开关，这张卡改问 DeepSeek，但要用户自己按回车才发
+local function airiOff(c)
+  if c ~= conv or c.phase ~= "error" or not (c.error and c.error.button) then return end
+  local a = svc("airi")
+  if a then a.disable() end
+  log("问话桥：在卡上关掉")
+  c.backend = "ds"
+  c.error = { title = "桥接关掉了。", why = "回车改问 DeepSeek。要再打开，见集成目录的说明。", ok = true }
   render()
   cardKey()
 end
@@ -651,6 +768,12 @@ local function NOKEY() return { title = "钥匙串里没有 DeepSeek 密钥。",
 local function BADKEY() return { title = "DeepSeek 不认这把密钥。", why = "密钥可能失效了，点「更换密钥」换一把，存好后回车重试。", key = "更换密钥" } end
 
 send = function(c)
+  -- 选区可能比认字晚到（⌘C 兜底要等 0.18 秒）：桥接开着时等它到了再决定问谁
+  if c.selPending and not c.backend and bridge() then
+    c.afterSel = function() send(c) end
+    return
+  end
+  if backend(c) == "airi" then return sendAiri(c) end
   readKey(function(key)
     if c ~= conv then return end
     if not key then
@@ -738,7 +861,7 @@ local function markdown(c)
   local o = { "# " .. (first ~= "" and first or "问大模型"), "" }
   o[#o + 1] = "- 时间：" .. os.date("%Y-%m-%d %H:%M", c.savedAt or os.time())
   o[#o + 1] = "- 应用：" .. c.ctx.app .. ((c.ctx.title or "") ~= "" and ("（" .. c.ctx.title .. "）") or "")
-  o[#o + 1] = "- 模型：DeepSeek " .. A.config.model
+  o[#o + 1] = "- 模型：" .. (c.backend == "airi" and "NatsumeAIRI" or "DeepSeek " .. A.config.model)
   local function quote(title, text)
     o[#o + 1] = ""; o[#o + 1] = "## " .. title; o[#o + 1] = ""
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do o[#o + 1] = "> " .. line end
@@ -919,11 +1042,15 @@ local function release(r)
   local c = conv
   local prev                                         -- 确认时又按住说了：没发的那句先拿下来，重说的顶上；没听清就放回去
   if not c then
-    c = { ctx = r.ctx, turns = { { q = "" } }, phase = "listening", mouse = r.mouse, region = regionRect, t0 = now() }
+    c = { ctx = r.ctx, turns = { { q = "" } }, phase = "listening", mouse = r.mouse, region = regionRect, t0 = now(),
+      voice = true, selPending = true }              -- voice：右 ⌘ 开的卡，才可能交给 NatsumeAIRI
     cardOpen(c)
     copySelection(r.ctx, function()                 -- 读不到选区的应用：卡片不抢焦点，⌘C 照样发给原应用
       if c.ctx.selection and #c.ctx.selection > 1500 then c.wide = true end
       if c == conv then render() end
+      local resume = c.afterSel
+      c.selPending, c.afterSel = false, nil
+      if resume and c == conv then resume() end
     end)
   else
     if c.phase == "confirm" then prev = table.remove(c.turns) end   -- 重说，不算追问
@@ -1152,6 +1279,7 @@ function A.onInput(b)
   elseif b.type == "copyAll" then copyAll(c)
   elseif b.type == "copy" and c.phase == "done" then copyOut()
   elseif b.type == "promptKey" then promptKey(c)   -- 卡上「配置密钥 / 更换密钥」（#299）
+  elseif b.type == "airiOff" then airiOff(c)       -- 卡上「关掉桥接」（PRO-855）
   end
 end
 
@@ -1286,7 +1414,8 @@ function A.test(q, ctx)
   ctx = ctx or {}
   askSeq = askSeq + 1
   local c = { ctx = { id = askSeq, app = ctx.app or "测试", bundle = ctx.bundle or "", title = "", editable = ctx.editable, selection = ctx.selection },
-    turns = { { q = q } }, phase = "thinking", mouse = hs.mouse.absolutePosition(), regionText = ctx.regionText }
+    turns = { { q = q } }, phase = "thinking", mouse = hs.mouse.absolutePosition(), regionText = ctx.regionText,
+    voice = ctx.voice }                             -- voice = true：当作右 ⌘ 开的卡（问话桥开着时会交给 NatsumeAIRI）
   T("ctx", ctxLog(c.ctx))
   if conv then cardClose("测试") end
   cardOpen(c)

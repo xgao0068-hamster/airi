@@ -133,6 +133,7 @@ It prints one line for each request: `chat request #N` or `speech request #N`.
 
 2. Start the server with `scripts/natsume/voice-loopback.py`. The reply audio is a 1 second tone.
    To hear words, make a second file with `say` and add `--speech-file <file>`.
+   To get time to cancel a question, add `--delay <seconds>`.
 3. Quit every other AIRI and NatsumeAIRI, because one global key reaches all of them.
    Start one instance with a new data directory and a fake microphone. `%noloop` plays the file once.
 

@@ -14,6 +14,7 @@ import { isSherpawModelBundled, setSherpawModelAssetHost } from '@proj-airi/stag
 import { useAuthStore } from '@proj-airi/stage-ui/stores/auth'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
+import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useDevicePermissionsStore } from '@proj-airi/stage-ui/stores/device-permissions'
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -70,6 +71,7 @@ import {
 import { electronPluginToolsChanged } from '../shared/eventa/plugin/tools'
 import { initializeElectronAuthCallbackBridge } from './bridges/electron-auth-callback'
 import { initializeIOTraceHubBridge } from './bridges/io-trace-hub'
+import { initializeNatsumeAsk } from './bridges/natsume-ask'
 import { initializeNatsumeReplyBubble } from './bridges/natsume-reply-bubble'
 import { initializeStageThreeRuntimeTraceBridge } from './bridges/stage-three-runtime-trace'
 import { useDevicePermissions } from './composables/use-device-permissions'
@@ -244,6 +246,12 @@ function createFullStageRuntime() {
     send: useElectronEventaInvoke(electronNatsumeReplyBubble),
   })
 
+  const stopNatsumeAsk = initializeNatsumeAsk({
+    context: context.value,
+    chat: chatStore,
+    session: useChatSessionStore(),
+  })
+
   usePerfTracerBridgeStore()
   initializeStageThreeRuntimeTraceBridge()
   // The main process returns the callback only to the renderer that started
@@ -376,6 +384,7 @@ function createFullStageRuntime() {
       characterOrchestratorStore.dispose()
       contextBridgeStore.dispose()
       stopNatsumeReplyBubble()
+      stopNatsumeAsk()
     },
   }
 }

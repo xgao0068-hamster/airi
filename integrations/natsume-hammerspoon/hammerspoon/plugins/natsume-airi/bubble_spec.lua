@@ -167,14 +167,17 @@ T.it("插件接线：用本机设置的路径，气泡走夏目服务", function
   T.same(plugin.deps, { "natsume" })
   local natsume = { visible = function() return true end, hush = function() end, holdBubble = function() end,
     say = function(t) said[#said + 1] = t end }
+  local provided = {}
   plugin.start({
     state = function(key) T.eq(key, "socket"); return SOCK end,
+    provide = function(name, service) provided[name] = service end,
     keep = function(o) timers[#timers + 1] = o; return o end,
     use = function(name) T.eq(name, "natsume"); return natsume end,
     log = { line = function() end },
   })
   T.eq(made[1].path, SOCK)
   T.eq(#timers, 1)
+  T.ok(provided.airi, "问话桥的服务也挂上了")
   made[1].send(line())
   T.same(said, { "你好" })
   plugin.stop()

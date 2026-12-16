@@ -57,6 +57,55 @@ rm "<user data>/natsume-bubble/enabled"
 
 Restart NatsumeAIRI after you delete the file. Each side also works alone when the other side is off or closed.
 
+## NatsumeAIRI question bridge
+
+A free question by right ⌘ can go to the normal chat of NatsumeAIRI. It is off until you turn on both sides.
+The hotkey, the recording, and the check of the heard text stay in Hammerspoon.
+
+A question goes to NatsumeAIRI only if all of these are true:
+
+- No text is selected, and you drew no box on the screen.
+- The words are not a writing command, for example "翻译", "改短", or "帮我写".
+- The words do not name the clipboard, and they do not match a preset.
+
+All other questions use DeepSeek as before. The `writing` list of the `llm` voice words adds writing commands.
+
+What you get:
+
+- NatsumeAIRI receives only the words of the question. It gets no app name, window title, or clipboard.
+- The reply shows once on the answer card, when it is complete. ↩ copies it.
+- NatsumeAIRI speaks the reply and shows its reply bubble, as it does for a typed message.
+- A follow-up on the same card goes to the same conversation, also if it is a writing command.
+- Esc or a closed card cancels the question.
+
+The app user data directory is the one of the reply bubble below. Turn the bridge on:
+
+1. Create the switch file, then restart NatsumeAIRI.
+
+   ```sh
+   mkdir -p "<user data>/natsume-ask" && touch "<user data>/natsume-ask/enabled"
+   ```
+
+2. Turn on the `natsume-airi` plugin, then give it the socket path.
+
+   ```sh
+   hs -c 'hs.settings.set("zhimo.natsume-airi.askSocket", "<user data>/natsume-ask/ask.sock")'
+   ```
+
+Turn it off with one command. The next question uses DeepSeek:
+
+```sh
+hs -c 'hs.settings.clear("zhimo.natsume-airi.askSocket")'
+```
+
+To close the socket too, delete `<user data>/natsume-ask/enabled` and restart NatsumeAIRI.
+
+When a question fails, the card gives the reason and stays open. No question goes to DeepSeek by itself.
+↩ tries again. A retry after a lost connection asks for the result of the same question.
+The button "关掉桥接" clears the setting. After that, ↩ sends the question to DeepSeek.
+
+The socket takes one JSON object in each line. Only the current user can open it, and each test instance has its own.
+
 ## Release
 
 From a Mac, run `release.sh --dry-run <commit>` after the manual Natsume CI run passes on that dev commit.

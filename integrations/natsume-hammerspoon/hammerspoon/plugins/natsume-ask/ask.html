@@ -148,14 +148,16 @@ body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(-
   }
 
   // 出错那一块：标题、原因；缺 / 错密钥时带按钮（key 是按钮上的字，#299）；note 是点了按钮之后的一行（在存…、没存上：…）
+  // NatsumeAIRI 那条路出错时带「关掉桥接」（button 是按钮上的字，PRO-855）
   function errBox(e) {
     return `<div class="err${e.ok ? ' ok' : ''}">${esc(e.title)}<div class="why">${esc(e.why || '')}</div>`
       + (e.key ? `<button class="kb" type="button" data-act="promptKey">${esc(e.key)}</button>` : '')
+      + (e.button ? `<button class="kb" type="button" data-act="airiOff">${esc(e.button)}</button>` : '')
       + (e.note ? `<div class="why">${esc(e.note)}</div>` : '') + '</div>';
   }
 
   function footer(s) {
-    return `<div class="ft"><span class="src">${s.src ? esc(s.src) : 'DEEPSEEK'}<span class="t">${s.src ? '' : esc(s.time || '')}</span></span>`
+    return `<div class="ft"><span class="src">${s.src ? esc(s.src) : esc(s.by || 'DEEPSEEK')}<span class="t">${s.src ? '' : esc(s.time || '')}</span></span>`
       + `<span class="hk">${keys(s).map(([k, v]) => `<em><b>${esc(k)}</b>${esc(v)}</em>`).join('')}</span></div>`;
   }
 
@@ -232,10 +234,11 @@ body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(-
       if (s.phase === 'confirm' || s.phase === 'done') { qi.focus(); try { qi.setSelectionRange(qi.value.length, qi.value.length); } catch (e) { /* 没焦点 */ } }
     }
   }
-  // 卡上的按钮（重画会换掉元素，所以挂在卡片上）：「配置密钥 / 更换密钥」只发类型，服务名由 Lua 定（#299）
+  // 卡上的按钮（重画会换掉元素，所以挂在卡片上）：「配置密钥 / 更换密钥」「关掉桥接」只发类型，别的由 Lua 定（#299）
   $.addEventListener('click', e => {
     const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
-    if (b && b.getAttribute('data-act') === 'promptKey') { e.preventDefault(); post({ type: 'promptKey' }); }
+    const act = b && b.getAttribute('data-act');
+    if (act === 'promptKey' || act === 'airiOff') { e.preventDefault(); post({ type: act }); }
   });
   qi.addEventListener('input', () => { if (window.__s) ftw.innerHTML = footer(window.__s); });   // 打了字：页脚的 ↩ 改成「发」
   qi.addEventListener('focus', () => post({ type: 'focus', on: true }));

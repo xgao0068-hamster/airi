@@ -840,4 +840,152 @@ it("认出上百 KB 的字：结束回调照样来，字一个不少（末尾空
   ok(got == text, "字一个不少（" .. #(got or "") .. " / " .. #text .. "）")
 end)
 
+T.section("PRO-855 问话桥：自由提问交给 NatsumeAIRI；别的照旧问 DeepSeek")
+
+-- 假的问话桥：记下每一问，测试自己回；答过、失败过的不再算取消
+local asks, airiOn, nextId = {}, true, 0
+local function fakeAiri()
+  asks, airiOn, nextId = {}, true, 0
+  services.airi = {
+    enabled = function() return airiOn end,
+    disable = function() airiOn = false end,
+    newId = function() nextId = nextId + 1; return "q" .. nextId end,
+    ask = function(req, on)
+      local a = { req = req, cancelled = false, over = false }
+      a.accepted = on.accepted
+      a.reply = function(t) a.over = true; on.reply(t) end
+      a.fail = function(code, unknown) a.over = true; on.fail(code, unknown) end
+      asks[#asks + 1] = a
+      return { cancel = function() if not a.over then a.cancelled = true end end }
+    end,
+  }
+end
+local function free(q, ctx)
+  ctx = ctx or {}
+  ctx.voice = true
+  stream, keyNow = {}, "测试密钥"
+  A.test(q, ctx)
+end
+
+it("右 ⌘ 的自由提问：只发问句，回答整条进卡、只出一次，不叫 DeepSeek、不在这边念", function()
+  fakeAiri()
+  free("明天要带伞吗", { app = "文本编辑", editable = true })
+  eq(#asks, 1)
+  same(asks[1].req, { id = "q1", text = "明天要带伞吗" })
+  eq(stream.body, nil, "没问 DeepSeek")
+  eq(A.view().phase, "thinking"); eq(A.view().app, "NatsumeAIRI")
+  local before = #said
+  asks[1].accepted("s1")
+  asks[1].reply("带一把吧。")
+  local v = A.view()
+  eq(v.phase, "done"); eq(v.turns[1].text, "带一把吧。"); eq(v.enter, "复制")
+  eq(v.by, "NATSUMEAIRI"); has(A.markdown(), "- 模型：NatsumeAIRI")
+  eq(#said, before, "不说「好了」")
+end)
+
+it("选中了字、框选了、写作口令、提到剪贴板、预设：照旧问 DeepSeek", function()
+  local cases = {
+    { "这是什么意思", { selection = "Hello" } },
+    { "这是什么意思", { regionText = "框里的字" } },
+    { "帮我写一句回复", {} },
+    { "翻译一下这句话", {} },
+    { "请帮忙改短一点", {} },
+    { "Translate this for me", {} },
+    { "看看我刚复制的是什么", {} },
+  }
+  for _, case in ipairs(cases) do
+    fakeAiri()
+    free(case[1], case[2])
+    eq(#asks, 0, case[1])
+    ok(stream.body, case[1] .. "：问了 DeepSeek")
+  end
+  fakeAiri()
+  llm["writing"] = { "拟个" }
+  free("拟个开头")
+  llm["writing"] = nil
+  eq(#asks, 0, "词表里加的口令也算")
+end)
+
+it("回退：桥关着、没有这个服务、启动器问的，都和原来一样", function()
+  fakeAiri(); airiOn = false
+  free("几点了"); eq(#asks, 0); ok(stream.body)
+  services.airi = nil
+  free("几点了"); ok(stream.body)
+  fakeAiri()
+  stream = {}
+  A.ask("几点了", "启动器")
+  eq(#asks, 0); ok(stream.body)
+end)
+
+it("连续提问：追问带上一次的会话；别的卡不带", function()
+  fakeAiri()
+  free("第一问")
+  asks[1].accepted("s1"); asks[1].reply("一")
+  A.followUp("第二问")
+  same(asks[2].req, { id = "q2", session = "s1", text = "第二问" })
+  asks[2].reply("二")
+  eq(A.view().turns[2].text, "二")
+  free("另一张卡")
+  eq(asks[3].req.session, nil)
+end)
+
+it("重复和迟到：连按回车只有一问；新一问发出时取消上一问，迟到的回答不进卡", function()
+  fakeAiri()
+  free("第一问", { confirm = true })
+  A.enter(); A.enter(); A.enter()
+  eq(#asks, 1)
+  A.followUp("第二问")
+  eq(asks[1].cancelled, true)
+  asks[1].reply("迟到的")
+  eq(A.view().phase, "thinking")
+  asks[2].reply("二")
+  eq(A.view().turns[2].text, "二")
+  ok(not A.view().turns[1].text:find("迟到", 1, true))
+end)
+
+it("取消：Esc 关卡时取消这一问，迟到的回答不再出卡", function()
+  fakeAiri()
+  free("问一下")
+  A.onInput({ type = "esc" })
+  eq(asks[1].cancelled, true)
+  asks[1].reply("晚了")
+  eq(A.view(), nil)
+end)
+
+it("失败：卡上写原因、带「关掉桥接」，不改问 DeepSeek；回车重试，结果不明的沿用同一个 id", function()
+  fakeAiri()
+  free("问一下")
+  asks[1].fail("connect", false)
+  local v = A.view()
+  eq(v.phase, "error"); eq(v.error.title, "连不上 NatsumeAIRI。"); eq(v.error.button, "关掉桥接")
+  eq(stream.body, nil, "没有自己改问 DeepSeek")
+  A.enter()
+  eq(asks[2].req.id, "q2", "确定没成：换新 id")
+  asks[2].accepted("s1")
+  asks[2].fail("lost", true)
+  A.enter()
+  eq(asks[3].req.id, "q2", "结果不明：同一个 id")
+  eq(asks[3].req.session, "s1")
+  asks[3].fail("no-session", false)
+  eq(A.view().error.title, "刚才那个对话不在了。")
+  A.enter()
+  eq(asks[4].req.session, nil)
+  eq(stream.body, nil)
+end)
+
+it("关掉桥接：清掉开关，停在卡上；用户再按回车才问 DeepSeek", function()
+  fakeAiri()
+  free("问一下")
+  asks[1].fail("connect", false)
+  A.onInput({ type = "airiOff" })
+  eq(airiOn, false)
+  eq(A.view().error.title, "桥接关掉了。")
+  eq(stream.body, nil, "点按钮本身不发")
+  A.enter()
+  ok(stream.body, "回车才发")
+  has(stream.body.messages[2].content, "问一下")
+  eq(#asks, 1)
+  services.airi = nil
+end)
+
 T.done()

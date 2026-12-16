@@ -6,6 +6,7 @@ import io
 import json
 import os
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -47,6 +48,12 @@ class LoopbackTest(unittest.TestCase):
     def test_chat_returns_the_fixed_reply(self):
         _, _, body = self.request("/v1/chat/completions", {"model": loopback.MODEL, "messages": []})
         self.assertEqual(json.loads(body)["choices"][0]["message"]["content"], "fixed reply")
+
+    def test_chat_waits_for_the_delay(self):
+        self.server.delay = 0.2
+        started = time.monotonic()
+        self.request("/v1/chat/completions", {"messages": []})
+        self.assertGreaterEqual(time.monotonic() - started, 0.2)
 
     def test_chat_stream_ends_with_done_and_carries_the_reply_once(self):
         _, headers, body = self.request("/v1/chat/completions", {"stream": True, "messages": []})
