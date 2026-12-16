@@ -2,6 +2,8 @@ import type { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import type { useChatStore } from '@proj-airi/stage-ui/stores/chat'
 import type { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 
+import type { NatsumeAskPreparation, NatsumeAskResult } from '../../shared/eventa/natsume-ask'
+
 import { defineInvokeHandler } from '@moeru/eventa'
 import { errorMessageFrom } from '@moeru/std'
 import { extractMessageText } from '@proj-airi/stage-ui/libs/chat-sync/wire-message'
@@ -22,7 +24,7 @@ export function initializeNatsumeAsk(options: {
 }): () => void {
   const { context, chat, session } = options
 
-  const stopPrepare = defineInvokeHandler(context, electronNatsumeAskPrepare, async ({ sessionId: requested }) => {
+  const stopPrepare = defineInvokeHandler(context, electronNatsumeAskPrepare, async ({ sessionId: requested }): Promise<NatsumeAskPreparation> => {
     const sessionId = requested ?? session.activeSessionId
     if (!sessionId || !await session.loadSession(sessionId))
       return { ok: false, code: requested ? 'no-session' : 'not-ready' }
@@ -33,7 +35,7 @@ export function initializeNatsumeAsk(options: {
     return { ok: true, sessionId }
   })
 
-  const stopRun = defineInvokeHandler(context, electronNatsumeAskRun, async ({ requestId, sessionId, text }, invokeOptions) => {
+  const stopRun = defineInvokeHandler(context, electronNatsumeAskRun, async ({ requestId, sessionId, text }, invokeOptions): Promise<NatsumeAskResult> => {
     const signal = invokeOptions?.abortController?.signal ?? new AbortController().signal
     if (signal.aborted)
       return { ok: false, code: 'cancelled' }
