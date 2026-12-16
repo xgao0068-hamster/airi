@@ -71,6 +71,7 @@ import { setupGlobalShortcutService } from './services/electron/global-shortcut'
 import { setupPermissionHandlers } from './services/electron/media-permissions'
 import { setupSherpawModelAssets } from './services/electron/sherpaw-model-assets'
 import { setupNatsumeReplyBubble } from './services/natsume'
+import { setupNatsumeRendererHost } from './services/natsume/renderer-host'
 import { setupTray } from './tray'
 import { setupAboutWindowReusable } from './windows/about'
 import { setupAnnouncementsWindowReusable } from './windows/announcements'
@@ -340,6 +341,15 @@ app.whenReady().then(async () => {
 
   const godotStageManager = injeca.provide('modules:godot-stage-manager', {
     build: async () => setupGodotStageManager(),
+  })
+
+  // Off unless the local config turns it on. injeca.start() builds it without a consumer.
+  injeca.provide('services:natsume-renderer-host', {
+    build: ({ on }) => {
+      const rendererHost = setupNatsumeRendererHost()
+      on('stop', () => rendererHost.stop())
+      return rendererHost
+    },
   })
 
   const appleSpeechTranscription = injeca.provide('modules:apple-speech-transcription', {
