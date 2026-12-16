@@ -56,7 +56,12 @@ stub pnpm 'echo "pnpm $*" >> "$STUB_LOG"; case "$*" in *electron-builder*) mkdir
 : >"$log"
 out="$(bash "$repo/scripts/natsume/build.sh" 2>&1)"; code=$?
 ok "builds in a separate directory and prints the app path last" '[ $code -eq 0 ] && [ "$(echo "$out" | tail -n 1)" = "$STUB_APP" ]'
-ok "runs install, packages, app build, and packaging in order" '[ "$(grep -c . "$log")" -ge 4 ] && grep -n "" "$log" | sed -n "1p" | grep -q "install --frozen-lockfile" && grep -q "pnpm build:packages" "$log" && grep -q "electron-builder --config electron-builder.natsume.config.ts --mac dir -c.appId=dev.natsume.airi" "$log"'
+# The exact pnpm calls, one per line and in order: a missing, extra, or swapped step fails.
+expected_calls='pnpm install --frozen-lockfile
+pnpm build:packages
+pnpm -F @proj-airi/stage-tamagotchi build
+pnpm -F @proj-airi/stage-tamagotchi exec electron-builder --config electron-builder.natsume.config.ts --mac dir -c.appId=dev.natsume.airi'
+ok "runs install, packages, app build, and packaging in order" '[ "$(grep "^pnpm " "$log")" = "$expected_calls" ]'
 ok "prints the time of each step and the disk use" 'echo "$out" | grep -q "install dependencies took" && echo "$out" | grep -q "disk use"'
 
 : >"$log"
