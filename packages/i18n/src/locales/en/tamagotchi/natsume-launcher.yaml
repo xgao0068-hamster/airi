@@ -4,12 +4,21 @@ noMatch: No match
 confirmAgain: 'Press Return again: {title}'
 open: Open {target}
 webSearch: Search the web for "{query}"
+removeAgain: 'Press the delete key again: {title}'
+ask: 'Ask Natsume: {query}'
+image: 'Image {width} x {height}'
+needsHammerspoon: Hammerspoon does not answer
+screenshotsDenied: macOS did not let the app read the screenshot folder
 hints:
+  clipboard: Return to paste · Command C to copy · Command Delete to remove · Esc to go back
+  timer: Return adds 5 minutes · Delete removes the timer · Esc to close
   main: Return to open · Command Return to show in Finder · Command C to copy · Esc to close
   processes: Return to quit · Option Command Return to force quit · Esc to go back
 errors:
   shortcutFailed: The launcher shortcut did not register.
   actionFailed: The launcher action failed.
+  hammerspoonFailed: Hammerspoon did not do the action. Check that it runs.
+  finderDenied: macOS did not let the app read Finder, so the terminal opened the home folder.
 kinds:
   quick: Quick command
   url: Address
@@ -23,6 +32,16 @@ kinds:
   folder: Folder
   process: Running app
   clipboard: Clipboard
+  timer: Timer
+  newTimer: Timer
+  alarm: Alarm
+  awake: Command
+  timezone: Time zone
+  ask: Model
+  voice: Voice command
+  event: Event
+  osu: osu!
+  help: Help
 commands:
   lock: Lock screen
   sleep: Sleep
@@ -39,6 +58,13 @@ commands:
   files: Search files
   procs: Quit a running app
   clipboard: Clipboard history
+  ocr: Read text from the screen
+  terminalHere: Open a terminal here
+  screenshots: Recent screenshots
+  calendar: Calendar events
+  osu: osu! records
+  voice: Voice commands
+  help: Help
 panes:
   bluetooth: Bluetooth
   wifi: Wi-Fi
@@ -61,3 +87,55 @@ panes:
   loginItems: Login Items
   users: Users & Groups
   dateTime: Date & Time
+timer:
+  title: 'Timer {duration}'
+  hint: Type a duration after the word, for example "timer 25m"
+  endsAt: 'Ends at {time}'
+  alarmToday: 'Alarm at {time}'
+  alarmTomorrow: 'Alarm tomorrow at {time}'
+  alarmLabel: 'Alarm {time}'
+  awake: 'Keep awake for {duration}'
+calendar:
+  today: Today
+  tomorrow: Tomorrow
+  allDay: All day
+  untitled: (No title)
+  denied: Hammerspoon has no permission to read the calendar
+timezone:
+  now: '{city} {time} · {weekday}'
+  in: '= {time} here · {weekday}'
+  out: '= {time} in {city} · {weekday}'
+  ahead: 'Here {from} · {city} is {ahead} h ahead'
+  behind: 'Here {from} · {city} is {ahead} h behind'
+  same: 'Here {from} · same time'
+  inDetail: '{from} in {city}, as the time here'
+  outDetail: '{from} here, as the time in {city}'
+osu:
+  off: The osu! records are turned off in the Natsume settings
+  today: Today
+  week: This week
+  summary: '{plays} plays · {passed} passed · {time}'
+  plays: '{plays} plays this week'
+help:
+  files: Search files
+  processes: Quit a running app
+  clipboard: Clipboard history
+  downloads: Latest downloads
+  screenshots: Recent screenshots
+  calendar: Calendar events
+  osu: osu! records
+  voice: Voice commands
+  timer: Start a timer
+  alarm: Set an alarm
+  awake: Keep the display awake for a time
+  timezone: Convert a time between cities
+  calculator: Calculate
+  ask: Run the Ask row to send a question to Natsume
+  move: Move the selection
+  reveal: Show in Finder
+  terminal: Open the folder of a file in Warp
+  copy: Copy
+  remove: Remove a clipboard entry or a timer
+  pick: Run a row of the screen
+  escape: Clear the text, then close
+  help: Open and close this screen

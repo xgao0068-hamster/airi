@@ -5,10 +5,15 @@ export interface AppScanIO {
   /** `undefined` when the property list is absent or not readable. */
   readPlist: (path: string) => Promise<Record<string, unknown> | undefined>
   modifiedAt: (path: string) => Promise<number | undefined>
+  /** Chinese text in Latin letters, one string of syllables for each input. */
+  romanize: (texts: string[]) => Promise<string[]>
 }
 
 // Chinese localization names, in the order that the Hammerspoon launcher tries them.
 const CHINESE = ['zh_CN', 'zh-Hans', 'zh_Hans', 'zh-CN', 'zh']
+// The English localization has its own name for some apps whose bundle name is Chinese.
+const ENGLISH = ['en', 'en_US', 'English', 'Base']
+const HAN = /[\u3400-\u9FFF\uF900-\uFAFF]+/g
 /** Apps with only a Chinese name, keyed by bundle file name. */
 const EXTRA_ALIASES: Record<string, string> = Object.fromEntries([['哔哩哔哩', 'bilibili blbl bili']])
 const CONCURRENCY = 8
@@ -32,7 +37,7 @@ async function findBundles(dir: string, depth: number, io: AppScanIO): Promise<s
   return out
 }
 
-async function chineseName(bundle: string, io: AppScanIO): Promise<string | undefined> {
+async function localizedName(bundle: string, languages: string[], io: AppScanIO): Promise<string | undefined> {
   const resources = `${bundle}/Contents/Resources`
   const pick = (table: unknown) => {
     const record = table && typeof table === 'object' ? table as Record<string, unknown> : {}
@@ -40,7 +45,7 @@ async function chineseName(bundle: string, io: AppScanIO): Promise<string | unde
   }
   // System apps keep every language in one table.
   const table = await io.readPlist(`${resources}/InfoPlist.loctable`)
-  for (const language of CHINESE) {
+  for (const language of languages) {
     const name = pick(table?.[language]) ?? pick(await io.readPlist(`${resources}/${language}.lproj/InfoPlist.strings`))
     if (name)
       return name
@@ -57,7 +62,7 @@ async function readApp(path: string, io: AppScanIO): Promise<LauncherApp | null>
   const file = path.slice(path.lastIndexOf('/') + 1, -'.app'.length)
   const display = string(info.CFBundleDisplayName) ?? file
   const names: string[] = []
-  for (const name of [display, file, await chineseName(path, io)]) {
+  for (const name of [display, file, await localizedName(path, ENGLISH, io), await localizedName(path, CHINESE, io)]) {
     if (name && !names.some(known => squash(known).includes(squash(name))))
       names.push(name)
   }
@@ -78,12 +83,41 @@ async function readApp(path: string, io: AppScanIO): Promise<LauncherApp | null>
   }
 }
 
+/** Full pinyin and the initials of a name, from its syllables. */
+function pinyinAliases(syllables: string): string[] {
+  const words = syllables.toLowerCase().split(/[^a-z]+/).filter(Boolean)
+  const full = words.join('')
+  const initials = words.map(word => word[0]).join('')
+  // One letter matches too many apps.
+  return [full, initials].filter(alias => alias.length >= 2)
+}
+
 /**
  * Builds the application index. Unchanged bundles come from the cache, so a rescan reads only
  * the bundles that changed.
  */
 export function createAppScanner(io: AppScanIO) {
   const cache = new Map<string, { modifiedAt: number, app: LauncherApp | null }>()
+  const pinyin = new Map<string, string[]>()
+
+  /** Adds pinyin search words to the apps with Chinese names. A failure leaves the apps as they are. */
+  async function withPinyin(apps: LauncherApp[]): Promise<LauncherApp[]> {
+    const chinese = (app: LauncherApp) => app.name.match(HAN)?.join('') ?? ''
+    const unknown = [...new Set(apps.map(chinese).filter(text => text && !pinyin.has(text)))]
+    if (unknown.length) {
+      try {
+        const syllables = await io.romanize(unknown)
+        unknown.forEach((text, i) => pinyin.set(text, pinyinAliases(syllables[i] ?? '')))
+      }
+      catch (error) {
+        console.warn('[natsume-launcher] pinyin names failed', error)
+      }
+    }
+    return apps.map((app) => {
+      const extra = pinyin.get(chinese(app))
+      return extra?.length ? { ...app, aliases: [...app.aliases, ...extra] } : app
+    })
+  }
 
   async function cached(path: string): Promise<LauncherApp | null> {
     const modifiedAt = await io.modifiedAt(`${path}/Contents/Info.plist`) ?? 0
@@ -110,6 +144,6 @@ export function createAppScanner(io: AppScanIO) {
           found.push(app)
       }
     }))
-    return found.sort((a, b) => a.name.localeCompare(b.name))
+    return withPinyin(found.sort((a, b) => a.name.localeCompare(b.name)))
   }
 }

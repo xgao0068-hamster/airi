@@ -75,6 +75,9 @@ catalogs:
     '@cortex-js/compute-engine':
       specifier: ^0.153.0
       version: 0.153.0
+    '@date-fns/tz':
+      specifier: ^1.5.0
+      version: 1.5.0
     '@date-fns/utc':
       specifier: ^2.1.1
       version: 2.1.1
@@ -1964,6 +1967,9 @@ importers:
         specifier: 'catalog:'
         version: 1.5.5(patch_hash=012c5e5ad881d5ae40fc0af58832e31a0772ab0a74c038c8f4dfe51efaf398dd)
     devDependencies:
+      '@date-fns/tz':
+        specifier: 'catalog:'
+        version: 1.5.0
       '@date-fns/utc':
         specifier: 'catalog:'
         version: 2.1.1

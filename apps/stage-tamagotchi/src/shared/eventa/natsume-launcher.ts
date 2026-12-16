@@ -1,4 +1,18 @@
-import type { ClipboardEntry, FileHit, LauncherAction, LauncherHideReason, LauncherIndex, ProcessEntry } from '../natsume-launcher/types'
+import type {
+  CalendarList,
+  ClipboardEntry,
+  ClipboardPreview,
+  FileHit,
+  LauncherAction,
+  LauncherHideReason,
+  LauncherIndex,
+  LauncherLive,
+  ManageAction,
+  ManageResult,
+  OsuRecords,
+  ProcessEntry,
+  ScreenshotList,
+} from '../natsume-launcher/types'
 
 import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
 
@@ -27,3 +41,12 @@ export const electronNatsumeLauncherProcesses = defineInvokeEventa<ProcessEntry[
 export const electronNatsumeLauncherClipboard = defineInvokeEventa<ClipboardEntry[]>('eventa:invoke:natsume:launcher:clipboard')
 
 export const electronNatsumeLauncherExecute = defineInvokeEventa<void, { action: LauncherAction, requestedAt: number }>('eventa:invoke:natsume:launcher:execute')
+
+/** Timers, events, voice commands, and running apps. The page asks once for each open. */
+export const electronNatsumeLauncherLive = defineInvokeEventa<LauncherLive>('eventa:invoke:natsume:launcher:live')
+export const electronNatsumeLauncherEvents = defineInvokeEventa<CalendarList>('eventa:invoke:natsume:launcher:events')
+export const electronNatsumeLauncherOsu = defineInvokeEventa<OsuRecords>('eventa:invoke:natsume:launcher:osu')
+export const electronNatsumeLauncherScreenshots = defineInvokeEventa<ScreenshotList>('eventa:invoke:natsume:launcher:screenshots')
+export const electronNatsumeLauncherPreview = defineInvokeEventa<ClipboardPreview | null, { id: string }>('eventa:invoke:natsume:launcher:preview')
+/** Changes a row in place, for example removes a clipboard entry. The launcher stays open. */
+export const electronNatsumeLauncherManage = defineInvokeEventa<ManageResult, { action: ManageAction }>('eventa:invoke:natsume:launcher:manage')

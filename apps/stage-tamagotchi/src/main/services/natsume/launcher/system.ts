@@ -1,6 +1,7 @@
 import type { FileHit } from '../../../../shared/natsume-launcher/types'
 import type { AppScanIO } from './apps'
 import type { FileSearchIO } from './files'
+import type { ScreenshotIO } from './screenshots'
 
 import { execFile, spawn } from 'node:child_process'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
@@ -11,10 +12,21 @@ import { promisify } from 'node:util'
 // Real macOS boundaries of the launcher. Each one gives an empty result on a system without the tool.
 const execFileAsync = promisify(execFile)
 
-export async function run(file: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(file, args, { maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8' })
+export async function run(file: string, args: string[], timeout?: number): Promise<string> {
+  const { stdout } = await execFileAsync(file, args, { maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8', timeout })
   return stdout
 }
+
+// The macOS text transform, through the JavaScript bridge of `osascript`. It works without a network.
+const ROMANIZE = [
+  'function run(argv) {',
+  'ObjC.import("Foundation")',
+  'return JSON.stringify(argv.map(function (name) {',
+  'var latin = $(name).stringByApplyingTransformReverse($.NSStringTransformMandarinToLatin, false)',
+  'return latin.stringByApplyingTransformReverse($.NSStringTransformStripDiacritics, false).js',
+  '}))',
+  '}',
+].join('\n')
 
 export const appScanIO: AppScanIO = {
   readDir: async (dir) => {
@@ -32,6 +44,7 @@ export const appScanIO: AppScanIO = {
     }
   },
   modifiedAt: async path => stat(path).then(info => info.mtimeMs, () => undefined),
+  romanize: async texts => JSON.parse(await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', ROMANIZE, ...texts])) as string[],
 }
 
 async function statHit(path: string) {
@@ -70,4 +83,20 @@ export async function listShortcuts(): Promise<string[]> {
 
 export async function readText(path: string): Promise<string> {
   return readFile(path, 'utf-8').catch(() => '')
+}
+
+export const screenshotIO: ScreenshotIO = {
+  home: homedir(),
+  readDir: dir => readdir(dir),
+  stat: async path => stat(path).then(
+    // A copy keeps the old change time, so the creation time counts too.
+    info => ({ isDirectory: info.isDirectory(), modifiedAt: Math.max(info.mtimeMs, info.birthtimeMs) }),
+    () => null,
+  ),
+  // The command fails when the user never changed the screenshot folder.
+  location: () => run('/usr/bin/defaults', ['read', 'com.apple.screencapture', 'location']).catch(() => ''),
+}
+
+export async function isDirectory(path: string): Promise<boolean> {
+  return stat(path).then(info => info.isDirectory(), () => false)
 }
