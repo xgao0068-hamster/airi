@@ -74,3 +74,23 @@ jobs:
             rustc --edition 2024 --test "$file" -o "$RUNNER_TEMP/rustc-test"
             "$RUNNER_TEMP/rustc-test"
           done < rustc-tests.txt
+
+  # The Natsume code in the desktop app. A separate job keeps the Node version of the job above.
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      # Runs `pnpm install --frozen-lockfile`. The root postinstall builds the workspace packages.
+      - uses: ./.github/actions/setup-workspace
+
+      # All these tests are in the `node` project. The `browser` project needs Chromium.
+      - name: Natsume desktop tests
+        env:
+          NODE_OPTIONS: --no-experimental-webstorage
+        run: pnpm -F @proj-airi/stage-tamagotchi exec vitest run --project node src/main/services/natsume src/renderer/bridges/natsume-reply-bubble.test.ts
+
+      - name: Desktop app typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm -F @proj-airi/stage-tamagotchi typecheck
