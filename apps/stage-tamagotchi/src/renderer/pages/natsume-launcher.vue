@@ -149,7 +149,7 @@ context.value.on(electronNatsumeLauncherFiles, (event) => {
   const { hits, done } = event.body
   files.value = [...files.value, ...hits]
   pending.value = !done
-  if (hits.length && measureFiles) {
+  if (hits.length && measureFiles && inputAt) {
     measureFiles = false
     afterPaint(() => void reportTiming({ kind: 'files', ms: performance.now() - inputAt }))
   }
@@ -171,6 +171,8 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
   pointer = undefined
   measureMemory = true
   measureFiles = true
+  // Restored text starts a search with no key press. That search gives no sample.
+  inputAt = 0
   // The watcher does not run for the same text, but the lists can be out of date.
   if (unchanged)
     void loadList()
