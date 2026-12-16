@@ -1,4 +1,7 @@
+import type { PlayerCommand } from './player'
 import type { SystemCommand } from './types'
+
+import { playerCommands } from './player'
 
 export interface CatalogCommand {
   id: string
@@ -8,6 +11,7 @@ export interface CatalogCommand {
   /** The command changes something that cannot come back, so it needs a second Return. */
   confirm?: boolean
   system?: SystemCommand
+  player?: PlayerCommand
   /** Text that the command puts in the input, to open a list. */
   fill?: string
 }
@@ -29,6 +33,8 @@ export const catalogCommands: CatalogCommand[] = [
   { id: 'files', titleKey: 'tamagotchi.natsumeLauncher.commands.files', aliases: 'f file 搜文件 找文件 wenjian', fill: 'f ' },
   { id: 'procs', titleKey: 'tamagotchi.natsumeLauncher.commands.procs', aliases: 'k kill 结束进程 jieshu jincheng', fill: 'k ' },
   { id: 'clipboard', titleKey: 'tamagotchi.natsumeLauncher.commands.clipboard', aliases: 'c clipboard 剪贴板 jiantieban', fill: 'c ' },
+  ...playerCommands.map(({ command, titleKey, aliases }) => ({ id: command, titleKey, aliases, player: command })),
+  { id: 'player', titleKey: 'tamagotchi.natsumeLauncher.commands.player', aliases: 'm player music 播放器 音乐 网易云音乐 控制 yl 音量 volume bofangqi', fill: 'm ' },
 ]
 
 export interface SettingsPane {

@@ -7,9 +7,16 @@ webSearch: Search the web for "{query}"
 hints:
   main: Return to open · Command Return to show in Finder · Command C to copy · Esc to close
   processes: Return to quit · Option Command Return to force quit · Esc to go back
+  player: Return to run · Esc to go back
 errors:
   shortcutFailed: The launcher shortcut did not register.
   actionFailed: The launcher action failed.
+  playerNone: Nothing is playing.
+  playerVideoOnly: A video can only pause and change the volume.
+  playerVolume: This output device has no volume control.
+  playerPermission: macOS did not allow it. Check Automation and Accessibility in Privacy & Security.
+  playerUnavailable: The player is not available.
+  playerFailed: The player did not respond.
 kinds:
   quick: Quick command
   url: Address
@@ -24,11 +31,29 @@ kinds:
   process: Running app
   clipboard: Clipboard
   currency: Currency
+  playing: Now playing
 currency:
   cached: cached rate
   loading: Getting exchange rates…
   unavailable: No exchange rates. Check the network.
   unknown: Unknown currency {code}
+permission: Allow NatsumeAIRI to control {app} in System Settings, Automation
+player:
+  reading: Reading the player…
+  unreadable: The player state is not available
+  nothing: Nothing is playing
+  play: Play
+  pause: Pause
+  playing: Playing
+  paused: Paused
+  music: Music
+  netease: NetEase Cloud Music
+  video: '{source} video'
+  volume: Volume {value}
+  muted: Muted
+  noVolume: No volume control
+  setVolume: Set volume to {value}
+  volumeRange: Volume is 0 to 100
 commands:
   lock: Lock screen
   sleep: Sleep
@@ -45,6 +70,13 @@ commands:
   files: Search files
   procs: Quit a running app
   clipboard: Clipboard history
+  playPause: Play or pause
+  next: Next track
+  previous: Previous track
+  louder: Louder
+  quieter: Quieter
+  mute: Mute or unmute
+  player: Player
 panes:
   bluetooth: Bluetooth
   wifi: Wi-Fi

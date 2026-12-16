@@ -100,6 +100,24 @@ describe('launcher results', () => {
     expect(rows('100 usd', { rates })[0]).toEqual({ key: 'currency:status', kind: 'status', title: `tamagotchi.natsumeLauncher.currency.${key}` })
   })
 
+  it('keeps the window open for a command of the player screen and hides skips for a video', () => {
+    const view = { readable: true, target: 'video' as const, playing: true, source: 'Chrome', volume: 40, muted: false, denied: [] }
+
+    const result = rows('m ', { player: { view, pending: false } })
+
+    expect(result[0]).toMatchObject({ kind: 'playing' })
+    expect(result[0].action).toBeUndefined()
+    expect(result.slice(1).map(row => row.key)).toEqual(['player:toggle', 'player:louder', 'player:quieter', 'player:mute'])
+    expect(result.every(row => !row.action || row.keepOpen)).toBe(true)
+  })
+
+  it('sets the volume from a number on the player screen and from "volume" in the main search', () => {
+    expect(rows('m 40')[1]).toMatchObject({ action: { type: 'player', command: 'volume', volume: 40 }, keepOpen: true })
+    expect(rows('volume 40')[0]).toMatchObject({ action: { type: 'player', command: 'volume', volume: 40 } })
+    expect(rows('40').some(row => row.action?.type === 'player')).toBe(false)
+    expect(rows('m 140')[1]).toMatchObject({ kind: 'status' })
+  })
+
   it('does not search the clipboard from the main list', () => {
     const clipboard = [{ id: '1', text: 'secret words', files: [] }]
 

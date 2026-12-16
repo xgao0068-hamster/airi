@@ -1,5 +1,6 @@
 import type { RateState } from './currency'
 import type { Match } from './match'
+import type { PlayerError, PlayerView } from './player'
 import type { ClipboardEntry, FileHit, LauncherAction, LauncherApp, LauncherIndex, ProcessEntry } from './types'
 
 import { differenceInDays } from 'date-fns'
@@ -8,12 +9,13 @@ import { calculate } from './calculator'
 import { catalogCommands, settingsPanes, settingsPaneScheme } from './catalog'
 import { convertQuery, formatMoney, formatRate } from './currency'
 import { matchName, normalizeQuery } from './match'
+import { parseVolume, playerCommands } from './player'
 import { urlFromQuery, webSearchUrl } from './url'
 import { usageWeight } from './usage'
 
-export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads'
+export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'player'
 
-export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'status'
+export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'playing' | 'status'
 
 export interface LauncherRow {
   key: string
@@ -32,6 +34,8 @@ export interface LauncherRow {
   copy?: string
   confirm?: boolean
   positions?: number[]
+  /** Return runs the action and the window stays open. */
+  keepOpen?: boolean
 }
 
 export interface LauncherResultsInput {
@@ -47,6 +51,8 @@ export interface LauncherResultsInput {
   now: number
   /** Absent until the input first holds a conversion. */
   rates?: { state?: RateState, pending: boolean }
+  /** State of the player screen. `error` is the answer to its last command. */
+  player?: { view?: PlayerView, pending: boolean, error?: PlayerError }
 }
 
 const PREFIXES: [RegExp, LauncherMode][] = [
@@ -54,6 +60,7 @@ const PREFIXES: [RegExp, LauncherMode][] = [
   [/^k /i, 'processes'],
   [/^c /i, 'clipboard'],
   [/^dl /i, 'downloads'],
+  [/^m /i, 'player'],
 ]
 
 const MAX_ROWS = 50
@@ -167,6 +174,77 @@ function currencyRows(input: LauncherResultsInput, query: string): LauncherRow[]
   })
 }
 
+const volumeRow = (input: LauncherResultsInput, volume: number): LauncherRow => ({
+  key: 'player:volume',
+  kind: 'command',
+  title: input.translate('tamagotchi.natsumeLauncher.player.setVolume', { value: String(volume) }),
+  action: { type: 'player', command: 'volume', volume },
+})
+
+/** The first row of the player screen: what plays. */
+function playingRow(input: LauncherResultsInput): LauncherRow {
+  const t = (key: string, params?: Record<string, string>) => input.translate(`tamagotchi.natsumeLauncher.player.${key}`, params)
+  const view = input.player?.view
+  const row = (title: string, detail: string[] = []): LauncherRow => ({ key: 'player:playing', kind: 'playing', title, detail: detail.join(' \u00B7 ') })
+  if (!view)
+    return row(t(input.player?.pending === false ? 'unreadable' : 'reading'))
+
+  const sound = view.volume === null ? t('noVolume') : view.muted ? t('muted') : t('volume', { value: String(view.volume) })
+  if (!view.readable)
+    return row(t('unreadable'), [sound])
+  if (!view.target)
+    return row(t('nothing'), [sound])
+
+  const name = view.target === 'video'
+    ? t('video', { source: view.source ?? '' })
+    : view.target === 'other' ? view.source ?? '' : t(view.target)
+  const state = t(view.playing ? 'playing' : 'paused')
+  return view.title
+    ? row(view.title, [view.artist, view.album, state, sound].filter(part => part !== undefined))
+    : row(name, [state, sound])
+}
+
+function playerRows(input: LauncherResultsInput, term: string): LauncherRow[] {
+  const { view, error } = input.player ?? {}
+  const rows = [playingRow(input)]
+  if (error)
+    rows.push(statusRow('player:error', input.translate(`tamagotchi.natsumeLauncher.errors.${error}`)))
+  for (const app of view?.denied ?? [])
+    rows.push(statusRow(`player:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app })))
+
+  if (/^\d+\s*%?$/.test(term) || /^(?:音量|yl|vol|volume)\s*\d/i.test(term)) {
+    const volume = parseVolume(term, true)
+    rows.push(volume === null
+      ? statusRow('player:range', input.translate('tamagotchi.natsumeLauncher.player.volumeRange'))
+      : { ...volumeRow(input, volume), keepOpen: true })
+    return rows
+  }
+
+  const query = normalizeQuery(term)
+  const commands = playerCommands
+    // A video can only pause and change the volume.
+    .filter(entry => view?.target !== 'video' || (entry.command !== 'next' && entry.command !== 'previous'))
+    .map((entry) => {
+      const toggle = entry.command === 'toggle'
+      const title = input.translate(toggle
+        ? `tamagotchi.natsumeLauncher.player.${view?.target && view.playing ? 'pause' : 'play'}`
+        : entry.titleKey)
+      return { entry, title }
+    })
+    .filter(({ entry, title }) => !query || matchName(`${title} ${entry.aliases}`, query))
+    .map(({ entry, title }): LauncherRow => ({
+      key: `player:${entry.command}`,
+      kind: 'command',
+      title,
+      action: { type: 'player', command: entry.command },
+      keepOpen: true,
+    }))
+  rows.push(...commands)
+  if (!commands.length)
+    rows.push(statusRow('status', input.translate('tamagotchi.natsumeLauncher.noMatch')))
+  return rows
+}
+
 function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const raw = input.query.trim()
   if (!raw)
@@ -190,6 +268,9 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
     rows.push({ key: 'calc', kind: 'calc', title: `= ${value}`, action: { type: 'copy', text: value }, copy: value })
 
   rows.push(...currencyRows(input, raw))
+  const volume = parseVolume(raw, false)
+  if (volume !== null)
+    rows.push(volumeRow(input, volume))
 
   const apps = searchApps(input, query)
   const commands = searchCommands(input, query)
@@ -198,7 +279,9 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
     kind: 'command',
     title,
     positions: match && match.tier < 4 ? match.positions?.filter(i => i < title.length) : undefined,
-    action: command.system ? { type: 'system', command: command.system } : undefined,
+    action: command.system
+      ? { type: 'system', command: command.system }
+      : command.player ? { type: 'player', command: command.player } : undefined,
     fill: command.fill,
     confirm: command.confirm,
   }))
@@ -294,6 +377,8 @@ export function buildRows(input: LauncherResultsInput): LauncherRow[] {
   const { mode, term } = parseQuery(input.query)
   if (mode === 'main')
     return mainRows(input)
+  if (mode === 'player')
+    return playerRows(input, term)
 
   const rows = mode === 'files'
     ? fileRows(input, term)

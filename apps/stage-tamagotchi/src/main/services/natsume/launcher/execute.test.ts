@@ -15,6 +15,7 @@ function fakeOps() {
     processes: vi.fn<ExecuteOps['processes']>(async () => [{ pid: 7, name: 'Sample', path: '/Applications/Sample.app', memory: 1 }]),
     kill: vi.fn<ExecuteOps['kill']>(),
     keepAwake: vi.fn<ExecuteOps['keepAwake']>(),
+    player: vi.fn<ExecuteOps['player']>(async () => undefined),
   }
 }
 
@@ -33,6 +34,13 @@ describe('launcher actions', () => {
 
     expect(ops.run.mock.calls[0][1].at(-1)).toBe('/Applications/Sample.app')
     expect(ops.kill).not.toHaveBeenCalled()
+  })
+
+  it('fails with the problem of a player command', async () => {
+    const ops = fakeOps()
+    ops.player.mockResolvedValue('playerNone')
+
+    await expect(executeAction({ type: 'player', command: 'next' }, ops)).rejects.toMatchObject({ key: 'playerNone' })
   })
 
   it('does not kill a process ID that now belongs to another app', async () => {

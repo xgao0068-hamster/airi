@@ -61,7 +61,8 @@ function audio() {
   return out;
 }
 
-function safe(f) { try { return f(); } catch (e) { return { err: String(e) }; } }
+// errno：NatsumeAIRI 的启动器靠它认「没给权限」（-1743）
+function safe(f) { try { return f(); } catch (e) { return { err: String(e), errno: e.errorNumber }; } }
 
 function run() {
   return JSON.stringify({ mr: safe(nowPlaying), music: safe(music), audio: safe(audio),

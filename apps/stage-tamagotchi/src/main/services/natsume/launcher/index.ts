@@ -13,14 +13,15 @@ import { existsSync, renameSync, unwatchFile, watch, watchFile, writeFileSync } 
 import { appendFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { differenceInMilliseconds } from 'date-fns'
-import { app, BrowserWindow, clipboard, globalShortcut, powerSaveBlocker, shell } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, powerSaveBlocker, shell, systemPreferences } from 'electron'
 import { debounce } from 'es-toolkit'
 import { isMacOS } from 'std-env'
-import { number, object, record, safeParse, string } from 'valibot'
+import { number, object, optional, record, safeParse, string } from 'valibot'
 
 import {
   electronNatsumeLauncherCancelFiles,
@@ -34,11 +35,14 @@ import {
   electronNatsumeLauncherIndexChanged,
   electronNatsumeLauncherInputReady,
   electronNatsumeLauncherOpened,
+  electronNatsumeLauncherPlayerControl,
+  electronNatsumeLauncherPlayerState,
   electronNatsumeLauncherProcesses,
   electronNatsumeLauncherRates,
   electronNatsumeLauncherSearchFiles,
   electronNatsumeLauncherTiming,
 } from '../../../../shared/eventa/natsume-launcher'
+import { playerTargetSchema } from '../../../../shared/natsume-launcher/player'
 import { launcherActionSchema } from '../../../../shared/natsume-launcher/types'
 import { bumpUsage } from '../../../../shared/natsume-launcher/usage'
 import { onAppBeforeQuit } from '../../../libs/bootkit/lifecycle'
@@ -48,13 +52,14 @@ import { createConfig } from '../../../libs/electron/persistence'
 import { createAppScanner } from './apps'
 import { parseClipboardHistory } from './clipboard'
 import { createLauncherConfig } from './config'
-import { executeAction } from './execute'
+import { executeAction, LauncherActionError } from './execute'
 import { createFileSearch } from './files'
 import { LauncherFocus } from './focus'
+import { createPlayer } from './player'
 import { parseProcesses, PS_ARGS } from './processes'
 import { createRates } from './rates'
 import { LauncherShortcut } from './shortcut'
-import { appScanIO, fetchJson, fileSearchIO, listDownloads, listShortcuts, readText, replaceText, run } from './system'
+import { appleScript, appScanIO, fetchJson, fileSearchIO, listDownloads, listShortcuts, mediaKey, nowPlaying, openBundle, readText, replaceText, run } from './system'
 import { createLauncherWindow, launcherBounds } from './window'
 
 const APP_DIRS = ['/Applications', '/System/Applications', join(homedir(), 'Applications')]
@@ -62,6 +67,7 @@ const EXTRA_APPS = ['/System/Library/CoreServices/Finder.app']
 const DOWNLOAD_LIMIT = 50
 
 const usageSchema = record(string(), object({ count: number(), at: number() }))
+const playerSchema = object({ last: optional(playerTargetSchema) })
 
 type Runtime = Awaited<ReturnType<typeof createLauncherWindow>> & { ready: Promise<void> }
 
@@ -96,6 +102,19 @@ export function setupNatsumeLauncher(params: {
     write: text => replaceText(ratesPath, text),
     now: Date.now,
   })
+  const playerMemory = createConfig('natsume-launcher', 'player.json', playerSchema, { default: {} })
+  playerMemory.setup()
+  const player = createPlayer({
+    nowPlaying,
+    appleScript,
+    mediaKey,
+    allowKeys: () => !isMacOS || systemPreferences.isTrustedAccessibilityClient(true),
+    openApp: openBundle,
+    sleep,
+    now: Date.now,
+    lastTarget: () => playerMemory.get()?.last,
+    remember: last => playerMemory.update({ last }),
+  })
 
   let runtime: Promise<Runtime> | undefined
   let watchers: FSWatcher[] = []
@@ -112,7 +131,7 @@ export function setupNatsumeLauncher(params: {
       .catch(error => log.withError(error).warn('Failed to write a timing sample'))
   }
 
-  function notify(key: 'shortcutFailed' | 'actionFailed') {
+  function notify(key: 'shortcutFailed' | 'actionFailed' | LauncherActionError['key']) {
     showNotification({ title: 'AIRI', body: params.i18n.t(`tamagotchi.natsumeLauncher.errors.${key}`) })
   }
 
@@ -164,6 +183,7 @@ export function setupNatsumeLauncher(params: {
     if (!current || current.window.isDestroyed())
       return
     fileSearch.cancel()
+    player.cancel()
     current.context.emit(electronNatsumeLauncherClosed, { reason })
     current.window.hide()
   }
@@ -201,6 +221,7 @@ export function setupNatsumeLauncher(params: {
     processes,
     kill: pid => process.kill(pid, 'SIGKILL'),
     keepAwake,
+    player: player.control,
   }
 
   async function createRuntime(): Promise<Runtime> {
@@ -236,6 +257,13 @@ export function setupNatsumeLauncher(params: {
     })
     defineInvokeHandler(context, electronNatsumeLauncherCancelFiles, () => fileSearch.cancel())
     defineInvokeHandler(context, electronNatsumeLauncherRates, payload => payload?.refresh ? rates.refresh() : rates.cached())
+    defineInvokeHandler(context, electronNatsumeLauncherPlayerState, () => player.state())
+    defineInvokeHandler(context, electronNatsumeLauncherPlayerControl, async (payload) => {
+      const parsed = safeParse(launcherActionSchema, { ...payload, type: 'player' })
+      if (!parsed.success || parsed.output.type !== 'player')
+        return { error: 'playerFailed' as const }
+      return { error: await player.control(parsed.output.command, parsed.output.volume) }
+    })
     defineInvokeHandler(context, electronNatsumeLauncherDownloads, () => listDownloads(DOWNLOAD_LIMIT))
     defineInvokeHandler(context, electronNatsumeLauncherProcesses, () => processes())
     defineInvokeHandler(context, electronNatsumeLauncherClipboard, async () => (await clipboardEntries())
@@ -257,7 +285,7 @@ export function setupNatsumeLauncher(params: {
       }
       catch (error) {
         log.withError(error).warn(`A launcher action failed: ${action.type}`)
-        notify('actionFailed')
+        notify(error instanceof LauncherActionError ? error.key : 'actionFailed')
       }
     })
 

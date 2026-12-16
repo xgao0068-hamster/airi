@@ -10,12 +10,44 @@ import { promisify } from 'node:util'
 
 import { millisecondsInSecond } from 'date-fns'
 
+import nowPlayingScript from '../../../../../../../integrations/natsume-hammerspoon/hammerspoon/plugins/launcher-player/nowplaying.js?raw'
+
 // Real macOS boundaries of the launcher. Each one gives an empty result on a system without the tool.
 const execFileAsync = promisify(execFile)
 
 export async function run(file: string, args: string[], options: { signal?: AbortSignal, timeout?: number } = {}): Promise<string> {
   const { stdout } = await execFileAsync(file, args, { ...options, maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8' })
   return stdout
+}
+
+const SCRIPT_TIMEOUT_MS = 10 * millisecondsInSecond
+// A music app that hangs keeps its Apple event open.
+const NOW_PLAYING_TIMEOUT_MS = 3 * millisecondsInSecond
+
+export const nowPlaying = (signal: AbortSignal) =>
+  run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', nowPlayingScript], { signal, timeout: NOW_PLAYING_TIMEOUT_MS })
+
+export const appleScript = (script: string, args: string[] = []) =>
+  run('/usr/bin/osascript', ['-e', script, ...args], { timeout: SCRIPT_TIMEOUT_MS })
+
+// A media key is a system defined event (type 14, subtype 8) with the key and its up or down state in data1.
+const MEDIA_KEY_SCRIPT = `
+ObjC.import('Cocoa')
+function run(argv) {
+  for (const state of [0xA, 0xB]) {
+    const event = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(
+      14, { x: 0, y: 0 }, state << 8, 0, 0, $(), 8, (Number(argv[0]) << 16) | (state << 8), -1)
+    $.CGEventPost($.kCGHIDEventTap, event.CGEvent)
+  }
+}
+`
+
+export async function mediaKey(key: number): Promise<void> {
+  await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MEDIA_KEY_SCRIPT, String(key)], { timeout: SCRIPT_TIMEOUT_MS })
+}
+
+export async function openBundle(bundleId: string): Promise<void> {
+  await run('/usr/bin/open', ['-g', '-b', bundleId], { timeout: SCRIPT_TIMEOUT_MS })
 }
 
 const FETCH_TIMEOUT_MS = 10 * millisecondsInSecond

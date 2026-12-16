@@ -7,9 +7,16 @@ webSearch: 在网页里搜“{query}”
 hints:
   main: 回车打开 · ⌘ 回车在访达中显示 · ⌘C 复制 · Esc 关闭
   processes: 回车退出 · ⌥⌘ 回车强制结束 · Esc 返回
+  player: 回车执行 · Esc 返回
 errors:
   shortcutFailed: 启动器快捷键没有注册成功。
   actionFailed: 启动器没有做成这件事。
+  playerNone: 没有在放的。
+  playerVideoOnly: 视频只能暂停和调音量。
+  playerVolume: 这个输出设备调不了音量。
+  playerPermission: macOS 没有放行，请到“隐私与安全性”里看自动化和辅助功能。
+  playerUnavailable: 播放器不可用。
+  playerFailed: 播放器没有响应。
 kinds:
   quick: 快捷指令
   url: 网址
@@ -24,11 +31,29 @@ kinds:
   process: 运行中
   clipboard: 剪贴板
   currency: 汇率
+  playing: 正在放
 currency:
   cached: 缓存汇率
   loading: 正在取汇率…
   unavailable: 没有汇率表，请检查网络
   unknown: 不认识的币种 {code}
+permission: 请在系统设置的“自动化”里允许 NatsumeAIRI 控制 {app}
+player:
+  reading: 正在读播放器…
+  unreadable: 读不到播放状态
+  nothing: 没有在放的
+  play: 播放
+  pause: 暂停
+  playing: 在放
+  paused: 已暂停
+  music: 音乐
+  netease: 网易云音乐
+  video: '{source} 视频'
+  volume: 音量 {value}
+  muted: 静音
+  noVolume: 音量调不了
+  setVolume: 音量调到 {value}
+  volumeRange: 音量是 0 到 100
 commands:
   lock: 锁屏
   sleep: 睡眠
@@ -45,6 +70,13 @@ commands:
   files: 搜文件
   procs: 结束进程
   clipboard: 剪贴板历史
+  playPause: 播放 / 暂停
+  next: 下一首
+  previous: 上一首
+  louder: 大声一点
+  quieter: 小声一点
+  mute: 静音 / 取消静音
+  player: 播放器
 panes:
   bluetooth: 蓝牙
   wifi: Wi-Fi

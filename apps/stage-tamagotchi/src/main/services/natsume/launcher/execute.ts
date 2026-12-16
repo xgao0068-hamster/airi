@@ -1,3 +1,4 @@
+import type { PlayerCommand, PlayerError } from '../../../../shared/natsume-launcher/player'
 import type { LauncherAction, ProcessEntry, SystemCommand } from '../../../../shared/natsume-launcher/types'
 
 import { settingsPaneScheme } from '../../../../shared/natsume-launcher/catalog'
@@ -14,6 +15,16 @@ export interface ExecuteOps {
   processes: () => Promise<ProcessEntry[]>
   kill: (pid: number) => void
   keepAwake: (on: boolean) => void
+  /** Resolves to the problem of the command, if it has one. */
+  player: (command: PlayerCommand, volume?: number) => Promise<PlayerError | undefined>
+}
+
+/** A failed action with a message of its own. It holds no address and no title, so it can go to the log. */
+export class LauncherActionError extends Error {
+  constructor(readonly key: PlayerError) {
+    super(key)
+    this.name = 'LauncherActionError'
+  }
 }
 
 const URL_PROTOCOLS = ['http:', 'https:', settingsPaneScheme]
@@ -98,6 +109,12 @@ export async function executeAction(action: LauncherAction, ops: ExecuteOps): Pr
         ops.kill(action.pid)
       else
         await quitApp(ops, action.path)
+      return
+    }
+    case 'player': {
+      const problem = await ops.player(action.command, action.volume)
+      if (problem)
+        throw new LauncherActionError(problem)
       return
     }
     case 'system':

@@ -1,4 +1,5 @@
 import type { RateState } from '../natsume-launcher/currency'
+import type { PlayerCommand, PlayerError, PlayerView } from '../natsume-launcher/player'
 import type { ClipboardEntry, FileHit, LauncherAction, LauncherHideReason, LauncherIndex, ProcessEntry } from '../natsume-launcher/types'
 
 import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
@@ -29,5 +30,10 @@ export const electronNatsumeLauncherClipboard = defineInvokeEventa<ClipboardEntr
 
 /** `refresh: false` gives the table on this machine. `true` also fetches an old or absent table. */
 export const electronNatsumeLauncherRates = defineInvokeEventa<RateState, { refresh: boolean }>('eventa:invoke:natsume:launcher:rates')
+
+/** `null` when a newer read replaced this one. */
+export const electronNatsumeLauncherPlayerState = defineInvokeEventa<PlayerView | null>('eventa:invoke:natsume:launcher:player-state')
+/** A command of the player screen. The window stays open. */
+export const electronNatsumeLauncherPlayerControl = defineInvokeEventa<{ error?: PlayerError }, { command: PlayerCommand, volume?: number }>('eventa:invoke:natsume:launcher:player-control')
 
 export const electronNatsumeLauncherExecute = defineInvokeEventa<void, { action: LauncherAction, requestedAt: number }>('eventa:invoke:natsume:launcher:execute')

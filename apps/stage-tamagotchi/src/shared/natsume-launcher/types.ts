@@ -1,6 +1,8 @@
 import type { InferOutput } from 'valibot'
 
-import { array, boolean, integer, literal, maxLength, minLength, number, object, optional, picklist, pipe, string, variant } from 'valibot'
+import { array, boolean, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, picklist, pipe, string, variant } from 'valibot'
+
+import { playerCommandSchema } from './player'
 
 /** One entry of the application index. A system settings pane is an entry too, with its URL as `path`. */
 export interface LauncherApp {
@@ -78,6 +80,7 @@ export const launcherActionSchema = variant('type', [
   object({ type: literal('copy'), text: pipe(string(), maxLength(100_000)) }),
   object({ type: literal('copyClipboard'), id: text }),
   object({ type: literal('quitProcess'), pid: pipe(number(), integer()), path: text, force: boolean() }),
+  object({ type: literal('player'), command: playerCommandSchema, volume: optional(pipe(number(), integer(), minValue(0), maxValue(100))) }),
 ])
 
 export type LauncherAction = InferOutput<typeof launcherActionSchema>

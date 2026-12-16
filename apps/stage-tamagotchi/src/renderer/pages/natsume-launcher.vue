@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { RateState } from '../../shared/natsume-launcher/currency'
+import type { PlayerCommand, PlayerError, PlayerView } from '../../shared/natsume-launcher/player'
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
 import type { ClipboardEntry, FileHit, LauncherIndex, ProcessEntry } from '../../shared/natsume-launcher/types'
 
@@ -21,6 +22,8 @@ import {
   electronNatsumeLauncherIndexChanged,
   electronNatsumeLauncherInputReady,
   electronNatsumeLauncherOpened,
+  electronNatsumeLauncherPlayerControl,
+  electronNatsumeLauncherPlayerState,
   electronNatsumeLauncherProcesses,
   electronNatsumeLauncherRates,
   electronNatsumeLauncherSearchFiles,
@@ -46,6 +49,8 @@ const listProcesses = useElectronEventaInvoke(electronNatsumeLauncherProcesses)
 const listClipboard = useElectronEventaInvoke(electronNatsumeLauncherClipboard)
 const execute = useElectronEventaInvoke(electronNatsumeLauncherExecute)
 const getRates = useElectronEventaInvoke(electronNatsumeLauncherRates)
+const getPlayer = useElectronEventaInvoke(electronNatsumeLauncherPlayerState)
+const controlPlayer = useElectronEventaInvoke(electronNatsumeLauncherPlayerControl)
 
 const inputRef = useTemplateRef<HTMLInputElement>('input')
 const listRef = useTemplateRef<HTMLElement>('list')
@@ -62,6 +67,9 @@ const armed = shallowRef<string>()
 const now = shallowRef(Date.now())
 const rates = shallowRef<RateState>()
 const ratesPending = shallowRef(false)
+const playerView = shallowRef<PlayerView>()
+const playerPending = shallowRef(false)
+const playerError = shallowRef<PlayerError>()
 
 let kept: { text: string, at: number } | undefined
 // The rates load once for each time the window opens, and only for an input with a conversion.
@@ -86,6 +94,7 @@ const rows = computed(() => buildRows({
   translate: (key, params) => t(key, params ?? {}),
   now: now.value,
   rates: { state: rates.value, pending: ratesPending.value },
+  player: { view: playerView.value, pending: playerPending.value, error: playerError.value },
 }))
 
 const { start: startDisarm, stop: stopDisarm } = useTimeoutFn(() => armed.value = undefined, 3 * millisecondsInSecond, { immediate: false })
@@ -106,12 +115,44 @@ const startFileSearch = useDebounceFn((term: string) => {
   void searchFiles({ seq: searchSeq, term })
 }, 30)
 
+async function loadPlayer() {
+  const seq = searchSeq
+  playerPending.value = true
+  const view = await getPlayer()
+  // The input left the player screen, or a newer read replaced this one.
+  if (seq !== searchSeq || !view)
+    return
+  playerView.value = view
+  playerPending.value = false
+}
+
+// A player takes a moment to report a new song.
+const playerFollowUps = [600, 1600].map(delay => useTimeoutFn(() => {
+  if (parsed.value.mode === 'player')
+    void loadPlayer()
+}, delay, { immediate: false }))
+
+async function runPlayerCommand(command: PlayerCommand, volume?: number) {
+  playerError.value = undefined
+  const { error } = await controlPlayer({ command, volume })
+  if (parsed.value.mode !== 'player')
+    return
+  playerError.value = error
+  // The number is used up, so the commands come back.
+  if (command === 'volume' && !error)
+    query.value = 'm '
+  void loadPlayer()
+  playerFollowUps.forEach(timer => timer.start())
+}
+
 async function loadList() {
   const { mode, term } = parsed.value
   searchSeq += 1
   const seq = searchSeq
   files.value = []
   pending.value = false
+  playerView.value = undefined
+  playerError.value = undefined
   void cancelFiles()
 
   if (mode === 'files' && term.length >= MIN_FILE_TERM) {
@@ -131,6 +172,9 @@ async function loadList() {
   }
   else if (mode === 'clipboard') {
     clipboardEntries.value = await listClipboard()
+  }
+  else if (mode === 'player') {
+    await loadPlayer()
   }
 }
 
@@ -187,6 +231,7 @@ context.value.on(electronNatsumeLauncherFiles, (event) => {
 
 context.value.on(electronNatsumeLauncherClosed, (event) => {
   disarm()
+  playerFollowUps.forEach(timer => timer.stop())
   kept = event.body?.reason === 'execute' ? undefined : { text: query.value, at: Date.now() }
 })
 
@@ -245,6 +290,10 @@ function run(row: LauncherRow | undefined, variant: 'default' | 'reveal' | 'forc
     return
   }
   disarm()
+  if (row.keepOpen && action.type === 'player') {
+    void runPlayerCommand(action.command, action.volume)
+    return
+  }
   void execute({ action, requestedAt: Date.now() })
 }
 
@@ -386,7 +435,7 @@ function segments(row: LauncherRow) {
         </div>
       </div>
       <div :class="['h-8 shrink-0 px-5', 'flex items-center', 'text-xs text-neutral-400 dark:text-neutral-500']">
-        {{ t(parsed.mode === 'processes' ? 'tamagotchi.natsumeLauncher.hints.processes' : 'tamagotchi.natsumeLauncher.hints.main') }}
+        {{ t(`tamagotchi.natsumeLauncher.hints.${parsed.mode === 'processes' || parsed.mode === 'player' ? parsed.mode : 'main'}`) }}
       </div>
     </div>
   </main>
