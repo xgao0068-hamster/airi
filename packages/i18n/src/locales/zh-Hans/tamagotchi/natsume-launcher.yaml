@@ -18,7 +18,7 @@ errors:
   shortcutFailed: 启动器快捷键没有注册成功。
   actionFailed: 启动器没有做成这件事。
   hammerspoonFailed: Hammerspoon 没有做成，看看它是否开着。
-  finderDenied: macOS 不让应用读访达，终端开在了主目录。
+  finderDenied: macOS 不让应用读访达，命令行开在了主目录。
 kinds:
   quick: 快捷指令
   url: 网址
