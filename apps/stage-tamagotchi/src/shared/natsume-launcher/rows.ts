@@ -231,7 +231,7 @@ function playerRows(input: LauncherResultsInput, term: string): LauncherRow[] {
   for (const app of view?.denied ?? [])
     rows.push(statusRow(`player:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app })))
 
-  if (/^\d+\s*%?$/.test(term) || /^(?:音量|yl|vol|volume)\s*\d/i.test(term)) {
+  if (/^\d+\s*%?$/.test(term) || /^(?:\u97F3\u91CF|yl|vol|volume)\s*\d/i.test(term)) {
     const volume = parseVolume(term, true)
     rows.push(volume === null
       ? statusRow('player:range', input.translate('tamagotchi.natsumeLauncher.player.volumeRange'))

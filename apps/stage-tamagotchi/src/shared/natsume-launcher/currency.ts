@@ -24,65 +24,37 @@ export interface RateState {
   offline: boolean
 }
 
-const WORDS: Record<string, string> = {
-  usd: 'USD',
-  美元: 'USD',
-  美金: 'USD',
-  刀: 'USD',
-  美刀: 'USD',
-  cny: 'CNY',
-  rmb: 'CNY',
-  人民币: 'CNY',
-  元: 'CNY',
-  块: 'CNY',
-  块钱: 'CNY',
-  aud: 'AUD',
-  澳元: 'AUD',
-  澳币: 'AUD',
-  澳刀: 'AUD',
-  澳大利亚元: 'AUD',
-  eur: 'EUR',
-  欧元: 'EUR',
-  jpy: 'JPY',
-  日元: 'JPY',
-  日币: 'JPY',
-  gbp: 'GBP',
-  英镑: 'GBP',
-  hkd: 'HKD',
-  港币: 'HKD',
-  港元: 'HKD',
-  twd: 'TWD',
-  台币: 'TWD',
-  新台币: 'TWD',
-  krw: 'KRW',
-  韩元: 'KRW',
-  韩币: 'KRW',
-  sgd: 'SGD',
-  新币: 'SGD',
-  新加坡元: 'SGD',
-  nzd: 'NZD',
-  纽币: 'NZD',
-  新西兰元: 'NZD',
-  cad: 'CAD',
-  加元: 'CAD',
-  加币: 'CAD',
-  chf: 'CHF',
-  瑞郎: 'CHF',
-  thb: 'THB',
-  泰铢: 'THB',
-  myr: 'MYR',
-  马币: 'MYR',
-  林吉特: 'MYR',
+const CURRENCY_WORDS: Record<string, string[]> = {
+  USD: ['usd', '美元', '美金', '刀', '美刀'],
+  CNY: ['cny', 'rmb', '人民币', '元', '块', '块钱'],
+  AUD: ['aud', '澳元', '澳币', '澳刀', '澳大利亚元'],
+  EUR: ['eur', '欧元'],
+  JPY: ['jpy', '日元', '日币'],
+  GBP: ['gbp', '英镑'],
+  HKD: ['hkd', '港币', '港元'],
+  TWD: ['twd', '台币', '新台币'],
+  KRW: ['krw', '韩元', '韩币'],
+  SGD: ['sgd', '新币', '新加坡元'],
+  NZD: ['nzd', '纽币', '新西兰元'],
+  CAD: ['cad', '加元', '加币'],
+  CHF: ['chf', '瑞郎'],
+  THB: ['thb', '泰铢'],
+  MYR: ['myr', '马币', '林吉特'],
 }
+
+const WORDS: Record<string, string> = Object.fromEntries(
+  Object.entries(CURRENCY_WORDS).flatMap(([code, words]) => words.map(word => [word, code])),
+)
 
 const NO_CENTS = new Set(['JPY', 'KRW', 'TWD', 'IDR', 'VND', 'HUF', 'ISK', 'CLP'])
 
-const MULTIPLIERS: Record<string, number> = { k: 1e3, 千: 1e3, w: 1e4, 万: 1e4 }
+const MULTIPLIERS = new Map([['k', 1e3], ['千', 1e3], ['w', 1e4], ['万', 1e4]])
 
 // An amount and a currency can touch: `100usd`. The target word is optional.
 // The currency word stops before 换, 兑, and 转, and the amount keeps a following 万 or 千.
-const AMOUNT_FIRST = /^([\d.,，]+[kw万千]?)(?![万千])\s*([a-z]{3}|(?:(?![换兑转])\p{Script=Han})+)(?:\s*(?:to|in|[=→]|->|换成|兑换|转成|[换兑转])\s*([a-z]{3}|\p{Script=Han}+))?$/iu
-const CODE_FIRST = /^([a-z]{3})\s*([\d.,，]+[kw万千]?)$/i
+// The escapes are those characters and 换成, 兑换, 转成, →, and the full-width comma.
+const AMOUNT_FIRST = /^([\d.,\uFF0C]+[kw\u4E07\u5343]?)(?![\u4E07\u5343])\s*([a-z]{3}|(?:(?![\u6362\u5151\u8F6C])\p{Script=Han})+)(?:\s*(?:to|in|[=\u2192]|->|\u6362\u6210|\u5151\u6362|\u8F6C\u6210|[\u6362\u5151\u8F6C])\s*([a-z]{3}|\p{Script=Han}+))?$/iu
+const CODE_FIRST = /^([a-z]{3})\s*([\d.,\uFF0C]+[kw\u4E07\u5343]?)$/i
 
 export interface ConversionQuery {
   amount: number
@@ -98,10 +70,10 @@ function codeOf(word: string): string | null {
 }
 
 function amountOf(text: string): number | null {
-  const found = /^(\d+(?:\.\d+)?)([kw万千])?$/i.exec(text.replace(/[,，]/g, ''))
+  const found = /^(\d+(?:\.\d+)?)([kw\u4E07\u5343])?$/i.exec(text.replace(/[,\uFF0C]/g, ''))
   if (!found)
     return null
-  return Number(found[1]) * (MULTIPLIERS[found[2]?.toLowerCase() ?? ''] ?? 1)
+  return Number(found[1]) * (MULTIPLIERS.get(found[2]?.toLowerCase() ?? '') ?? 1)
 }
 
 /**

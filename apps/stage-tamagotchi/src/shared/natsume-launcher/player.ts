@@ -54,7 +54,7 @@ export const playerCommands: { command: Exclude<PlayerCommand, 'volume'>, titleK
  */
 export function parseVolume(text: string, bare: boolean): number | null {
   const found = (bare
-    ? /^(?:(?:音量|yl|vol|volume)\s*)?(\d{1,3})\s*%?$/i
-    : /^(?:音量|yl|vol|volume)\s*(\d{1,3})\s*%?$/i).exec(text)
+    ? /^(?:(?:\u97F3\u91CF|yl|vol|volume)\s*)?(\d{1,3})\s*%?$/i
+    : /^(?:\u97F3\u91CF|yl|vol|volume)\s*(\d{1,3})\s*%?$/i).exec(text)
   return found && Number(found[1]) <= 100 ? Number(found[1]) : null
 }

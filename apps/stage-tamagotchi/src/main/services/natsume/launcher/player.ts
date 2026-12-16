@@ -34,7 +34,8 @@ const VIDEO_APPS: Record<string, string> = {
 
 // The system reports one app only. The processes with audio output also show a video beside music.
 const VIDEO_PROCESSES: [RegExp, string][] = [
-  [/哔哩哔哩\.app|bilibili/, 'Bilibili'],
+  // The escapes are the Chinese name of the Bilibili app, 哔哩哔哩.
+  [/\u54D4\u54E9\u54D4\u54E9\.app|bilibili/, 'Bilibili'],
   [/\/Dia\.app\//, 'Dia'],
   [/Google Chrome/, 'Chrome'],
   [/Safari/, 'Safari'],
