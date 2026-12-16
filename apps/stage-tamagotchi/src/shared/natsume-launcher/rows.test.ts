@@ -47,6 +47,12 @@ describe('launcher results', () => {
     expect(result[0]).toMatchObject({ title: 'TextEdit \u6587\u672C\u7F16\u8F91', reveal: { type: 'reveal', path: '/Applications/TextEdit.app' } })
   })
 
+  it('puts a better match of a running app before a larger app', () => {
+    const processes = ['Sticky Notes', 'Notes'].map((name, i) => ({ pid: i + 1, name, path: `/Applications/${name}.app`, memory: 9000 - i }))
+
+    expect(rows('k note', { processes }).map(row => row.title)).toEqual(['Notes', 'Sticky Notes'])
+  })
+
   it('puts a quick command before every other result', () => {
     const index = {
       apps: [app('Notes')],

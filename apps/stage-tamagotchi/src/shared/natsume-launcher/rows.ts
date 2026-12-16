@@ -215,9 +215,13 @@ function processRows(input: LauncherResultsInput, term: string): LauncherRow[] {
   // `ps` gives bundle file names only. The application index also holds the Chinese names.
   const names = new Map(input.index.apps.map(app => [app.path, app.name]))
   return input.processes
-    .map(entry => ({ ...entry, name: names.get(entry.path) ?? entry.name }))
-    .filter(entry => !query || matchName(entry.name, query))
-    .sort((a, b) => b.memory - a.memory)
+    .flatMap((entry) => {
+      const name = names.get(entry.path) ?? entry.name
+      const tier = query ? matchName(name, query)?.tier : 0
+      return tier === undefined ? [] : [{ ...entry, name, tier }]
+    })
+    // Return quits the first row, so a better match comes before a larger app.
+    .sort((a, b) => b.tier - a.tier || b.memory - a.memory)
     .slice(0, MAX_ROWS)
     .map(entry => ({
       key: `process:${entry.pid}`,
