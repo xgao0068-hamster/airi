@@ -80,6 +80,9 @@ Do not move ⌘Space for daily use before the gaps that you use are closed.
    python3 -I -B scripts/natsume/launcher-handoff.py rollback --data-dir "<NatsumeAIRI data directory>"
    ```
 
+The command prints the old key only after NatsumeAIRI reports `off` or stops. A `failed` status is not enough.
+If it refuses, quit NatsumeAIRI and run it again. A failed switch also tells you if NatsumeAIRI can still hold a key.
+
 ### Voice keys
 
 Not possible yet. An AIRI shortcut needs a key that is not a modifier, so it cannot take right ⌘ or right ⌥ alone.

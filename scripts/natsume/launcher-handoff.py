@@ -75,10 +75,12 @@ def alive(pid):
 
 
 def released(status, running):
-    """True when no process of the app holds the launcher shortcut."""
-    if status is None or status.get("state") == "off" or not running(status.get("pid")):
-        return True
-    return status.get("state") == "failed" and not status.get("held")
+    """True when no process of the app holds a launcher shortcut.
+
+    Only `off`, no status, or a stopped app proves it. A `failed` status without `held` does not:
+    the app can have written it before it read the request to turn off.
+    """
+    return status is None or status.get("state") == "off" or not running(status.get("pid"))
 
 
 def wait_for(data_dir, accept, sleep, timeout=TIMEOUT_SECONDS):
@@ -115,8 +117,14 @@ def switch(data_dir, settings_path, shortcut, sleep=time.sleep, running=alive, o
     if keys(old_key) == keys(shortcut):
         raise Refused(f"The old launcher still owns {old_key}. Set its key to another one in the Natsume settings panel first.")
     status = read_json(os.path.join(data_dir, STATUS))
-    if status is not None and not running(status.get("pid")):
-        status = None
+    # A `failed` status of an earlier try would answer this switch before the app reads the new config.
+    # So turn the new launcher off first and wait until the app says so.
+    if status is not None and status.get("state") == "failed" and status.get("shortcut") == shortcut and running(status.get("pid")):
+        if not release(data_dir, sleep, running):
+            raise Refused(
+                f"NatsumeAIRI did not confirm that it is off, so it can still hold {status.get('held') or shortcut}. "
+                "Quit NatsumeAIRI, then run the switch again."
+            )
     # The note keeps the key that the old launcher had before the first switch.
     note = os.path.join(data_dir, NOTE)
     first = read_json(note) is None
@@ -133,11 +141,18 @@ def switch(data_dir, settings_path, shortcut, sleep=time.sleep, running=alive, o
         out(f"NatsumeAIRI holds {shortcut}. Press it once to check.")
         return
     reason = result.get("reason", "unknown") if result else "no answer, so check that NatsumeAIRI runs"
+    held = (result or {}).get("held") or shortcut
+    restore = (read_json(note) or {}).get("oldKey", shortcut)
     freed = release(data_dir, sleep, running)
     # A switch that took no key must not name an old key to a later rollback.
     if first and freed:
         os.remove(note)
-    hint = "The new launcher is off." if freed else "The new launcher did not confirm that it is off. Quit NatsumeAIRI."
+    if freed:
+        hint = (f"NatsumeAIRI is off and holds no key. The old launcher stays on {old_key}. "
+                f"You can set its key back to {restore} now.")
+    else:
+        hint = (f"NatsumeAIRI did not confirm that it is off, so it can still hold {held}. "
+                f"The old launcher stays on {old_key}. Quit NatsumeAIRI and run the rollback before you set {restore}.")
     raise Refused(f"NatsumeAIRI did not take {shortcut}: {reason}. {hint}")
 
 
@@ -146,7 +161,7 @@ def rollback(data_dir, sleep=time.sleep, running=alive, out=print):
     if not any(os.path.exists(os.path.join(data_dir, name)) for name in (CONFIG, STATUS)):
         raise Refused("This directory has no launcher files. Give the NatsumeAIRI data directory.")
     if not release(data_dir, sleep, running):
-        raise Refused("NatsumeAIRI did not release its shortcut. Quit NatsumeAIRI first. Do not restore the old key yet.")
+        raise Refused("NatsumeAIRI did not release its shortcut. Quit NatsumeAIRI, then run the rollback again. Do not restore the old key yet.")
     note = read_json(os.path.join(data_dir, NOTE))
     old_key = note.get("oldKey", DEFAULT_OLD_KEY) if note else DEFAULT_OLD_KEY
     out(f"NatsumeAIRI released its shortcut. Now set the old launcher key to {old_key} in the Natsume settings panel.")
