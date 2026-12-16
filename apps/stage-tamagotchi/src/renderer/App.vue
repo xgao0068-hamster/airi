@@ -14,7 +14,6 @@ import { isSherpawModelBundled, setSherpawModelAssetHost } from '@proj-airi/stag
 import { useAuthStore } from '@proj-airi/stage-ui/stores/auth'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
-import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useDevicePermissionsStore } from '@proj-airi/stage-ui/stores/device-permissions'
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -240,10 +239,8 @@ function createFullStageRuntime() {
       settingsStore.restoreBuiltInStageModelRenderer()
   }
 
-  const chatSessionStore = useChatSessionStore()
   const stopNatsumeReplyBubble = initializeNatsumeReplyBubble({
     chat: chatStore,
-    activeSessionId: () => chatSessionStore.activeSessionId,
     send: useElectronEventaInvoke(electronNatsumeReplyBubble),
   })
 

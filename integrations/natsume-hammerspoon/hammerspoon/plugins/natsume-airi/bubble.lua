@@ -20,14 +20,15 @@ function B.parse(line, decode)
   if m.type ~= "reply" then return nil, "类型不认识" end
   if not (word(m.session) and word(m.id)) then return nil, "缺会话或请求标识" end
   local chars = type(m.text) == "string" and utf8.len(m.text)
-  if not chars or chars == 0 or chars > B.MAX_TEXT or m.text:find("%c") then return nil, "文本不合格" end
+  -- 控制字符按字节写死：%c 随系统 locale 变，macOS 上可能把汉字的字节当控制字符
+  if not chars or chars == 0 or chars > B.MAX_TEXT or m.text:find("[\0-\31\127]") then return nil, "文本不合格" end
   return { session = m.session, id = m.id, text = m.text, chars = chars }
 end
 
 -- 念不出声，气泡按字数留着给人看
 function B.holdSeconds(chars) return math.max(2.5, math.min(10, chars * 0.15)) end
 
--- deps: path（nil 或空 = 关）、socket(读回调)、decode、every(秒, fn)、natsume()、log(文字)
+-- deps: path（nil 或空 = 关）、exists(路径)、socket(读回调)、decode、every(秒, fn)、natsume()、log(文字)
 function B.new(deps)
   local C = {}
   local sock, timer = nil, nil
@@ -65,6 +66,7 @@ function B.new(deps)
 
   local function connect()
     drop()
+    if not deps.exists(deps.path) then return end   -- 应用没开或开关关着：没有套接字文件，不白建
     local mine
     mine = deps.socket(function(data)
       if mine ~= sock or not data then return end

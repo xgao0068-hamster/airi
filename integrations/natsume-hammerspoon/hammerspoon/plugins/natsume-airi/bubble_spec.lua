@@ -13,7 +13,7 @@ end
 -- 假的套接字、计时器和夏目
 local function fixture(path, opts)
   opts = opts or {}
-  local f = { sockets = {}, said = {}, hushed = {}, held = {}, logs = {}, up = true, visible = true }
+  local f = { sockets = {}, said = {}, hushed = {}, held = {}, logs = {}, up = true, visible = true, file = true }
   f.natsume = {
     visible = function() return f.visible end,
     hush = function(t) f.hushed[#f.hushed + 1] = t end,
@@ -22,6 +22,7 @@ local function fixture(path, opts)
   }
   f.client = bubble.new({
     path = path,
+    exists = function() return f.file end,
     socket = function(fn)
       local s = { read_count = 0 }
       function s:connect(p, done) self.path = p; if f.up then self.on = true; done() end end
@@ -126,6 +127,19 @@ T.it("连不上、掉线就重连；连着时不动；旧连接迟到的数据�
   T.same(f.said, { "你好" })
 end)
 
+T.it("套接字文件不在（应用没开）：不建连接，出现后下一次再连", function()
+  local f = fixture(SOCK)
+  f.sockets[1].on = false
+  f.file = false
+  f.tick()
+  f.tick()
+  T.eq(#f.sockets, 1)
+  T.eq(f.sockets[1].closed, true)
+  f.file = true
+  f.tick()
+  T.eq(#f.sockets, 2)
+end)
+
 T.it("关掉插件：停计时器、断开，之后到的数据不出", function()
   local f = fixture(SOCK)
   f.client.stop()
@@ -147,6 +161,8 @@ T.it("插件接线：用本机设置的路径，气泡走夏目服务", function
     return s
   end }
   local plugin = require("plugins.natsume-airi")
+  local attributes = hs.fs.attributes
+  hs.fs.attributes = function(p) if p == SOCK then return { mode = "socket" } end; return attributes(p) end
   T.eq(plugin.name, "natsume-airi")
   T.same(plugin.deps, { "natsume" })
   local natsume = { visible = function() return true end, hush = function() end, holdBubble = function() end,
@@ -163,7 +179,7 @@ T.it("插件接线：用本机设置的路径，气泡走夏目服务", function
   T.same(said, { "你好" })
   plugin.stop()
   T.eq(made[1].closed, true)
-  hs.socket = nil
+  hs.socket, hs.fs.attributes = nil, attributes
 end)
 
 T.done()

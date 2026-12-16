@@ -5,7 +5,7 @@ import { initializeNatsumeReplyBubble } from './natsume-reply-bubble'
 type Options = Parameters<typeof initializeNatsumeReplyBubble>[0]
 type Hook = Parameters<Options['chat']['onChatTurnComplete']>[0]
 
-function setup(activeSessionId = 's1') {
+function setup() {
   let hook: Hook | undefined
   const unsubscribe = vi.fn()
   const send = vi.fn(async () => {})
@@ -16,7 +16,6 @@ function setup(activeSessionId = 's1') {
         return unsubscribe
       },
     },
-    activeSessionId: () => activeSessionId,
     send,
   })
   async function complete(context: Record<string, unknown> = {}, text = 'A reply') {
@@ -39,7 +38,6 @@ describe('natsume reply bubble hook', () => {
     ['input from an external module', { input: { type: 'input:text', data: { text: 'Hello' } } }],
     ['a notice about background work', { message: { role: 'user', content: 'Done', notice: { source: 'task' } } }],
     ['a silent reply', { speaks: false }],
-    ['another conversation', { sessionId: 's2' }],
   ])('skips %s', async (_, context) => {
     const { complete, send } = setup()
     await complete(context)

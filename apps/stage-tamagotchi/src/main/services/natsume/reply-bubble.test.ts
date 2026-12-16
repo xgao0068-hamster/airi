@@ -1,7 +1,7 @@
 import type { Socket } from 'node:net'
 
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
-import { connect } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -116,8 +116,10 @@ describe('natsume reply bubble', () => {
 
   it('replaces the socket file of an earlier run', async () => {
     await turnOn()
-    const first = await start()
-    await first.close()
+    // A listener that never closed stands for a crashed run. Its socket file stays on the path.
+    const earlier = createServer()
+    await new Promise<void>(resolve => earlier.listen(natsumeReplyBubblePaths(userData).socket, resolve))
+    cleanups.push(() => new Promise(resolve => earlier.close(resolve)))
     await start()
     await client()
   })

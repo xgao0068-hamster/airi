@@ -12,6 +12,7 @@ return {
   start = function(ctx)
     client = bubble.new({
       path = ctx.state("socket"),
+      exists = function(path) return hs.fs.attributes(path) ~= nil end,
       socket = function(fn) return hs.socket.new(fn) end,
       decode = function(line) return hs.json.decode(line) end,
       every = function(sec, fn) return ctx.keep(hs.timer.doEvery(sec, fn)) end,
