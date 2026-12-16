@@ -556,7 +556,7 @@ app.whenReady().then(async () => {
   injeca.provide('services:natsume-launcher', {
     dependsOn: { serverChannel, i18n, spotlightWindow },
     build: ({ dependsOn, on }) => {
-      const launcher = setupNatsumeLauncher(dependsOn)
+      const launcher = setupNatsumeLauncher({ ...dependsOn, getStageContents: () => userFacingMainWindow?.webContents })
       on('stop', () => launcher.dispose())
       return launcher
     },

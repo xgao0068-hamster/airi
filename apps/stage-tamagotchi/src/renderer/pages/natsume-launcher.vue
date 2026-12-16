@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
-import type { ClipboardEntry, FileHit, LauncherIndex, ProcessEntry } from '../../shared/natsume-launcher/types'
+import type {
+  CalendarList,
+  ClipboardEntry,
+  ClipboardPreview,
+  FileHit,
+  LauncherIndex,
+  LauncherLive,
+  ManageAction,
+  OsuRecords,
+  ProcessEntry,
+} from '../../shared/natsume-launcher/types'
 
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { useDebounceFn, useTimeoutFn } from '@vueuse/core'
-import { millisecondsInSecond } from 'date-fns'
+import { useDebounceFn, useIntervalFn, useTimeoutFn } from '@vueuse/core'
+import { millisecondsInSecond } from 'date-fns/constants'
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -14,21 +24,30 @@ import {
   electronNatsumeLauncherClose,
   electronNatsumeLauncherClosed,
   electronNatsumeLauncherDownloads,
+  electronNatsumeLauncherEvents,
   electronNatsumeLauncherExecute,
   electronNatsumeLauncherFiles,
   electronNatsumeLauncherGetIndex,
   electronNatsumeLauncherIndexChanged,
   electronNatsumeLauncherInputReady,
+  electronNatsumeLauncherLive,
+  electronNatsumeLauncherManage,
   electronNatsumeLauncherOpened,
+  electronNatsumeLauncherOsu,
+  electronNatsumeLauncherPreview,
   electronNatsumeLauncherProcesses,
+  electronNatsumeLauncherScreenshots,
   electronNatsumeLauncherSearchFiles,
   electronNatsumeLauncherTiming,
 } from '../../shared/eventa/natsume-launcher'
-import { clickIntent, escapeStep, keyIntent, restoredText } from '../../shared/natsume-launcher/keys'
+import { clickIntent, escapeStep, keyIntent, restoredText, textToKeep } from '../../shared/natsume-launcher/keys'
 import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
+import { remainingText } from '../../shared/natsume-launcher/time'
 
 const ROW_HEIGHT = 40
 const MIN_FILE_TERM = 2
+/** How often the page asks again while Hammerspoon still reads the calendar. */
+const CALENDAR_TRIES = 3
 
 const { t } = useI18n()
 const context = useElectronEventaContext()
@@ -42,6 +61,12 @@ const listDownloads = useElectronEventaInvoke(electronNatsumeLauncherDownloads)
 const listProcesses = useElectronEventaInvoke(electronNatsumeLauncherProcesses)
 const listClipboard = useElectronEventaInvoke(electronNatsumeLauncherClipboard)
 const execute = useElectronEventaInvoke(electronNatsumeLauncherExecute)
+const getLive = useElectronEventaInvoke(electronNatsumeLauncherLive)
+const listEvents = useElectronEventaInvoke(electronNatsumeLauncherEvents)
+const readOsu = useElectronEventaInvoke(electronNatsumeLauncherOsu)
+const listScreenshots = useElectronEventaInvoke(electronNatsumeLauncherScreenshots)
+const readPreview = useElectronEventaInvoke(electronNatsumeLauncherPreview)
+const manage = useElectronEventaInvoke(electronNatsumeLauncherManage)
 
 const inputRef = useTemplateRef<HTMLInputElement>('input')
 const listRef = useTemplateRef<HTMLElement>('list')
@@ -52,12 +77,22 @@ const files = shallowRef<FileHit[]>([])
 const pending = shallowRef(false)
 const processes = shallowRef<ProcessEntry[]>([])
 const clipboardEntries = shallowRef<ClipboardEntry[]>([])
+const live = shallowRef<LauncherLive>({ timers: [], events: [], voiceCommands: [], running: [], awakeUntil: null, hammerspoon: true })
+const calendar = shallowRef<CalendarList>({ state: 'pending', events: [] })
+const osu = shallowRef<OsuRecords | null>(null)
+const screenshotsDenied = shallowRef(false)
+const preview = shallowRef<ClipboardPreview | null>(null)
 const selected = shallowRef(0)
-/** Key of the row that waits for a second Return. */
+/** Row and operation that wait for a second press, as `<row key>:<operation>`. */
 const armed = shallowRef<string>()
 const now = shallowRef(Date.now())
+const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 let kept: { text: string, at: number } | undefined
+/** The text that Esc cleared, until the user types again. */
+let cleared: string | undefined
+/** A change of a row is in progress, so a second one must not start. */
+let changing = false
 let searchSeq = 0
 let pointer: { x: number, y: number } | undefined
 // One sample of each kind for each time the window opens.
@@ -73,9 +108,19 @@ const rows = computed(() => buildRows({
   pending: pending.value,
   processes: processes.value,
   clipboard: clipboardEntries.value,
+  live: live.value,
+  calendar: calendar.value,
+  osu: osu.value,
+  screenshotsDenied: screenshotsDenied.value,
+  localZone,
   translate: (key, params) => t(key, params ?? {}),
   now: now.value,
 }))
+
+const current = computed(() => rows.value[selected.value])
+
+// The countdowns and the end of timers and events follow the clock while the window is open.
+const { pause: stopClock, resume: startClock } = useIntervalFn(() => now.value = Date.now(), millisecondsInSecond, { immediate: false })
 
 const { start: startDisarm, stop: stopDisarm } = useTimeoutFn(() => armed.value = undefined, 3 * millisecondsInSecond, { immediate: false })
 
@@ -101,6 +146,7 @@ async function loadList() {
   const seq = searchSeq
   files.value = []
   pending.value = false
+  screenshotsDenied.value = false
   void cancelFiles()
 
   if (mode === 'files' && term.length >= MIN_FILE_TERM) {
@@ -115,15 +161,41 @@ async function loadList() {
     files.value = hits
     pending.value = false
   }
+  else if (mode === 'screenshots') {
+    pending.value = true
+    const list = await listScreenshots()
+    if (seq !== searchSeq)
+      return
+    files.value = list.hits
+    screenshotsDenied.value = list.denied
+    pending.value = false
+  }
   else if (mode === 'processes') {
     processes.value = await listProcesses()
   }
   else if (mode === 'clipboard') {
     clipboardEntries.value = await listClipboard()
   }
+  else if (mode === 'calendar') {
+    for (let attempt = 0; attempt < CALENDAR_TRIES; attempt++) {
+      const list = await listEvents()
+      if (seq !== searchSeq)
+        return
+      calendar.value = list
+      if (list.state !== 'pending')
+        return
+      await new Promise(resolve => setTimeout(resolve, millisecondsInSecond))
+    }
+  }
+  else if (mode === 'osu') {
+    osu.value = null
+    const records = await readOsu()
+    if (seq === searchSeq)
+      osu.value = records
+  }
 }
 
-// The lists of processes and of the clipboard load once for each entry. The file search follows the text.
+// The other lists load once for each entry. The file search follows the text.
 watch(() => [parsed.value.mode, parsed.value.mode === 'files' ? parsed.value.term : ''].join('\n'), () => void loadList())
 
 watch(query, () => {
@@ -133,6 +205,16 @@ watch(query, () => {
 
 watch(() => rows.value.length, (length) => {
   selected.value = Math.max(0, Math.min(selected.value, length - 1))
+})
+
+// The side pane follows the selected clipboard entry. The content stays on this Mac.
+watch(() => current.value?.preview, async (id) => {
+  preview.value = null
+  if (!id)
+    return
+  const found = await readPreview({ id })
+  if (current.value?.preview === id)
+    preview.value = found
 })
 
 watch(selected, () => void nextTick(() => listRef.value?.children[selected.value]?.scrollIntoView({ block: 'nearest' })))
@@ -157,7 +239,10 @@ context.value.on(electronNatsumeLauncherFiles, (event) => {
 
 context.value.on(electronNatsumeLauncherClosed, (event) => {
   disarm()
-  kept = event.body?.reason === 'execute' ? undefined : { text: query.value, at: Date.now() }
+  stopClock()
+  const reason = event.body?.reason
+  kept = reason === 'execute' || reason === 'paste' ? undefined : { text: textToKeep(query.value, cleared), at: Date.now() }
+  cleared = undefined
 })
 
 context.value.on(electronNatsumeLauncherOpened, (event) => {
@@ -173,6 +258,9 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
   measureFiles = true
   // Restored text starts a search with no key press. That search gives no sample.
   inputAt = 0
+  cleared = undefined
+  startClock()
+  void getLive().then(value => live.value = value)
   // The watcher does not run for the same text, but the lists can be out of date.
   if (unchanged)
     void loadList()
@@ -188,6 +276,8 @@ void getIndex().then(value => index.value = value)
 
 function handleInput() {
   inputAt = performance.now()
+  cleared = undefined
+  now.value = Date.now()
   if (measureMemory && parsed.value.mode === 'main') {
     measureMemory = false
     const started = inputAt
@@ -195,23 +285,64 @@ function handleInput() {
   }
 }
 
-function run(row: LauncherRow | undefined, variant: 'default' | 'reveal' | 'force') {
+/** Arms an operation on the first press, and tells if it was armed before. */
+function confirmed(operation: string): boolean {
+  if (armed.value === operation)
+    return true
+  disarm()
+  armed.value = operation
+  startDisarm()
+  return false
+}
+
+async function change(action: ManageAction) {
+  if (changing)
+    return
+  changing = true
+  try {
+    const result = await manage({ action })
+    if (!result.ok)
+      return
+    // Hammerspoon writes its history a moment later, so the page removes the entry itself.
+    if (action.type === 'deleteClipboard')
+      clipboardEntries.value = clipboardEntries.value.filter(entry => entry.id !== action.id)
+    if (result.timers)
+      live.value = { ...live.value, timers: result.timers }
+    now.value = Date.now()
+  }
+  finally {
+    changing = false
+  }
+}
+
+function run(row: LauncherRow | undefined, variant: 'default' | 'reveal' | 'force' | 'terminal') {
   if (!row)
     return
   if (variant === 'default' && row.fill) {
     query.value = row.fill
     return
   }
-  const action = variant === 'force' ? row.force : variant === 'reveal' ? row.reveal : row.action
-  if (!action)
-    return
-  if (row.confirm && armed.value !== row.key) {
-    armed.value = row.key
-    startDisarm()
+  if (variant === 'default' && row.stay) {
+    void change(row.stay)
     return
   }
+  const action = variant === 'force'
+    ? row.force
+    : variant === 'reveal' ? row.reveal : variant === 'terminal' ? row.terminal ?? row.action : row.action
+  if (!action)
+    return
+  if (row.confirm && !confirmed(`${row.key}:${variant}`))
+    return
   disarm()
   void execute({ action, requestedAt: Date.now() })
+}
+
+/** Removes a row that cannot come back, so it always needs a second press. */
+function remove(row: LauncherRow) {
+  if (!row.remove || !confirmed(`${row.key}:remove`))
+    return
+  disarm()
+  void change(row.remove)
 }
 
 function handleClick(row: LauncherRow, event: MouseEvent) {
@@ -228,6 +359,11 @@ function handleKeydown(event: KeyboardEvent) {
   // With selected text, the copy keys copy that text.
   if (intent.type === 'copy' && input && input.selectionStart !== input.selectionEnd)
     return
+  // Without a row to remove, both delete keys edit the text.
+  if (intent.type === 'remove' && !current.value?.remove)
+    return
+  if (intent.type === 'delete' && (current.value?.kind !== 'timer' || query.value))
+    return
   event.preventDefault()
 
   if (intent.type === 'move') {
@@ -235,7 +371,13 @@ function handleKeydown(event: KeyboardEvent) {
     disarm()
   }
   else if (intent.type === 'enter') {
-    run(rows.value[selected.value], intent.variant)
+    run(current.value, intent.variant)
+  }
+  else if (intent.type === 'remove' || intent.type === 'delete') {
+    remove(current.value!)
+  }
+  else if (intent.type === 'help') {
+    query.value = parsed.value.mode === 'help' ? '' : '?'
   }
   else if (intent.type === 'pick') {
     const top = Math.round((listRef.value?.scrollTop ?? 0) / ROW_HEIGHT)
@@ -243,9 +385,10 @@ function handleKeydown(event: KeyboardEvent) {
     run(rows.value[top + intent.offset], 'default')
   }
   else if (intent.type === 'copy') {
-    const text = rows.value[selected.value]?.copy
-    if (text)
-      void execute({ action: { type: 'copy', text }, requestedAt: Date.now() })
+    const row = current.value
+    const action = row?.copyAction ?? (row?.copy ? { type: 'copy' as const, text: row.copy } : undefined)
+    if (action)
+      void execute({ action, requestedAt: Date.now() })
   }
   else if (intent.type === 'close') {
     disarm()
@@ -257,6 +400,7 @@ function handleKeydown(event: KeyboardEvent) {
       void close()
     }
     else {
+      cleared ??= query.value
       query.value = ''
     }
   }
@@ -269,6 +413,19 @@ function handlePointer(event: MouseEvent, position: number) {
   if (moved)
     selected.value = position
 }
+
+function detailText(row: LauncherRow) {
+  if (!row.until)
+    return row.detail
+  const left = remainingText((row.until - now.value) / millisecondsInSecond)
+  return [left, row.detail].filter(Boolean).join(' \u00B7 ')
+}
+
+const hint = computed(() => {
+  if (current.value?.kind === 'timer')
+    return 'timer'
+  return parsed.value.mode === 'processes' || parsed.value.mode === 'clipboard' ? parsed.value.mode : 'main'
+})
 
 function segments(row: LauncherRow) {
   if (!row.positions?.length)
@@ -316,43 +473,51 @@ function segments(row: LauncherRow) {
         @input="handleInput"
         @keydown="handleKeydown"
       >
-      <div
-        v-if="rows.length"
-        id="natsume-launcher-results"
-        ref="list"
-        role="listbox"
-        :class="['max-h-90 overflow-y-auto px-2']"
-      >
+      <div v-if="rows.length" :class="['flex']">
         <div
-          v-for="(row, position) in rows"
-          :key="row.key"
-          role="option"
-          :aria-selected="position === selected"
-          :class="[
-            'h-10 shrink-0 rounded-lg px-3',
-            'flex items-center gap-3',
-            position === selected ? 'bg-primary-500/15 dark:bg-primary-400/20' : '',
-          ]"
-          @mousemove="handlePointer($event, position)"
-          @mousedown.prevent
-          @click="handleClick(row, $event)"
+          id="natsume-launcher-results"
+          ref="list"
+          role="listbox"
+          :class="['max-h-90 overflow-y-auto px-2', parsed.mode === 'clipboard' ? 'w-1/2 shrink-0' : 'w-full']"
         >
-          <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' ? 'font-mono' : '']">
-            <template v-if="armed === row.key">
-              {{ t('tamagotchi.natsumeLauncher.confirmAgain', { title: row.title }) }}
-            </template>
-            <template v-else>
-              <span v-for="(part, order) in segments(row)" :key="order" :class="[part.hit ? 'font-bold text-primary-600 dark:text-primary-300' : '']">{{ part.text }}</span>
-            </template>
-          </span>
-          <span v-if="row.detail" :class="['max-w-64 truncate text-xs text-neutral-400 dark:text-neutral-500']">{{ row.detail }}</span>
-          <span v-if="row.kind !== 'status'" :class="['shrink-0 text-xs text-neutral-400 dark:text-neutral-500']">
-            {{ t(`tamagotchi.natsumeLauncher.kinds.${row.kind}`) }}
-          </span>
+          <div
+            v-for="(row, position) in rows"
+            :key="row.key"
+            role="option"
+            :aria-selected="position === selected"
+            :class="[
+              'h-10 shrink-0 rounded-lg px-3',
+              'flex items-center gap-3',
+              position === selected ? 'bg-primary-500/15 dark:bg-primary-400/20' : '',
+            ]"
+            @mousemove="handlePointer($event, position)"
+            @mousedown.prevent
+            @click="handleClick(row, $event)"
+          >
+            <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' ? 'font-mono' : '']">
+              <template v-if="armed === `${row.key}:remove`">
+                {{ t('tamagotchi.natsumeLauncher.removeAgain', { title: row.title }) }}
+              </template>
+              <template v-else-if="armed?.startsWith(`${row.key}:`)">
+                {{ t('tamagotchi.natsumeLauncher.confirmAgain', { title: row.title }) }}
+              </template>
+              <template v-else>
+                <span v-for="(part, order) in segments(row)" :key="order" :class="[part.hit ? 'font-bold text-primary-600 dark:text-primary-300' : '']">{{ part.text }}</span>
+              </template>
+            </span>
+            <span v-if="detailText(row)" :class="['max-w-64 truncate text-xs text-neutral-400 dark:text-neutral-500']">{{ detailText(row) }}</span>
+            <span v-if="row.kind !== 'status' && parsed.mode !== 'clipboard'" :class="['shrink-0 text-xs text-neutral-400 dark:text-neutral-500']">
+              {{ t(`tamagotchi.natsumeLauncher.kinds.${row.kind}`) }}
+            </span>
+          </div>
+        </div>
+        <div v-if="parsed.mode === 'clipboard'" :class="['h-90 min-w-0 flex-1 overflow-hidden px-3 py-1']">
+          <img v-if="preview?.image" :src="preview.image" alt="" :class="['max-h-full max-w-full rounded-lg object-contain']">
+          <pre v-else-if="preview" :class="['h-full overflow-y-auto whitespace-pre-wrap break-all', 'text-xs']">{{ preview.text }}</pre>
         </div>
       </div>
       <div :class="['h-8 shrink-0 px-5', 'flex items-center', 'text-xs text-neutral-400 dark:text-neutral-500']">
-        {{ t(parsed.mode === 'processes' ? 'tamagotchi.natsumeLauncher.hints.processes' : 'tamagotchi.natsumeLauncher.hints.main') }}
+        {{ t(`tamagotchi.natsumeLauncher.hints.${hint}`) }}
       </div>
     </div>
   </main>

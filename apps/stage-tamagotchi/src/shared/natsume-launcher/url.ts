@@ -24,3 +24,8 @@ export function urlFromQuery(query: string): string | null {
 export function webSearchUrl(query: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`
 }
+
+/** A new chat at Claude with the text in the box. The browser sends nothing until the user does. */
+export function claudeSearchUrl(query: string): string {
+  return `https://claude.ai/new?q=${encodeURIComponent(query)}`
+}

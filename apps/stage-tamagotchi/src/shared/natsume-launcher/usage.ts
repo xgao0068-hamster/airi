@@ -1,6 +1,7 @@
 import type { LauncherUsage, UsageEntry } from './types'
 
-import { differenceInMilliseconds, millisecondsInWeek } from 'date-fns'
+import { differenceInMilliseconds } from 'date-fns'
+import { millisecondsInWeek } from 'date-fns/constants'
 
 /** A launch count loses half of its weight in two weeks, as in the Hammerspoon launcher. */
 const HALF_LIFE_MS = 2 * millisecondsInWeek

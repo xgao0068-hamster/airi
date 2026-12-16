@@ -1,10 +1,17 @@
-import { differenceInMilliseconds, millisecondsInSecond } from 'date-fns'
+import { differenceInMilliseconds } from 'date-fns'
+import { millisecondsInSecond } from 'date-fns/constants'
 
 import { parseQuery } from './rows'
 
 export type KeyIntent
   = { type: 'move', delta: 1 | -1 }
-    | { type: 'enter', variant: 'default' | 'reveal' | 'force' }
+    | { type: 'enter', variant: 'default' | 'reveal' | 'force' | 'terminal' }
+    /** Command and Delete removes the selected row, when that row can be removed. */
+    | { type: 'remove' }
+    /** Delete alone. It edits the text, except on a running timer with an empty input. */
+    | { type: 'delete' }
+    /** Command and Slash opens or closes the help screen. */
+    | { type: 'help' }
     /** Command and a digit: the nth row that is on screen, from 0. */
     | { type: 'pick', offset: number }
     | { type: 'copy' }
@@ -33,8 +40,19 @@ export function keyIntent(event: KeyInput): KeyIntent | null {
     return { type: 'move', delta: -1 }
   // A key that runs a row counts once for each press. A held key would confirm a row that needs a
   // second press, or open a result twice.
-  if (event.key === 'Enter')
-    return event.repeat ? { type: 'ignore' } : { type: 'enter', variant: event.metaKey ? event.altKey ? 'force' : 'reveal' : 'default' }
+  if (event.key === 'Enter') {
+    if (event.repeat)
+      return { type: 'ignore' }
+    return { type: 'enter', variant: event.metaKey ? event.altKey ? 'force' : 'reveal' : event.altKey ? 'terminal' : 'default' }
+  }
+  if (event.key === 'Backspace' && !event.ctrlKey && !event.altKey) {
+    // A held key edits text, but it must not confirm a removal.
+    if (event.repeat)
+      return event.metaKey ? { type: 'ignore' } : null
+    return { type: event.metaKey ? 'remove' : 'delete' }
+  }
+  if (event.metaKey && event.key === '/')
+    return event.repeat ? { type: 'ignore' } : { type: 'help' }
   if (event.metaKey && /^[1-9]$/.test(event.key))
     return event.repeat ? { type: 'ignore' } : { type: 'pick', offset: Number(event.key) - 1 }
   if (event.metaKey && event.key.toLowerCase() === 'c')
@@ -66,6 +84,14 @@ export function escapeStep(query: string): 'clear' | 'hide' {
 
 /** The text of a launcher that closed without an action comes back for this long. */
 const KEEP_TEXT_MS = 30 * millisecondsInSecond
+
+/**
+ * The text to keep when the launcher closes. Esc clears the input before it closes, so the text that Esc
+ * cleared counts when the input is empty.
+ */
+export function textToKeep(query: string, cleared: string | undefined): string {
+  return query || cleared || ''
+}
 
 export interface KeptText {
   text: string

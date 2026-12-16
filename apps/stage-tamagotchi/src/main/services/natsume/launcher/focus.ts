@@ -11,7 +11,7 @@ export interface FocusOps<Target> {
 /**
  * Open and closed state of the launcher, and who gets the focus back.
  *
- * Esc and a second shortcut press give the focus back. A click elsewhere and an executed result
+ * Esc, a second shortcut press, and a paste give the focus back. A click elsewhere and an executed result
  * do not, because the user or the result already moved it. The launcher window is a macOS panel,
  * so another app stays active and needs no restore. `current` covers the windows of this app.
  */
@@ -48,7 +48,7 @@ export class LauncherFocus<Target> {
     const previous = this.previous
     this.previous = null
     this.ops.close(reason)
-    if (previous && (reason === 'escape' || reason === 'shortcut'))
+    if (previous && (reason === 'escape' || reason === 'shortcut' || reason === 'paste'))
       this.ops.restore(previous)
   }
 }
