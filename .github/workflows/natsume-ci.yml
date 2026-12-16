@@ -40,6 +40,9 @@ jobs:
       - name: Build and install script tests
         run: bash scripts/natsume/app-scripts_spec.sh
 
+      - name: Voice loopback tests
+        run: python3 -I -B scripts/natsume/voice-loopback_spec.py
+
       - name: Lua tests
         env:
           ZHIMO_WHITEBOX: "1"
