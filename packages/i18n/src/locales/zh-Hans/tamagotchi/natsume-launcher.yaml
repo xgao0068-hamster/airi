@@ -23,6 +23,12 @@ kinds:
   folder: 文件夹
   process: 运行中
   clipboard: 剪贴板
+  currency: 汇率
+currency:
+  cached: 缓存汇率
+  loading: 正在取汇率…
+  unavailable: 没有汇率表，请检查网络
+  unknown: 不认识的币种 {code}
 commands:
   lock: 锁屏
   sleep: 睡眠

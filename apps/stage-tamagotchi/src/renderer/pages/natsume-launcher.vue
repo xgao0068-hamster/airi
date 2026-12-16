@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RateState } from '../../shared/natsume-launcher/currency'
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
 import type { ClipboardEntry, FileHit, LauncherIndex, ProcessEntry } from '../../shared/natsume-launcher/types'
 
@@ -21,10 +22,12 @@ import {
   electronNatsumeLauncherInputReady,
   electronNatsumeLauncherOpened,
   electronNatsumeLauncherProcesses,
+  electronNatsumeLauncherRates,
   electronNatsumeLauncherSearchFiles,
   electronNatsumeLauncherTiming,
 } from '../../shared/eventa/natsume-launcher'
-import { clickIntent, escapeStep, keyIntent, restoredText } from '../../shared/natsume-launcher/keys'
+import { parseConversion } from '../../shared/natsume-launcher/currency'
+import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, moveSelection, restoredText } from '../../shared/natsume-launcher/keys'
 import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
 
 const ROW_HEIGHT = 40
@@ -42,6 +45,7 @@ const listDownloads = useElectronEventaInvoke(electronNatsumeLauncherDownloads)
 const listProcesses = useElectronEventaInvoke(electronNatsumeLauncherProcesses)
 const listClipboard = useElectronEventaInvoke(electronNatsumeLauncherClipboard)
 const execute = useElectronEventaInvoke(electronNatsumeLauncherExecute)
+const getRates = useElectronEventaInvoke(electronNatsumeLauncherRates)
 
 const inputRef = useTemplateRef<HTMLInputElement>('input')
 const listRef = useTemplateRef<HTMLElement>('list')
@@ -56,8 +60,14 @@ const selected = shallowRef(0)
 /** Key of the row that waits for a second Return. */
 const armed = shallowRef<string>()
 const now = shallowRef(Date.now())
+const rates = shallowRef<RateState>()
+const ratesPending = shallowRef(false)
 
 let kept: { text: string, at: number } | undefined
+// The rates load once for each time the window opens, and only for an input with a conversion.
+let ratesAsked = false
+// The input that the rows belong to. New rows for the same input keep the selection.
+let rowsQuery: string | undefined
 let searchSeq = 0
 let pointer: { x: number, y: number } | undefined
 // One sample of each kind for each time the window opens.
@@ -75,6 +85,7 @@ const rows = computed(() => buildRows({
   clipboard: clipboardEntries.value,
   translate: (key, params) => t(key, params ?? {}),
   now: now.value,
+  rates: { state: rates.value, pending: ratesPending.value },
 }))
 
 const { start: startDisarm, stop: stopDisarm } = useTimeoutFn(() => armed.value = undefined, 3 * millisecondsInSecond, { immediate: false })
@@ -126,13 +137,32 @@ async function loadList() {
 // The lists of processes and of the clipboard load once for each entry. The file search follows the text.
 watch(() => [parsed.value.mode, parsed.value.mode === 'files' ? parsed.value.term : ''].join('\n'), () => void loadList())
 
+async function loadRates() {
+  ratesAsked = true
+  ratesPending.value = true
+  try {
+    // The table on this machine shows at once. A fetch of a newer one can take seconds.
+    rates.value = await getRates({ refresh: false })
+    rates.value = await getRates({ refresh: true })
+  }
+  finally {
+    ratesPending.value = false
+  }
+}
+
 watch(query, () => {
-  selected.value = 0
   disarm()
+  if (!ratesAsked && parsed.value.mode === 'main' && parseConversion(query.value))
+    void loadRates()
 })
 
-watch(() => rows.value.length, (length) => {
-  selected.value = Math.max(0, Math.min(selected.value, length - 1))
+watch(rows, (next, previous) => {
+  if (rowsQuery !== query.value) {
+    rowsQuery = query.value
+    selected.value = firstSelectable(next)
+    return
+  }
+  selected.value = keptSelection(next, previous[selected.value]?.key, selected.value)
 })
 
 watch(selected, () => void nextTick(() => listRef.value?.children[selected.value]?.scrollIntoView({ block: 'nearest' })))
@@ -166,7 +196,8 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
   const restored = restoredText(kept, now.value)
   const unchanged = restored === query.value
   query.value = restored
-  selected.value = 0
+  rowsQuery = undefined
+  ratesAsked = false
   disarm()
   pointer = undefined
   measureMemory = true
@@ -174,8 +205,11 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
   // Restored text starts a search with no key press. That search gives no sample.
   inputAt = 0
   // The watcher does not run for the same text, but the lists can be out of date.
-  if (unchanged)
+  if (unchanged) {
     void loadList()
+    if (parsed.value.mode === 'main' && parseConversion(restored))
+      void loadRates()
+  }
 
   void nextTick(() => {
     inputRef.value?.focus()
@@ -231,7 +265,7 @@ function handleKeydown(event: KeyboardEvent) {
   event.preventDefault()
 
   if (intent.type === 'move') {
-    selected.value = Math.max(0, Math.min(rows.value.length - 1, selected.value + intent.delta))
+    selected.value = moveSelection(rows.value, selected.value, intent.delta)
     disarm()
   }
   else if (intent.type === 'enter') {

@@ -35,6 +35,7 @@ import {
   electronNatsumeLauncherInputReady,
   electronNatsumeLauncherOpened,
   electronNatsumeLauncherProcesses,
+  electronNatsumeLauncherRates,
   electronNatsumeLauncherSearchFiles,
   electronNatsumeLauncherTiming,
 } from '../../../../shared/eventa/natsume-launcher'
@@ -51,8 +52,9 @@ import { executeAction } from './execute'
 import { createFileSearch } from './files'
 import { LauncherFocus } from './focus'
 import { parseProcesses, PS_ARGS } from './processes'
+import { createRates } from './rates'
 import { LauncherShortcut } from './shortcut'
-import { appScanIO, fileSearchIO, listDownloads, listShortcuts, readText, run } from './system'
+import { appScanIO, fetchJson, fileSearchIO, listDownloads, listShortcuts, readText, replaceText, run } from './system'
 import { createLauncherWindow, launcherBounds } from './window'
 
 const APP_DIRS = ['/Applications', '/System/Applications', join(homedir(), 'Applications')]
@@ -87,6 +89,13 @@ export function setupNatsumeLauncher(params: {
   const index: LauncherIndex = { apps: [], usage: usage.get() ?? {}, quickCommands: [], shortcuts: [] }
   const scanApps = createAppScanner(appScanIO)
   const fileSearch = createFileSearch(fileSearchIO)
+  const ratesPath = join(userData, 'natsume-launcher-rates.json')
+  const rates = createRates({
+    fetchJson,
+    read: () => readText(ratesPath),
+    write: text => replaceText(ratesPath, text),
+    now: Date.now,
+  })
 
   let runtime: Promise<Runtime> | undefined
   let watchers: FSWatcher[] = []
@@ -226,6 +235,7 @@ export function setupNatsumeLauncher(params: {
       background(fileSearch.search(term, (hits, done) => context.emit(electronNatsumeLauncherFiles, { seq, hits, done })))
     })
     defineInvokeHandler(context, electronNatsumeLauncherCancelFiles, () => fileSearch.cancel())
+    defineInvokeHandler(context, electronNatsumeLauncherRates, payload => payload?.refresh ? rates.refresh() : rates.cached())
     defineInvokeHandler(context, electronNatsumeLauncherDownloads, () => listDownloads(DOWNLOAD_LIMIT))
     defineInvokeHandler(context, electronNatsumeLauncherProcesses, () => processes())
     defineInvokeHandler(context, electronNatsumeLauncherClipboard, async () => (await clipboardEntries())
@@ -316,6 +326,7 @@ export function setupNatsumeLauncher(params: {
       return
     }
     index.quickCommands = value.quickCommands
+    index.currencyTargets = value.currencyTargets
     start()
     report(shortcut.apply(value.shortcut))
     background(publish())

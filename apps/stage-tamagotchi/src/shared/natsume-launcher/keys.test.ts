@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clickIntent, escapeStep, keyIntent, restoredText } from './keys'
+import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, moveSelection, restoredText } from './keys'
 
 function press(key: string, patch: Partial<Parameters<typeof keyIntent>[0]> = {}) {
   return keyIntent({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, repeat: false, ...patch })
@@ -40,6 +40,22 @@ describe('launcher keys', () => {
   it('clears the text before it closes', () => {
     expect(escapeStep('f a')).toBe('clear')
     expect(escapeStep('')).toBe('hide')
+  })
+
+  it('skips a row that only tells a state', () => {
+    const rows = [{ key: 'status' }, { key: 'a', action: {} }, { key: 'note' }, { key: 'b', fill: 'f ' }]
+
+    expect(firstSelectable(rows)).toBe(1)
+    expect(moveSelection(rows, 1, 1)).toBe(3)
+    expect(moveSelection(rows, 1, -1)).toBe(1)
+  })
+
+  it('keeps the selected row when rows arrive above it', () => {
+    const rows = [{ key: 'new', action: {} }, { key: 'a', action: {} }, { key: 'web', action: {} }]
+
+    expect(keptSelection(rows, 'web', 1)).toBe(2)
+    expect(keptSelection(rows, 'gone', 1)).toBe(1)
+    expect(keptSelection([{ key: 'status' }, { key: 'a', action: {} }], 'gone', 0)).toBe(1)
   })
 
   it('restores the text for 30 seconds', () => {

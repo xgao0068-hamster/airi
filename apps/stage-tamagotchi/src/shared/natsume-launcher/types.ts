@@ -99,6 +99,8 @@ export interface LauncherIndex {
   quickCommands: QuickCommand[]
   /** Names of the macOS Shortcuts of the user. */
   shortcuts: string[]
+  /** Currencies that an amount without a target converts to. */
+  currencyTargets?: string[]
 }
 
 /** Why the launcher window closed. Only `escape` and `shortcut` give the focus back. */

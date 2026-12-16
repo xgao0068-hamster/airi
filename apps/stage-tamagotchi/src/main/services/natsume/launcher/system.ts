@@ -3,17 +3,34 @@ import type { AppScanIO } from './apps'
 import type { FileSearchIO } from './files'
 
 import { execFile, spawn } from 'node:child_process'
-import { access, readdir, readFile, stat } from 'node:fs/promises'
+import { access, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { millisecondsInSecond } from 'date-fns'
+
 // Real macOS boundaries of the launcher. Each one gives an empty result on a system without the tool.
 const execFileAsync = promisify(execFile)
 
-export async function run(file: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(file, args, { maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8' })
+export async function run(file: string, args: string[], options: { signal?: AbortSignal, timeout?: number } = {}): Promise<string> {
+  const { stdout } = await execFileAsync(file, args, { ...options, maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8' })
   return stdout
+}
+
+const FETCH_TIMEOUT_MS = 10 * millisecondsInSecond
+
+export async function fetchJson(url: string): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+  if (!response.ok)
+    throw new Error(`The server answered ${response.status}`)
+  return response.json()
+}
+
+/** Replaces a file in one step, so that a stop in the middle leaves the earlier file. */
+export async function replaceText(path: string, text: string): Promise<void> {
+  await writeFile(`${path}.tmp`, text)
+  await rename(`${path}.tmp`, path)
 }
 
 export const appScanIO: AppScanIO = {

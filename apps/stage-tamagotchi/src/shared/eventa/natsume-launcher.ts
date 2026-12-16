@@ -1,3 +1,4 @@
+import type { RateState } from '../natsume-launcher/currency'
 import type { ClipboardEntry, FileHit, LauncherAction, LauncherHideReason, LauncherIndex, ProcessEntry } from '../natsume-launcher/types'
 
 import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
@@ -25,5 +26,8 @@ export const electronNatsumeLauncherFiles = defineEventa<{ seq: number, hits: Fi
 export const electronNatsumeLauncherDownloads = defineInvokeEventa<FileHit[]>('eventa:invoke:natsume:launcher:downloads')
 export const electronNatsumeLauncherProcesses = defineInvokeEventa<ProcessEntry[]>('eventa:invoke:natsume:launcher:processes')
 export const electronNatsumeLauncherClipboard = defineInvokeEventa<ClipboardEntry[]>('eventa:invoke:natsume:launcher:clipboard')
+
+/** `refresh: false` gives the table on this machine. `true` also fetches an old or absent table. */
+export const electronNatsumeLauncherRates = defineInvokeEventa<RateState, { refresh: boolean }>('eventa:invoke:natsume:launcher:rates')
 
 export const electronNatsumeLauncherExecute = defineInvokeEventa<void, { action: LauncherAction, requestedAt: number }>('eventa:invoke:natsume:launcher:execute')

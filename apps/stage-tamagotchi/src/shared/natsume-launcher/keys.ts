@@ -59,6 +59,41 @@ export function clickIntent(event: { detail: number, metaKey: boolean }): 'defau
   return event.metaKey ? 'reveal' : 'default'
 }
 
+/** The part of a row that decides if it can be selected. */
+interface SelectableRow {
+  key: string
+  action?: unknown
+  fill?: string
+}
+
+const selectable = (row: SelectableRow | undefined) => row?.action !== undefined || row?.fill !== undefined
+
+/** Index of the first row that Return can run. It is 0 when no row can. */
+export function firstSelectable(rows: SelectableRow[]): number {
+  return Math.max(0, rows.findIndex(selectable))
+}
+
+/** The next row in the direction of `delta` that can be selected. The selection stays when there is none. */
+export function moveSelection(rows: SelectableRow[], from: number, delta: 1 | -1): number {
+  for (let i = from + delta; i >= 0 && i < rows.length; i += delta) {
+    if (selectable(rows[i]))
+      return i
+  }
+  return from
+}
+
+/**
+ * The selection after rows arrived late for the same input. It stays on the row with `key`, so that
+ * Return does not run another row than the one that the user saw.
+ */
+export function keptSelection(rows: SelectableRow[], key: string | undefined, fallback: number): number {
+  const at = rows.findIndex(row => row.key === key)
+  if (at >= 0 && selectable(rows[at]))
+    return at
+  const bounded = Math.max(0, Math.min(fallback, rows.length - 1))
+  return selectable(rows[bounded]) ? bounded : firstSelectable(rows)
+}
+
 /** Esc goes back one step: leave a list, then clear the text, then close. */
 export function escapeStep(query: string): 'clear' | 'hide' {
   return query || parseQuery(query).mode !== 'main' ? 'clear' : 'hide'

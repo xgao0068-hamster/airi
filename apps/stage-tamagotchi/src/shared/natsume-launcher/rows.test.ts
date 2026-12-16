@@ -84,6 +84,22 @@ describe('launcher results', () => {
     expect(rows('f report')).toEqual([{ key: 'status', kind: 'status', title: 'tamagotchi.natsumeLauncher.noMatch' }])
   })
 
+  it('adds the conversions of an amount and marks a cached table', () => {
+    const state = { offline: true, table: { fetchedAt: 0, sources: [{ name: 'ECB', date: '2026-01-05', base: 'USD', rates: { CNY: 7 } }] } }
+
+    const [row] = rows('1000 usd', { rates: { state, pending: false } })
+
+    expect(row).toMatchObject({ kind: 'currency', title: '= 7,000.00 CNY', copy: '7000.00' })
+    expect(row.detail).toContain('2026-01-05 \u00B7 tamagotchi.natsumeLauncher.currency.cached')
+  })
+
+  it.each([
+    [{ pending: true }, 'loading'],
+    [{ pending: false, state: { table: null, offline: true } }, 'unavailable'],
+  ])('tells the state of the rates without a table', (rates, key) => {
+    expect(rows('100 usd', { rates })[0]).toEqual({ key: 'currency:status', kind: 'status', title: `tamagotchi.natsumeLauncher.currency.${key}` })
+  })
+
   it('does not search the clipboard from the main list', () => {
     const clipboard = [{ id: '1', text: 'secret words', files: [] }]
 

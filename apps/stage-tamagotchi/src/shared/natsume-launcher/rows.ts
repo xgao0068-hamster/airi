@@ -1,3 +1,4 @@
+import type { RateState } from './currency'
 import type { Match } from './match'
 import type { ClipboardEntry, FileHit, LauncherAction, LauncherApp, LauncherIndex, ProcessEntry } from './types'
 
@@ -5,13 +6,14 @@ import { differenceInDays } from 'date-fns'
 
 import { calculate } from './calculator'
 import { catalogCommands, settingsPanes, settingsPaneScheme } from './catalog'
+import { convertQuery, formatMoney, formatRate } from './currency'
 import { matchName, normalizeQuery } from './match'
 import { urlFromQuery, webSearchUrl } from './url'
 import { usageWeight } from './usage'
 
 export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads'
 
-export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'status'
+export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'status'
 
 export interface LauncherRow {
   key: string
@@ -43,6 +45,8 @@ export interface LauncherResultsInput {
   clipboard: ClipboardEntry[]
   translate: (key: string, params?: Record<string, string>) => string
   now: number
+  /** Absent until the input first holds a conversion. */
+  rates?: { state?: RateState, pending: boolean }
 }
 
 const PREFIXES: [RegExp, LauncherMode][] = [
@@ -56,6 +60,7 @@ const MAX_ROWS = 50
 const MAX_RECENT = 7
 const MAX_SHORTCUTS = 5
 const RECENT_FILE_DAYS = 7
+const DEFAULT_CURRENCY_TARGETS = ['CNY', 'AUD']
 
 /** Splits the input into the list that it opens and the text that filters that list. */
 export function parseQuery(query: string): { mode: LauncherMode, term: string } {
@@ -132,6 +137,36 @@ function recentRows(input: LauncherResultsInput): LauncherRow[] {
     .map(app => appRow(app, null))
 }
 
+/** A row that only tells a state. It cannot be selected. */
+const statusRow = (key: string, title: string): LauncherRow => ({ key, kind: 'status', title })
+
+function currencyRows(input: LauncherResultsInput, query: string): LauncherRow[] {
+  const table = input.rates?.state?.table ?? null
+  const found = convertQuery(query, table, input.index.currencyTargets ?? DEFAULT_CURRENCY_TARGETS)
+  if (!found)
+    return []
+  if (found.state === 'unavailable') {
+    const key = !input.rates || input.rates.pending ? 'loading' : 'unavailable'
+    return [statusRow('currency:status', input.translate(`tamagotchi.natsumeLauncher.currency.${key}`))]
+  }
+  if (found.state === 'unknown')
+    return [statusRow('currency:status', input.translate('tamagotchi.natsumeLauncher.currency.unknown', { code: found.code }))]
+
+  const cached = input.rates?.state?.offline ? ` \u00B7 ${input.translate('tamagotchi.natsumeLauncher.currency.cached')}` : ''
+  return found.conversions.map((conversion) => {
+    const shown = formatMoney(conversion.value, conversion.to)
+    const plain = shown.replace(/,/g, '')
+    return {
+      key: `currency:${conversion.to}`,
+      kind: 'currency',
+      title: `= ${shown} ${conversion.to}`,
+      detail: `${found.amount} ${found.from} \u00D7 ${formatRate(conversion.rate)} \u00B7 ${conversion.source} ${conversion.date}${cached}`,
+      action: { type: 'copy', text: plain },
+      copy: plain,
+    }
+  })
+}
+
 function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const raw = input.query.trim()
   if (!raw)
@@ -153,6 +188,8 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const value = calculate(raw)
   if (value !== null)
     rows.push({ key: 'calc', kind: 'calc', title: `= ${value}`, action: { type: 'copy', text: value }, copy: value })
+
+  rows.push(...currencyRows(input, raw))
 
   const apps = searchApps(input, query)
   const commands = searchCommands(input, query)

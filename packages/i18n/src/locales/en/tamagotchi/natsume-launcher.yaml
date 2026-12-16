@@ -23,6 +23,12 @@ kinds:
   folder: Folder
   process: Running app
   clipboard: Clipboard
+  currency: Currency
+currency:
+  cached: cached rate
+  loading: Getting exchange rates…
+  unavailable: No exchange rates. Check the network.
+  unknown: Unknown currency {code}
 commands:
   lock: Lock screen
   sleep: Sleep
