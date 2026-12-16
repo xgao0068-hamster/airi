@@ -13,7 +13,7 @@ The Natsume build runs next to the official AIRI. It has its own bundle ID, data
 
 1. Clone the fork into a separate directory, for example `~/airi-app-build`. Do not build in `~/airi`. Hammerspoon reads that directory, and `build.sh` refuses it.
 2. Run `scripts/natsume/create-signing-cert.sh` once. It puts a self-signed certificate in the login keychain. macOS asks for the login password to trust it.
-3. Run `scripts/natsume/build.sh`. It prints the time of each step, the disk use, and the path of the app.
+3. Run `scripts/natsume/build.sh`. It prints the time of each step, the disk use, and the path of the app. If `pnpm` is not on `PATH`, the script installs the version from `package.json` into `<checkout>-tools` (for example `~/airi-app-build-tools`), not globally.
 4. Run `scripts/natsume/install.sh --app <path>`. It copies the app to `/Applications` and writes the launcher `~/.local/bin/natsume-airi`.
 5. Start the app with the launcher. The launcher uses `open --env`, so the macOS grants stay on the app.
 
@@ -29,4 +29,6 @@ The Natsume config sets `publish` to `null`, `notarize` to `false`, and `hardene
 
 ## Tests
 
-`scripts/natsume/app-scripts_spec.sh` tests `build.sh` and `install.sh` with stubs. It builds and signs nothing.
+`scripts/natsume/app-scripts_spec.sh` tests `build.sh`, `install.sh`, and `create-signing-cert.sh` with stubs. It builds and signs nothing.
+
+`scripts/natsume/check-scripts_spec.sh` tests `check-names.sh` and `scan-secrets.sh` with a `grep` that rejects `-P`.

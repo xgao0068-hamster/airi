@@ -34,6 +34,9 @@ jobs:
       - name: Scan secrets
         run: scripts/natsume/scan-secrets.sh --all
 
+      - name: Check script tests
+        run: bash scripts/natsume/check-scripts_spec.sh
+
       - name: Build and install script tests
         run: bash scripts/natsume/app-scripts_spec.sh
 

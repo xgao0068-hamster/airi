@@ -7,6 +7,9 @@
 # Steps: install dependencies, build the workspace packages, build the Electron app, package and sign it with the
 # certificate from `create-signing-cert.sh`. It prints the time of each step and the disk use at the end.
 #
+# When `pnpm` is not on PATH, the script uses the one in `<checkout>-tools`, for example `~/airi-app-build-tools`.
+# If that directory has none, it installs the version that `package.json` declares there. It installs nothing globally.
+#
 # Usage: build.sh [--skip-install]
 # Output: apps/stage-tamagotchi/dist/mac-<arch>/NatsumeAIRI.app (the path is printed on the last line)
 # Exit code: 0 on success, 1 for a failure, 2 for a usage error.
@@ -44,7 +47,9 @@ if [ ! -f "$app_dir/electron-builder.natsume.config.ts" ]; then
   exit 1
 fi
 
-if ! security find-identity -v -p codesigning 2>/dev/null | grep -F -q -- "\"$identity\""; then
+# No pipe here: with `pipefail`, a `grep` that exits at the first match can kill the writer with SIGPIPE,
+# and the identity then looks missing.
+if ! identities="$(security find-identity -v -p codesigning 2>/dev/null)" || [[ "$identities" != *"\"$identity\""* ]]; then
   echo "build: no valid code signing identity named \"$identity\", run scripts/natsume/create-signing-cert.sh first" >&2
   exit 1
 fi
@@ -60,6 +65,19 @@ step() {
 
 cd "$repo"
 total_start=$SECONDS
+if ! command -v pnpm >/dev/null 2>&1; then
+  tools="$repo-tools"
+  if [ ! -x "$tools/node_modules/.bin/pnpm" ]; then
+    pnpm_version="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([0-9][0-9.]*\).*/\1/p' package.json)"
+    if [ -z "$pnpm_version" ]; then
+      echo "build: pnpm is not on PATH, and package.json declares no pnpm version" >&2
+      exit 1
+    fi
+    step "install pnpm $pnpm_version" npm install --prefix "$tools" "pnpm@$pnpm_version"
+  fi
+  # The workspace scripts call `pnpm` again, so it must be on PATH.
+  export PATH="$tools/node_modules/.bin:$PATH"
+fi
 if [ "$skip_install" -eq 0 ]; then
   step "install dependencies" pnpm install --frozen-lockfile
 fi
@@ -69,7 +87,8 @@ step "package and sign" pnpm -F @proj-airi/stage-tamagotchi exec electron-builde
   --config electron-builder.natsume.config.ts --mac dir "-c.appId=$app_id"
 echo "build: total $((SECONDS - total_start)) s"
 
-app="$(find "$app_dir/dist" -maxdepth 2 -name NatsumeAIRI.app -type d | head -n 1)"
+apps="$(find "$app_dir/dist" -maxdepth 2 -name NatsumeAIRI.app -type d)"
+app="${apps%%$'\n'*}"
 if [ -z "$app" ]; then
   echo "build: the build made no NatsumeAIRI.app under $app_dir/dist" >&2
   exit 1

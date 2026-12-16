@@ -27,8 +27,11 @@ fi
 
 keychain="$HOME/Library/Keychains/login.keychain-db"
 
+# No pipe here: with `pipefail`, a `grep` that exits at the first match can kill the writer with SIGPIPE.
 has_identity() {
-  security find-identity -v -p codesigning "$keychain" 2>/dev/null | grep -F -q -- "\"$name\""
+  local identities
+  identities="$(security find-identity -v -p codesigning "$keychain" 2>/dev/null)" || return 1
+  [[ "$identities" == *"\"$name\""* ]]
 }
 
 if has_identity; then
