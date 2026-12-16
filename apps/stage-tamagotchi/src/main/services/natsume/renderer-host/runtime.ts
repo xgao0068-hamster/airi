@@ -64,6 +64,21 @@ export function createRendererRuntime(logPath: string): RendererRuntime {
         })
       })
     }),
-    workArea: () => screen.getPrimaryDisplay().workArea,
+    displays: () => {
+      const primary = screen.getPrimaryDisplay()
+      return [primary, ...screen.getAllDisplays().filter(display => display.id !== primary.id)]
+        .map(({ id, bounds, workArea }) => ({ id, bounds, workArea }))
+    },
+    cursor: () => screen.getCursorScreenPoint(),
+    onDisplaysChanged: (listener) => {
+      screen.on('display-added', listener)
+      screen.on('display-removed', listener)
+      screen.on('display-metrics-changed', listener)
+      return () => {
+        screen.off('display-added', listener)
+        screen.off('display-removed', listener)
+        screen.off('display-metrics-changed', listener)
+      }
+    },
   }
 }

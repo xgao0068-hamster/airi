@@ -131,6 +131,23 @@ describe('natsume reply bubble', () => {
     expect(boundReplyText(' a\t\u0007b \r\n c ')).toBe('a b c')
   })
 
+  it('sends each reply to the built-in character only, once per turn', async () => {
+    await turnOn()
+    const context = createContext()
+    const shown: string[] = []
+    const bubble = await setupNatsumeReplyBubble({ context: context as never, userDataPath: userData, showReply: text => shown.push(text) })
+    cleanups.push(() => bubble.close())
+    const send = defineInvoke(context, electronNatsumeReplyBubble)
+
+    await send({ sessionId: 's1', turnId: 't1', text: ' first\nreply ' })
+    await send({ sessionId: 's1', turnId: 't1', text: 'first reply again' })
+    await send({ sessionId: 's1', turnId: 't2', text: ' \n ' })
+
+    expect(shown).toEqual(['first reply'])
+    // No socket opens, so the Hammerspoon install cannot show the reply too.
+    await expect(stat(natsumeReplyBubblePaths(userData).socket)).rejects.toThrow()
+  })
+
   it('answers the renderer while the bridge is off', async () => {
     const context = createContext()
     const bubble = await setupNatsumeReplyBubble({ context: context as never, userDataPath: userData })

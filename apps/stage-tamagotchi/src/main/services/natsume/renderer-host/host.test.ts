@@ -73,11 +73,13 @@ function createRuntime(...renderers: ReturnType<typeof createRenderer>[]) {
     spawn: vi.fn(() => renderers[launched++]!.process),
     socketExists: vi.fn(() => true),
     connect: vi.fn(async () => current().socket),
-    workArea: () => ({ x: 0, y: 25, width: 1440, height: 875 }),
+    displays: () => [{ id: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 25, width: 1440, height: 875 } }],
+    cursor: vi.fn(() => ({ x: 0, y: 0 })),
+    onDisplaysChanged: vi.fn(() => () => {}),
   } satisfies RendererRuntime
 }
 
-const status = { type: 'status', interface: 2 }
+const status = { type: 'status', interface: 2, pointerUp: true }
 const shellReady = { type: 'ready', box: { w: 118, h: 141 }, gap: 8 }
 const engineReady = { type: 'engine', state: 'ready', interface: 2 }
 
@@ -267,6 +269,37 @@ describe('natsume renderer host', () => {
 
     await expect(host.start(launch)).rejects.toThrow('already running')
     expect(runtime.spawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a reply only while the character is ready', async () => {
+    const renderer = createRenderer()
+    const { host } = await startHost(createRuntime(renderer))
+    const says = () => renderer.sent().filter(message => message.fn === 'say')
+
+    host.showReply('too early')
+    renderer.receive(status, shellReady)
+    host.showReply('still too early')
+    renderer.receive(engineReady)
+    expect(says()).toEqual([])
+
+    host.showReply('hello')
+    expect(says()).toEqual([{ type: 'natsume', fn: 'say', arg: { text: 'hello', hold: 2500 } }])
+
+    await host.stop()
+    host.showReply('too late')
+    expect(says()).toHaveLength(1)
+  })
+
+  it('leaves drag off for a renderer that does not report releases', async () => {
+    const renderer = createRenderer()
+    const runtime = createRuntime(renderer)
+    const { log } = await startHost(runtime)
+    renderer.receive({ type: 'status', interface: 2 }, shellReady, engineReady)
+    renderer.receive({ type: 'down', screen: [100, 700], offset: [60, 82] })
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('drag is off'))
+    expect(runtime.cursor).not.toHaveBeenCalled()
   })
 
   it('starts no process when a stop comes first', async () => {

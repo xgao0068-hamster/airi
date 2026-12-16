@@ -1051,6 +1051,10 @@ impl App {
             Pointer::Up { button: Button::Left, screen, clicks, .. } => {
                 let point = screen.unwrap_or([x, y]);
                 let pressed = self.pressed_on_her.take();
+                // 按在她身上的那一下松开了：不管松在哪都回报。Electron 宿主靠它收尾拖动（Lua 用自己的 eventtap，不看这条）。
+                if pressed.is_some() {
+                    transport::send_value(&json!({"type":"up","screen":point}));
+                }
                 released_on_person(pressed, point, hit).then(|| {
                     let cam = self.cam.unwrap_or([0.0; 4]);
                     let bounds = [point[0] - x + cam[0], point[1] - y + cam[1], cam[2], cam[3]];
@@ -1169,7 +1173,7 @@ impl App {
                 let panel = self.win.as_ref().map(|win| win.window.backing().points);
                 let backing = self.win.as_ref().map(|win| win.window.backing_report());
                 let window = self.win.as_ref().and_then(|win| win.window.window_number());
-                transport::send_value(&json!({"type": "status", "interface": INTERFACE_VERSION, "status": status, "frame":frame, "panel":panel, "window":window,
+                transport::send_value(&json!({"type": "status", "interface": INTERFACE_VERSION, "pointerUp": true, "status": status, "frame":frame, "panel":panel, "window":window,
                     "backing":backing, "bubble":self.bubble.as_ref().map(|b| b.rect), "visible":self.reported_visible}));
             }
             In::Natsume { func, arg } => match &mut self.shell {

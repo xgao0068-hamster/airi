@@ -38,6 +38,28 @@ export function boundReplyText(text: string): string {
     : characters.join('')
 }
 
+/**
+ * Checks and bounds each reply, and passes each turn once. Returns `undefined` for a reply that
+ * must not show: an invalid one, an empty one, or a second one of the same turn.
+ */
+export function createReplyGate(): (input: unknown) => NatsumeReply | undefined {
+  const sentTurns = new Set<string>()
+  return (input) => {
+    const reply = safeParse(natsumeReplySchema, input)
+    if (!reply.success)
+      return
+    const { sessionId, turnId } = reply.output
+    const text = boundReplyText(reply.output.text)
+    const turn = JSON.stringify([sessionId, turnId])
+    if (!text || sentTurns.has(turn))
+      return
+    sentTurns.add(turn)
+    if (sentTurns.size > maxRememberedTurns)
+      sentTurns.delete(sentTurns.values().next().value!)
+    return { sessionId, turnId, text }
+  }
+}
+
 export interface NatsumeReplyBubbleServer {
   /** Sends one reply to the connected clients. A reply with no client is dropped, so it never shows late. */
   publish: (reply: NatsumeReply) => void
@@ -67,7 +89,7 @@ export async function startNatsumeReplyBubbleServer(userDataPath: string): Promi
     await unlink(paths.socket)
 
   const clients = new Set<Socket>()
-  const sentTurns = new Set<string>()
+  const gate = createReplyGate()
   const server = createServer((client) => {
     if (clients.size >= maxClients) {
       client.destroy()
@@ -90,17 +112,10 @@ export async function startNatsumeReplyBubbleServer(userDataPath: string): Promi
 
   return {
     publish(input) {
-      const reply = safeParse(natsumeReplySchema, input)
-      if (!reply.success)
+      const reply = gate(input)
+      if (!reply)
         return
-      const { sessionId, turnId } = reply.output
-      const text = boundReplyText(reply.output.text)
-      const turn = JSON.stringify([sessionId, turnId])
-      if (!text || sentTurns.has(turn))
-        return
-      sentTurns.add(turn)
-      if (sentTurns.size > maxRememberedTurns)
-        sentTurns.delete(sentTurns.values().next().value!)
+      const { sessionId, turnId, text } = reply
 
       const line = `${JSON.stringify({ v: 1, type: 'reply', session: sessionId, id: turnId, text })}\n`
       for (const client of clients) {

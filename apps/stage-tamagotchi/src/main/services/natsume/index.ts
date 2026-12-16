@@ -6,13 +6,30 @@ import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 
 import { electronNatsumeReplyBubble } from '../../../shared/eventa/natsume-reply-bubble'
-import { startNatsumeReplyBubbleServer } from './reply-bubble'
+import { createReplyGate, startNatsumeReplyBubbleServer } from './reply-bubble'
 
-/** Connects the renderer to the local bubble socket. The handler also answers while the bridge is off. */
+/**
+ * Connects the renderer to one display target of the reply. The handler also answers while the bridge is off.
+ *
+ * With `showReply`, the built-in renderer host is the only target. The socket does not open, so the
+ * Hammerspoon install of the same Mac cannot show the reply too. Without it, the target is the local socket.
+ */
 export async function setupNatsumeReplyBubble(options: {
   context: ReturnType<typeof createContext>['context']
   userDataPath: string
+  showReply?: (text: string) => void
 }): Promise<{ close: () => Promise<void> }> {
+  const { showReply } = options
+  if (showReply) {
+    const gate = createReplyGate()
+    defineInvokeHandler(options.context, electronNatsumeReplyBubble, (input) => {
+      const reply = gate(input)
+      if (reply)
+        showReply(reply.text)
+    })
+    return { close: async () => {} }
+  }
+
   let server: NatsumeReplyBubbleServer | undefined
   defineInvokeHandler(options.context, electronNatsumeReplyBubble, reply => server?.publish(reply))
   try {

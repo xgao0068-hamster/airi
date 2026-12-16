@@ -344,7 +344,7 @@ app.whenReady().then(async () => {
   })
 
   // Off unless the local config turns it on. injeca.start() builds it without a consumer.
-  injeca.provide('services:natsume-renderer-host', {
+  const natsumeRendererHost = injeca.provide('services:natsume-renderer-host', {
     build: ({ on }) => {
       const rendererHost = setupNatsumeRendererHost()
       on('stop', () => rendererHost.stop())
@@ -454,8 +454,13 @@ app.whenReady().then(async () => {
   })
 
   injeca.provide('services:natsume-reply-bubble', {
-    build: async ({ on }) => {
-      const bubble = await setupNatsumeReplyBubble({ context: createContext(ipcMain).context, userDataPath: app.getPath('userData') })
+    dependsOn: { natsumeRendererHost },
+    build: async ({ dependsOn, on }) => {
+      const bubble = await setupNatsumeReplyBubble({
+        context: createContext(ipcMain).context,
+        userDataPath: app.getPath('userData'),
+        showReply: dependsOn.natsumeRendererHost.showReply,
+      })
       on('stop', () => bubble.close())
       return bubble
     },
