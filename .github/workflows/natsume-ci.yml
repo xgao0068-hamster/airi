@@ -89,7 +89,7 @@ jobs:
       - name: Natsume desktop tests
         env:
           NODE_OPTIONS: --no-experimental-webstorage
-        run: pnpm -F @proj-airi/stage-tamagotchi exec vitest run --project node src/main/services/natsume src/renderer/bridges/natsume-reply-bubble.test.ts
+        run: pnpm -F @proj-airi/stage-tamagotchi exec vitest run --project node src/main/services/natsume src/renderer/bridges/natsume-reply-bubble.test.ts src/main/services/electron/global-shortcut.test.ts src/main/windows/spotlight
 
       - name: Desktop app typecheck
         if: ${{ !cancelled() }}
