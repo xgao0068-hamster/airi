@@ -15,6 +15,8 @@ const SOCKET_TIMEOUT_MS = 10_000
 const HANDSHAKE_TIMEOUT_MS = 30_000
 const QUIT_TIMEOUT_MS = 2_000
 const SIGNAL_TIMEOUT_MS = 1_000
+// The shortest idle delay of `natsume.lua`.
+const IDLE_DELAY_MS = 30_000
 
 const names = optional(array(string()), [])
 const enabledListSchema = looseObject({ actions: names, poses: names, interactions: names })
@@ -253,6 +255,8 @@ export class NatsumeRendererHost {
 
     this.clearTimers(session)
     session.settle()
+    // The shell starts in its waiting pose. The host asks for the idle pose, as `natsume.lua` does.
+    this.after(session, IDLE_DELAY_MS, () => this.send(session, { type: 'natsume', fn: 'react', arg: { kind: 'idle' } }))
   }
 
   private send(session: Session, message: Record<string, unknown>) {

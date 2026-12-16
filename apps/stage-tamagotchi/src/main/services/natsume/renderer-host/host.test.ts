@@ -129,7 +129,8 @@ describe('natsume renderer host', () => {
     renderer.receive(engineReady)
     await flush()
     expect(result).toHaveBeenCalledWith('ready')
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(renderer.sent().at(-1)).toEqual({ type: 'natsume', fn: 'react', arg: { kind: 'idle' } })
     expect(renderer.kill).not.toHaveBeenCalled()
   })
 

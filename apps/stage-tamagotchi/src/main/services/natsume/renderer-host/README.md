@@ -7,10 +7,11 @@ The host is off by default. It does not use the renderer, the socket, or the set
 
 ## When to use it
 
-Use it to show the character and its idle motion from a test install of the app.
+Use it to show the character from a test install of the app.
+The character blinks in its waiting pose. About 30 seconds after the start, it goes to its idle pose.
 
 Do not use it to replace the Hammerspoon install.
-It does not handle speech bubbles, clicks, drag, walking, or more than one display.
+It does not handle speech bubbles, clicks, drag, walking, random gestures, or more than one display.
 
 ## Turn it on
 
