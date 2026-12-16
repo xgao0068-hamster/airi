@@ -72,6 +72,7 @@ import { setupPermissionHandlers } from './services/electron/media-permissions'
 import { setupSherpawModelAssets } from './services/electron/sherpaw-model-assets'
 import { setupNatsumeReplyBubble } from './services/natsume'
 import { setupNatsumeAsk } from './services/natsume/ask-window'
+import { setupNatsumeLauncher } from './services/natsume/launcher'
 import { setupNatsumeRendererHost } from './services/natsume/renderer-host'
 import { setupTray } from './tray'
 import { setupAboutWindowReusable } from './windows/about'
@@ -549,6 +550,16 @@ app.whenReady().then(async () => {
   const spotlightWindow = injeca.provide('windows:spotlight', {
     dependsOn: { serverChannel, i18n, chatWindow, globalShortcut, appConfig },
     build: ({ dependsOn }) => setupSpotlightWindowManager(dependsOn),
+  })
+
+  // Off unless the local config turns it on. injeca.start() builds it without a consumer.
+  injeca.provide('services:natsume-launcher', {
+    dependsOn: { serverChannel, i18n, spotlightWindow },
+    build: ({ dependsOn, on }) => {
+      const launcher = setupNatsumeLauncher(dependsOn)
+      on('stop', () => launcher.dispose())
+      return launcher
+    },
   })
 
   const editorWindow = injeca.provide('windows:editor', {
