@@ -1,20 +1,104 @@
+import type { BrowserName } from '../../../../shared/natsume-launcher/browser'
 import type { FileHit } from '../../../../shared/natsume-launcher/types'
 import type { AppScanIO } from './apps'
 import type { FileSearchIO } from './files'
 import type { ScreenshotIO } from './screenshots'
 
 import { execFile, spawn } from 'node:child_process'
-import { access, readdir, readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { access, copyFile, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+
+import { millisecondsInMinute, millisecondsInSecond } from 'date-fns/constants'
+
+import tabsScript from '../../../../../../../integrations/natsume-hammerspoon/hammerspoon/plugins/launcher-browser/tabs.js?raw'
+import nowPlayingScript from '../../../../../../../integrations/natsume-hammerspoon/hammerspoon/plugins/launcher-player/nowplaying.js?raw'
 
 // Real macOS boundaries of the launcher. Each one gives an empty result on a system without the tool.
 const execFileAsync = promisify(execFile)
 
-export async function run(file: string, args: string[], timeout?: number): Promise<string> {
-  const { stdout } = await execFileAsync(file, args, { maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8', timeout })
+export async function run(file: string, args: string[], options: { signal?: AbortSignal, timeout?: number } = {}): Promise<string> {
+  const { stdout } = await execFileAsync(file, args, { ...options, maxBuffer: 16 * 1024 * 1024, encoding: 'utf-8' })
   return stdout
+}
+
+const SCRIPT_TIMEOUT_MS = 10 * millisecondsInSecond
+// A music app that hangs keeps its Apple event open.
+const NOW_PLAYING_TIMEOUT_MS = 3 * millisecondsInSecond
+
+export function nowPlaying(signal: AbortSignal) {
+  return run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', nowPlayingScript], { signal, timeout: NOW_PLAYING_TIMEOUT_MS })
+}
+
+export function appleScript(script: string, args: string[] = []) {
+  return run('/usr/bin/osascript', ['-e', script, ...args], { timeout: SCRIPT_TIMEOUT_MS })
+}
+
+// A media key is a system defined event (type 14, subtype 8) with the key and its up or down state in data1.
+const MEDIA_KEY_SCRIPT = `
+ObjC.import('Cocoa')
+function run(argv) {
+  for (const state of [0xA, 0xB]) {
+    const event = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(
+      14, { x: 0, y: 0 }, state << 8, 0, 0, $(), 8, (Number(argv[0]) << 16) | (state << 8), -1)
+    $.CGEventPost($.kCGHIDEventTap, event.CGEvent)
+  }
+}
+`
+
+export async function mediaKey(key: number): Promise<void> {
+  await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MEDIA_KEY_SCRIPT, String(key)], { timeout: SCRIPT_TIMEOUT_MS })
+}
+
+export async function openBundle(bundleId: string): Promise<void> {
+  await run('/usr/bin/open', ['-g', '-b', bundleId], { timeout: SCRIPT_TIMEOUT_MS })
+}
+
+// The first read of a browser waits for the answer to the macOS prompt.
+const TABS_TIMEOUT_MS = 2 * millisecondsInMinute
+
+export function readTabs(browsers: BrowserName[], signal: AbortSignal) {
+  return run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', tabsScript, 'report', ...browsers], { signal, timeout: TABS_TIMEOUT_MS })
+}
+
+const DIA_PROFILES = join(homedir(), 'Library/Application Support/Dia/User Data')
+
+export async function diaProfiles(): Promise<string[]> {
+  const names = await readdir(DIA_PROFILES).catch(() => [])
+  return names.filter(name => name === 'Default' || /^Profile \d+$/.test(name)).map(name => join(DIA_PROFILES, name))
+}
+
+const HISTORY_ROWS = 1500
+// Entries without a title, with the address as title, and the redirect pages of Google are noise.
+const HISTORY_QUERY = `SELECT url, title, last_visit_time, visit_count FROM urls WHERE hidden = 0 AND url LIKE 'http%' AND title != '' AND title NOT LIKE 'http%' AND url NOT LIKE '%google.com/url?%' ORDER BY last_visit_time DESC LIMIT ${HISTORY_ROWS};`
+
+/** The browser locks its history while it runs, so a copy is read and then deleted. */
+export async function diaHistory(profile: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'natsume-launcher-'))
+  try {
+    const copy = join(dir, 'history.sqlite')
+    await copyFile(join(profile, 'History'), copy)
+    return await run('/usr/bin/sqlite3', ['-ascii', '-readonly', copy, HISTORY_QUERY], { timeout: SCRIPT_TIMEOUT_MS })
+  }
+  finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+const FETCH_TIMEOUT_MS = 10 * millisecondsInSecond
+
+export async function fetchJson(url: string): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+  if (!response.ok)
+    throw new Error(`The server answered ${response.status}`)
+  return response.json()
+}
+
+/** Replaces a file in one step, so that a stop in the middle leaves the earlier file. */
+export async function replaceText(path: string, text: string): Promise<void> {
+  await writeFile(`${path}.tmp`, text)
+  await rename(`${path}.tmp`, path)
 }
 
 // The macOS text transform, through the JavaScript bridge of `osascript`. It works without a network.

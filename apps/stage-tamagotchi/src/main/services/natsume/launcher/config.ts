@@ -3,7 +3,7 @@ import type { InferOutput } from 'valibot'
 import { isAbsolute } from 'node:path'
 
 import { useLogg } from '@guiiai/logg'
-import { boolean, check, object, optional, pipe, string } from 'valibot'
+import { array, boolean, check, object, optional, pipe, regex, string } from 'valibot'
 
 import { quickCommandsSchema } from '../../../../shared/natsume-launcher/types'
 import { createConfig } from '../../../libs/electron/persistence'
@@ -15,6 +15,8 @@ const launcherConfigSchema = object({
   enabled: boolean(),
   shortcut: optional(string(), TEST_SHORTCUT),
   quickCommands: quickCommandsSchema,
+  /** Currencies that an amount without a target converts to. */
+  currencyTargets: optional(array(pipe(string(), regex(/^[A-Z]{3}$/))), ['CNY', 'AUD']),
   /** `history.json` of the Hammerspoon clipboard plugin. The default is its location in the home folder. */
   clipboardHistoryPath: optional(pipe(string(), check(isAbsolute, 'The path must be absolute'))),
 })

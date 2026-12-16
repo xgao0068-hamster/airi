@@ -1,4 +1,8 @@
+import type { BrowserName, BrowserTab, Ranked, WebEntry } from './browser'
+import type { ColorNotice } from './color'
+import type { RateState } from './currency'
 import type { Match } from './match'
+import type { PlayerError, PlayerView } from './player'
 import type {
   CalendarEvent,
   CalendarList,
@@ -18,20 +22,25 @@ import type {
 
 import { differenceInDays, differenceInMilliseconds, format, hoursToMilliseconds } from 'date-fns'
 
+import { rankTabs, rankWeb, shortAddress } from './browser'
 import { calculate } from './calculator'
 import { catalogCommands, settingsPanes, settingsPaneScheme } from './catalog'
+import { colorFormats, parseColor, toHex } from './color'
+import { convertQuery, formatMoney, formatRate } from './currency'
 import { helpEntries } from './help'
 import { matchName, normalizeQuery } from './match'
+import { parseVolume, playerCommands } from './player'
 import { endsAt, isTimerWord, parseAlarm, parseAwake, parseTimer, remainingText } from './time'
 import { timeZoneResults } from './timezones'
 import { claudeSearchUrl, urlFromQuery, webSearchUrl } from './url'
 import { usageWeight } from './usage'
 
-export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'screenshots' | 'calendar' | 'osu' | 'voice' | 'help'
+export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'screenshots' | 'calendar' | 'osu' | 'voice' | 'help' | 'player' | 'tabs' | 'color'
 
 export type LauncherRowKind
   = | 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'status'
     | 'timer' | 'newTimer' | 'alarm' | 'awake' | 'timezone' | 'ask' | 'voice' | 'event' | 'osu' | 'help'
+    | 'currency' | 'playing' | 'tab' | 'bookmark' | 'history' | 'color'
 
 export interface LauncherRow {
   key: string
@@ -62,6 +71,12 @@ export interface LauncherRow {
   preview?: string
   confirm?: boolean
   positions?: number[]
+  /** Return runs the action and the window stays open. */
+  keepOpen?: boolean
+  /** Browser of a tab, a bookmark, or a page of the history. */
+  source?: string
+  /** A color square before the title. */
+  swatch?: string
 }
 
 export interface LauncherResultsInput {
@@ -82,6 +97,14 @@ export interface LauncherResultsInput {
   localZone: string
   translate: (key: string, params?: Record<string, string>) => string
   now: number
+  /** Absent until the input first holds a conversion. */
+  rates?: { state?: RateState, pending: boolean }
+  /** State of the player screen. `error` is the answer to its last command. */
+  player?: { view?: PlayerView, pending: boolean, error?: PlayerError }
+  /** Open tabs, bookmarks, and history. `pending` is the read of the tabs. */
+  browser?: { tabs: BrowserTab[], entries: WebEntry[], denied: BrowserName[], pending: boolean }
+  /** Why the last pick gave no color. */
+  colorNotice?: ColorNotice
 }
 
 const PREFIXES: [RegExp, LauncherMode][] = [
@@ -89,6 +112,9 @@ const PREFIXES: [RegExp, LauncherMode][] = [
   [/^k /i, 'processes'],
   [/^c /i, 'clipboard'],
   [/^dl /i, 'downloads'],
+  [/^m /i, 'player'],
+  [/^t /i, 'tabs'],
+  [/^color /i, 'color'],
   [/^ss /i, 'screenshots'],
   [/^cal /i, 'calendar'],
   [/^osu! /i, 'osu'],
@@ -101,6 +127,9 @@ const MAX_ROWS = 50
 const MAX_RECENT = 7
 const MAX_SHORTCUTS = 5
 const RECENT_FILE_DAYS = 7
+const DEFAULT_CURRENCY_TARGETS = ['CNY', 'AUD']
+/** The main search shows this many tabs and pages. The tab screen shows all of them. */
+const MAX_WEB_IN_MAIN = 5
 const EVENT_SOON_MS = hoursToMilliseconds(2)
 const TIMER_EXTEND_SECONDS = 300
 const MAX_QUESTION = 4000
@@ -120,8 +149,9 @@ export function parseQuery(query: string): { mode: LauncherMode, term: string } 
 export const baseName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
 /** A quick command for a system command keeps the second press of that command. */
-const needsConfirm = (action: LauncherAction) =>
-  action.type === 'system' && catalogCommands.some(command => command.confirm && command.system === action.command)
+function needsConfirm(action: LauncherAction) {
+  return action.type === 'system' && catalogCommands.some(command => command.confirm && command.system === action.command)
+}
 
 const better = (a: Match | null, b: Match | null) => !b || (a && a.tier * 1000 + a.bonus >= b.tier * 1000 + b.bonus) ? a : b
 
@@ -312,6 +342,193 @@ function timeZoneRows(input: LauncherResultsInput, raw: string): { top: boolean,
   return { top: found.top, rows }
 }
 
+/** A row that only tells a state. It cannot be selected. */
+const noteRow = (key: string, title: string): LauncherRow => ({ key, kind: 'status', title })
+
+function currencyRows(input: LauncherResultsInput, query: string): LauncherRow[] {
+  const table = input.rates?.state?.table ?? null
+  const found = convertQuery(query, table, input.index.currencyTargets ?? DEFAULT_CURRENCY_TARGETS)
+  if (!found)
+    return []
+  if (found.state === 'unavailable') {
+    const key = !input.rates || input.rates.pending ? 'loading' : 'unavailable'
+    return [noteRow('currency:status', input.translate(`tamagotchi.natsumeLauncher.currency.${key}`))]
+  }
+  if (found.state === 'unknown')
+    return [noteRow('currency:status', input.translate('tamagotchi.natsumeLauncher.currency.unknown', { code: found.code }))]
+
+  const cached = input.rates?.state?.offline ? ` \u00B7 ${input.translate('tamagotchi.natsumeLauncher.currency.cached')}` : ''
+  return found.conversions.map((conversion) => {
+    const shown = formatMoney(conversion.value, conversion.to)
+    const plain = shown.replace(/,/g, '')
+    return {
+      key: `currency:${conversion.to}`,
+      kind: 'currency',
+      title: `= ${shown} ${conversion.to}`,
+      detail: `${found.amount} ${found.from} \u00D7 ${formatRate(conversion.rate)} \u00B7 ${conversion.source} ${conversion.date}${cached}`,
+      action: { type: 'copy', text: plain },
+      copy: plain,
+    }
+  })
+}
+
+function volumeRow(input: LauncherResultsInput, volume: number): LauncherRow {
+  return {
+    key: 'player:volume',
+    kind: 'command',
+    title: input.translate('tamagotchi.natsumeLauncher.player.setVolume', { value: String(volume) }),
+    action: { type: 'player', command: 'volume', volume },
+  }
+}
+
+/** The first row of the player screen: what plays. */
+function playingRow(input: LauncherResultsInput): LauncherRow {
+  const t = (key: string, params?: Record<string, string>) => input.translate(`tamagotchi.natsumeLauncher.player.${key}`, params)
+  const view = input.player?.view
+  const row = (title: string, detail: string[] = []): LauncherRow => ({ key: 'player:playing', kind: 'playing', title, detail: detail.join(' \u00B7 ') })
+  if (!view)
+    return row(t(input.player?.pending === false ? 'unreadable' : 'reading'))
+
+  const sound = view.volume === null ? t('noVolume') : view.muted ? t('muted') : t('volume', { value: String(view.volume) })
+  if (!view.readable)
+    return row(t('unreadable'), [sound])
+  if (!view.target)
+    return row(t('nothing'), [sound])
+
+  const name = view.target === 'video'
+    ? t('video', { source: view.source ?? '' })
+    : view.target === 'other' ? view.source ?? '' : t(view.target)
+  const state = t(view.playing ? 'playing' : 'paused')
+  return view.title
+    ? row(view.title, [view.artist, view.album, state, sound].filter(part => part !== undefined))
+    : row(name, [state, sound])
+}
+
+function playerRows(input: LauncherResultsInput, term: string): LauncherRow[] {
+  const { view, error } = input.player ?? {}
+  const rows = [playingRow(input)]
+  if (error)
+    rows.push(noteRow('player:error', input.translate(`tamagotchi.natsumeLauncher.errors.${error}`)))
+  for (const app of view?.denied ?? [])
+    rows.push(noteRow(`player:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app })))
+
+  if (/^\d+\s*%?$/.test(term) || /^(?:\u97F3\u91CF|yl|vol|volume)\s*\d/i.test(term)) {
+    const volume = parseVolume(term, true)
+    rows.push(volume === null
+      ? noteRow('player:range', input.translate('tamagotchi.natsumeLauncher.player.volumeRange'))
+      : { ...volumeRow(input, volume), keepOpen: true })
+    return rows
+  }
+
+  const query = normalizeQuery(term)
+  const commands = playerCommands
+    // A video can only pause and change the volume.
+    .filter(entry => view?.target !== 'video' || (entry.command !== 'next' && entry.command !== 'previous'))
+    .map((entry) => {
+      const toggle = entry.command === 'toggle'
+      const title = input.translate(toggle
+        ? `tamagotchi.natsumeLauncher.player.${view?.target && view.playing ? 'pause' : 'play'}`
+        : entry.titleKey)
+      return { entry, title }
+    })
+    .filter(({ entry, title }) => !query || matchName(`${title} ${entry.aliases}`, query))
+    .map(({ entry, title }): LauncherRow => ({
+      key: `player:${entry.command}`,
+      kind: 'command',
+      title,
+      action: { type: 'player', command: entry.command },
+      keepOpen: true,
+    }))
+  rows.push(...commands)
+  if (!commands.length)
+    rows.push(statusRow(input, 'noMatch'))
+  return rows
+}
+
+function tabRow({ item: tab, positions }: Pick<Ranked<BrowserTab>, 'item' | 'positions'>): LauncherRow {
+  return {
+    key: `tab:${tab.browser}:${tab.windowId}:${tab.tabId ?? tab.index}:${tab.url}`,
+    kind: 'tab',
+    title: tab.title || shortAddress(tab.url),
+    detail: shortAddress(tab.url),
+    positions: tab.title ? positions : undefined,
+    source: tab.browser,
+    action: { type: 'switchTab', browser: tab.browser, windowId: tab.windowId, index: tab.index, tabId: tab.tabId, url: tab.url },
+    copy: tab.url,
+  }
+}
+
+function webRow({ item: entry, positions }: Ranked<WebEntry>): LauncherRow {
+  return {
+    key: `web:${entry.browser}:${entry.url}`,
+    kind: entry.kind,
+    title: entry.title || shortAddress(entry.url),
+    detail: shortAddress(entry.url),
+    positions: entry.title ? positions : undefined,
+    source: entry.browser,
+    action: { type: 'openInBrowser', url: entry.url, browser: entry.browser },
+    copy: entry.url,
+  }
+}
+
+/** Open tabs first. Bookmarks and history fill the rest of `limit`. */
+function webRows(input: LauncherResultsInput, query: string, limit: number): LauncherRow[] {
+  const { tabs = [], entries = [] } = input.browser ?? {}
+  const found = rankTabs(tabs, query).slice(0, limit)
+  const open = new Set(tabs.map(tab => tab.url))
+  return [...found.map(tabRow), ...rankWeb(entries, query, open, input.now, limit - found.length).map(webRow)]
+}
+
+function tabRows(input: LauncherResultsInput, term: string): LauncherRow[] {
+  const query = normalizeQuery(term)
+  const denied = (input.browser?.denied ?? [])
+    .map(app => noteRow(`tabs:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app })))
+  const found = query
+    ? webRows(input, query, MAX_ROWS)
+    : (input.browser?.tabs ?? []).slice(0, MAX_ROWS).map(item => tabRow({ item }))
+
+  if (found.length)
+    return [...found, ...denied]
+  const reading = !input.browser || input.browser.pending
+  const state = reading ? 'tabs.reading' : query ? 'noMatch' : 'tabs.none'
+  // A refused browser is the reason that the list is empty.
+  return denied.length && !reading ? denied : [statusRow(input, state)]
+}
+
+function colorRows(input: LauncherResultsInput, term: string): LauncherRow[] {
+  const rgb = parseColor(term)
+  if (rgb) {
+    const hex = toHex(rgb)
+    return colorFormats(rgb).map(({ label, value }) => ({
+      key: `color:${label}`,
+      kind: 'color',
+      title: value,
+      detail: label,
+      swatch: hex,
+      action: { type: 'copyColor', text: value, hex },
+      copy: value,
+    }))
+  }
+  if (term)
+    return [statusRow(input, 'color.invalid')]
+
+  const notice = input.colorNotice
+    ? [noteRow('color:notice', input.translate(`tamagotchi.natsumeLauncher.color.${input.colorNotice}`))]
+    : []
+  return [
+    ...notice,
+    { key: 'color:pick', kind: 'command', title: input.translate('tamagotchi.natsumeLauncher.color.pick'), action: { type: 'pickColor' } },
+    ...(input.index.colors ?? []).map(({ hex }): LauncherRow => ({
+      key: `color:${hex}`,
+      kind: 'color',
+      title: hex,
+      swatch: hex,
+      action: { type: 'copyColor', text: hex, hex },
+      copy: hex,
+    })),
+  ]
+}
+
 function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const raw = input.query.trim()
   if (!raw)
@@ -340,6 +557,11 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const value = calculate(raw)
   if (value !== null)
     rows.push({ key: 'calc', kind: 'calc', title: `= ${value}`, action: { type: 'copy', text: value }, copy: value })
+
+  rows.push(...currencyRows(input, raw))
+  const volume = parseVolume(raw, false)
+  if (volume !== null)
+    rows.push(volumeRow(input, volume))
 
   const apps = searchApps(input, query)
   const commands = searchCommands(input, query)
@@ -376,6 +598,8 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
 
   if (!zones.top)
     rows.push(...zones.rows)
+
+  rows.push(...webRows(input, query, MAX_WEB_IN_MAIN))
 
   // A question goes to the model only when the user runs this row. One or two letters are more often
   // the start of an app name, and an address is for the browser.
@@ -541,6 +765,9 @@ export function buildRows(input: LauncherResultsInput): LauncherRow[] {
     osu: () => osuRows(input),
     voice: () => voiceRows(input, term),
     help: () => helpRows(input, term),
+    player: () => playerRows(input, term),
+    tabs: () => tabRows(input, term),
+    color: () => colorRows(input, term),
   }
 
   const rows = builders[mode]()

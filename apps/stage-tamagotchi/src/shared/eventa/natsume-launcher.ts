@@ -1,3 +1,7 @@
+import type { TabList, WebEntry } from '../natsume-launcher/browser'
+import type { ColorNotice } from '../natsume-launcher/color'
+import type { RateState } from '../natsume-launcher/currency'
+import type { PlayerCommand, PlayerError, PlayerView } from '../natsume-launcher/player'
 import type {
   CalendarList,
   ClipboardEntry,
@@ -21,8 +25,11 @@ import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
 export const electronNatsumeLauncherGetIndex = defineInvokeEventa<LauncherIndex>('eventa:invoke:natsume:launcher:index')
 export const electronNatsumeLauncherIndexChanged = defineEventa<LauncherIndex>('eventa:event:natsume:launcher:index')
 
-/** The window is on screen and has the focus. `openId` pairs it with `inputReady`. */
-export const electronNatsumeLauncherOpened = defineEventa<{ openId: number }>('eventa:event:natsume:launcher:opened')
+/**
+ * The window is on screen and has the focus. `openId` pairs it with `inputReady`. After a color pick,
+ * `query` replaces the text of the input, and `colorNotice` tells why there is no new color.
+ */
+export const electronNatsumeLauncherOpened = defineEventa<{ openId: number, query?: string, colorNotice?: ColorNotice }>('eventa:event:natsume:launcher:opened')
 export const electronNatsumeLauncherClosed = defineEventa<{ reason: LauncherHideReason }>('eventa:event:natsume:launcher:closed')
 /** Esc in the page asks the main process to close the window and give the focus back. */
 export const electronNatsumeLauncherClose = defineInvokeEventa<void>('eventa:invoke:natsume:launcher:close')
@@ -39,6 +46,19 @@ export const electronNatsumeLauncherFiles = defineEventa<{ seq: number, hits: Fi
 export const electronNatsumeLauncherDownloads = defineInvokeEventa<FileHit[]>('eventa:invoke:natsume:launcher:downloads')
 export const electronNatsumeLauncherProcesses = defineInvokeEventa<ProcessEntry[]>('eventa:invoke:natsume:launcher:processes')
 export const electronNatsumeLauncherClipboard = defineInvokeEventa<ClipboardEntry[]>('eventa:invoke:natsume:launcher:clipboard')
+
+/** `refresh: false` gives the table on this machine. `true` also fetches an old or absent table. */
+export const electronNatsumeLauncherRates = defineInvokeEventa<RateState, { refresh: boolean }>('eventa:invoke:natsume:launcher:rates')
+
+/** `null` when a newer read replaced this one. */
+export const electronNatsumeLauncherPlayerState = defineInvokeEventa<PlayerView | null>('eventa:invoke:natsume:launcher:player-state')
+/** A command of the player screen. The window stays open. */
+export const electronNatsumeLauncherPlayerControl = defineInvokeEventa<{ error?: PlayerError }, { command: PlayerCommand, volume?: number }>('eventa:invoke:natsume:launcher:player-control')
+
+/** `all` also reads the browsers that never answered, which can show the macOS prompt. */
+export const electronNatsumeLauncherTabs = defineInvokeEventa<TabList, { all: boolean }>('eventa:invoke:natsume:launcher:tabs')
+/** Bookmarks and history. `null` when the page already has the version `known`. */
+export const electronNatsumeLauncherWeb = defineInvokeEventa<{ version: number, entries: WebEntry[] } | null, { known: number }>('eventa:invoke:natsume:launcher:web')
 
 export const electronNatsumeLauncherExecute = defineInvokeEventa<void, { action: LauncherAction, requestedAt: number }>('eventa:invoke:natsume:launcher:execute')
 

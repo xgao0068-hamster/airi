@@ -73,4 +73,35 @@ it('没人动：读一次就够，id 照常带上；Safari 没有 id、不多读
   eq(out.find((t) => t.b === 'Safari').id, undefined);
 });
 
+T.section('PRO-856 NatsumeAIRI 的报告模式');
+
+function report(browsers, args) {
+  const ctx = vm.createContext({
+    JSON,
+    Application: (name) => {
+      const b = browsers.find((x) => x.app === name);
+      return { running: () => !!b, windows: () => { if (b.refused) throw Object.assign(new Error('refused'), { errorNumber: -1743 }); return [b.win]; } };
+    },
+  });
+  vm.runInContext(src, ctx, { filename: 'tabs.js' });
+  ctx.args = args;
+  return JSON.parse(vm.runInContext('run(args)', ctx));
+}
+
+it('只读点名的网页应用，没给权限的单独报出来', () => {
+  const diaBrowser = browser('Dia', [tab(1, 'a')]);
+  const safari = { app: 'Safari', refused: true };
+  const chrome = browser('Google Chrome', [tab(2, 'b')]);
+  const out = report([diaBrowser, safari, chrome], ['report', 'Dia', 'Safari']);
+  eq(out.tabs.map((t) => t.b).join(','), 'Dia');
+  eq(out.read.join(','), 'Dia');
+  eq(out.denied.join(','), 'Safari');
+  eq(chrome.reads(), 0, '没点名的不读');
+});
+
+it('没点名就全读', () => {
+  const out = report([browser('Dia', [tab(1, 'a')]), browser('Google Chrome', [tab(2, 'b')])], ['report']);
+  eq(out.read.join(','), 'Dia,Chrome');
+});
+
 T.done();

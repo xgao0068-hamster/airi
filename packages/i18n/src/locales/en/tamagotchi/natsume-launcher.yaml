@@ -14,9 +14,22 @@ hints:
   timer: Return adds 5 minutes · Delete removes the timer · Esc to close
   main: Return to open · Command Return to show in Finder · Command C to copy · Esc to close
   processes: Return to quit · Option Command Return to force quit · Esc to go back
+  player: Return to run · Esc to go back
+  tabs: Return to switch or open · Command C to copy · Esc to go back
+  color: Return to copy · Command R to pick · Esc to go back
 errors:
   shortcutFailed: The launcher shortcut did not register.
   actionFailed: The launcher action failed.
+  playerNone: Nothing is playing.
+  playerVideoOnly: A video can only pause and change the volume.
+  playerVolume: This output device has no volume control.
+  playerPermission: macOS did not allow it. Check Automation and Accessibility in Privacy & Security.
+  playerUnavailable: The player is not available.
+  playerFailed: The player did not respond.
+  tabGone: The tab is closed.
+  tabAmbiguous: Several tabs look the same, so no tab was selected.
+  tabPermission: Allow NatsumeAIRI to control the browser in System Settings, Automation.
+  tabFailed: The browser did not switch the tab.
   hammerspoonFailed: Hammerspoon did not do the action. Check that it runs.
   finderDenied: macOS did not let the app read Finder, so the terminal opened the home folder.
 kinds:
@@ -32,6 +45,12 @@ kinds:
   folder: Folder
   process: Running app
   clipboard: Clipboard
+  currency: Currency
+  color: Color
+  tab: Tab
+  bookmark: Bookmark
+  history: History
+  playing: Now playing
   timer: Timer
   newTimer: Timer
   alarm: Alarm
@@ -42,6 +61,37 @@ kinds:
   event: Event
   osu: osu!
   help: Help
+currency:
+  cached: cached rate
+  loading: Getting exchange rates…
+  unavailable: No exchange rates. Check the network.
+  unknown: Unknown currency {code}
+permission: Allow NatsumeAIRI to control {app} in System Settings, Automation
+player:
+  reading: Reading the player…
+  unreadable: The player state is not available
+  nothing: Nothing is playing
+  play: Play
+  pause: Pause
+  playing: Playing
+  paused: Paused
+  music: Music
+  netease: NetEase Cloud Music
+  video: '{source} video'
+  volume: Volume {value}
+  muted: Muted
+  noVolume: No volume control
+  setVolume: Set volume to {value}
+  volumeRange: Volume is 0 to 100
+tabs:
+  reading: Reading the tabs…
+  none: No open tabs
+color:
+  pick: Pick a color on the screen
+  invalid: 'Not a color. Type #9fb8a4 or 159 184 164'
+  cancelled: Color pick cancelled
+  denied: Allow NatsumeAIRI in System Settings, Screen Recording, then pick again
+  failed: The screen picture is not available
 commands:
   lock: Lock screen
   sleep: Sleep
@@ -58,6 +108,15 @@ commands:
   files: Search files
   procs: Quit a running app
   clipboard: Clipboard history
+  playPause: Play or pause
+  next: Next track
+  previous: Previous track
+  louder: Louder
+  quieter: Quieter
+  mute: Mute or unmute
+  player: Player
+  tabs: Tabs, bookmarks, and history
+  color: Pick a color
   ocr: Read text from the screen
   terminalHere: Open a terminal here
   screenshots: Recent screenshots
@@ -125,6 +184,10 @@ help:
   calendar: Calendar events
   osu: osu! records
   voice: Voice commands
+  tabs: Tabs, bookmarks, and history
+  player: Player
+  color: Pick a color
+  currency: Convert a currency
   timer: Start a timer
   alarm: Set an alarm
   awake: Keep the display awake for a time
@@ -135,6 +198,7 @@ help:
   reveal: Show in Finder
   terminal: Open the folder of a file in Warp
   copy: Copy
+  pickColor: Pick a color on the color screen
   remove: Remove a clipboard entry or a timer
   pick: Run a row of the screen
   escape: Clear the text, then close

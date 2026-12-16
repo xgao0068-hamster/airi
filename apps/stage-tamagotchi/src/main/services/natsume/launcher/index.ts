@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import type { FSWatcher } from 'node:fs'
 
+import type { ColorNotice } from '../../../../shared/natsume-launcher/color'
 import type { LauncherHideReason, LauncherIndex, LauncherUsage, ManageResult } from '../../../../shared/natsume-launcher/types'
 import type { I18n } from '../../../libs/i18n'
 import type { SpotlightWindowManager } from '../../../windows/spotlight'
@@ -14,14 +15,15 @@ import { existsSync, renameSync, unwatchFile, watch, watchFile, writeFileSync } 
 import { appendFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { differenceInMilliseconds, secondsToMilliseconds } from 'date-fns'
-import { app, BrowserWindow, clipboard, globalShortcut, nativeImage, powerSaveBlocker, shell } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, nativeImage, powerSaveBlocker, shell, systemPreferences } from 'electron'
 import { debounce } from 'es-toolkit'
 import { isMacOS } from 'std-env'
-import { number, object, record, safeParse, string } from 'valibot'
+import { array, number, object, optional, record, safeParse, string } from 'valibot'
 
 import {
   electronNatsumeLauncherCancelFiles,
@@ -39,12 +41,20 @@ import {
   electronNatsumeLauncherManage,
   electronNatsumeLauncherOpened,
   electronNatsumeLauncherOsu,
+  electronNatsumeLauncherPlayerControl,
+  electronNatsumeLauncherPlayerState,
   electronNatsumeLauncherPreview,
   electronNatsumeLauncherProcesses,
+  electronNatsumeLauncherRates,
   electronNatsumeLauncherScreenshots,
   electronNatsumeLauncherSearchFiles,
+  electronNatsumeLauncherTabs,
   electronNatsumeLauncherTiming,
+  electronNatsumeLauncherWeb,
 } from '../../../../shared/eventa/natsume-launcher'
+import { browserNameSchema } from '../../../../shared/natsume-launcher/browser'
+import { addRecentColor } from '../../../../shared/natsume-launcher/color'
+import { playerTargetSchema } from '../../../../shared/natsume-launcher/player'
 import { launcherActionSchema, manageActionSchema } from '../../../../shared/natsume-launcher/types'
 import { bumpUsage } from '../../../../shared/natsume-launcher/usage'
 import { onAppBeforeQuit } from '../../../libs/bootkit/lifecycle'
@@ -54,16 +64,21 @@ import { createConfig } from '../../../libs/electron/persistence'
 import { askInStageWindow } from '../ask-window'
 import { createAppScanner } from './apps'
 import { createKeepAwake } from './awake'
+import { createBrowserSource } from './browser'
 import { clipboardImagePath, parseClipboardHistory } from './clipboard'
+import { createColorPicker } from './color-picker'
+import { colorPickIO } from './color-window'
 import { createLauncherConfig } from './config'
-import { executeAction } from './execute'
+import { executeAction, LauncherActionError } from './execute'
 import { createFileSearch } from './files'
 import { LauncherFocus } from './focus'
 import { createHammerspoon, HammerspoonError } from './hammerspoon'
+import { createPlayer } from './player'
 import { parseProcesses, PS_ARGS } from './processes'
+import { createRates } from './rates'
 import { listScreenshots } from './screenshots'
 import { LauncherShortcut } from './shortcut'
-import { appScanIO, fileSearchIO, isDirectory, listDownloads, listShortcuts, readText, run, screenshotIO } from './system'
+import { appleScript, appScanIO, diaHistory, diaProfiles, fetchJson, fileSearchIO, isDirectory, listDownloads, listShortcuts, mediaKey, nowPlaying, openBundle, readTabs, readText, replaceText, run, screenshotIO } from './system'
 import { createLauncherWindow, launcherBounds } from './window'
 
 const APP_DIRS = ['/Applications', '/System/Applications', join(homedir(), 'Applications')]
@@ -75,6 +90,11 @@ const PREVIEW_CHARACTERS = 20_000
 const HAMMERSPOON_TIMEOUT_MS = secondsToMilliseconds(5)
 
 const usageSchema = record(string(), object({ count: number(), at: number() }))
+const playerSchema = object({ last: optional(playerTargetSchema) })
+const browserSchema = object({ granted: array(browserNameSchema) })
+const colorsSchema = array(object({ hex: string(), at: number() }))
+// The launcher window must leave the screen before the picture of the screen is taken.
+const HIDE_BEFORE_PICK_MS = 150
 
 type Runtime = Awaited<ReturnType<typeof createLauncherWindow>> & { ready: Promise<void> }
 
@@ -104,6 +124,45 @@ export function setupNatsumeLauncher(params: {
   const index: LauncherIndex = { apps: [], usage: usage.get() ?? {}, quickCommands: [], shortcuts: [] }
   const scanApps = createAppScanner(appScanIO)
   const fileSearch = createFileSearch(fileSearchIO)
+  const ratesPath = join(userData, 'natsume-launcher-rates.json')
+  const rates = createRates({
+    fetchJson,
+    read: () => readText(ratesPath),
+    write: text => replaceText(ratesPath, text),
+    now: Date.now,
+  })
+  const playerMemory = createConfig('natsume-launcher', 'player.json', playerSchema, { default: {} })
+  playerMemory.setup()
+  const player = createPlayer({
+    nowPlaying,
+    appleScript,
+    mediaKey,
+    allowKeys: () => !isMacOS || systemPreferences.isTrustedAccessibilityClient(true),
+    openApp: openBundle,
+    sleep,
+    now: Date.now,
+    lastTarget: () => playerMemory.get()?.last,
+    remember: last => playerMemory.update({ last }),
+  })
+  const browserMemory = createConfig('natsume-launcher', 'browser.json', browserSchema, { default: { granted: [] } })
+  browserMemory.setup()
+  const browser = createBrowserSource({
+    readTabs,
+    profiles: diaProfiles,
+    bookmarks: profile => readText(join(profile, 'Bookmarks')),
+    history: diaHistory,
+    appleScript,
+    granted: () => browserMemory.get()?.granted ?? [],
+    grant: granted => browserMemory.update({ granted }),
+    now: Date.now,
+  })
+  const colors = createConfig('natsume-launcher', 'colors.json', colorsSchema, { default: [] })
+  colors.setup()
+  index.colors = colors.get() ?? []
+  const colorPicker = createColorPicker(colorPickIO(params))
+  let picking = false
+  // What the next open shows instead of the earlier text.
+  let nextOpen: { query: string, colorNotice?: ColorNotice } | undefined
 
   let runtime: Promise<Runtime> | undefined
   let watchers: FSWatcher[] = []
@@ -111,7 +170,7 @@ export function setupNatsumeLauncher(params: {
   let generation = 0
   const awake = createKeepAwake(powerSaveBlocker)
   const hammerspoon = createHammerspoon({
-    run: (file, args) => run(file, args, HAMMERSPOON_TIMEOUT_MS),
+    run: (file, args) => run(file, args, { timeout: HAMMERSPOON_TIMEOUT_MS }),
     exists: existsSync,
     home: homedir(),
   })
@@ -128,7 +187,7 @@ export function setupNatsumeLauncher(params: {
       .catch(error => log.withError(error).warn('Failed to write a timing sample'))
   }
 
-  function notify(key: 'shortcutFailed' | 'actionFailed' | 'hammerspoonFailed' | 'finderDenied') {
+  function notify(key: 'shortcutFailed' | 'actionFailed' | 'hammerspoonFailed' | 'finderDenied' | LauncherActionError['key']) {
     showNotification({ title: 'AIRI', body: params.i18n.t(`tamagotchi.natsumeLauncher.errors.${key}`) })
   }
 
@@ -184,7 +243,8 @@ export function setupNatsumeLauncher(params: {
     current.window.setBounds(launcherBounds())
     if (focusWindow(current.window))
       current.window.webContents.focus()
-    current.context.emit(electronNatsumeLauncherOpened, { openId })
+    current.context.emit(electronNatsumeLauncherOpened, { openId, ...nextOpen })
+    nextOpen = undefined
     useLatinInput()
     background(refreshShortcuts())
   }
@@ -195,6 +255,7 @@ export function setupNatsumeLauncher(params: {
     if (!current || current.window.isDestroyed())
       return
     fileSearch.cancel()
+    player.cancel()
     current.context.emit(electronNatsumeLauncherClosed, { reason })
     current.window.hide()
   }
@@ -202,7 +263,11 @@ export function setupNatsumeLauncher(params: {
   const shortcut = new LauncherShortcut(globalShortcut, {
     spotlight: () => params.spotlightWindow.getShortcutAccelerator(),
     isMacOS,
-    onPress: () => focus.toggle(),
+    // The color picker covers the screen, so a launcher on top of it would be part of the pick.
+    onPress: () => {
+      if (!picking)
+        focus.toggle()
+    },
   })
 
   const historyPath = () => config.get()?.clipboardHistoryPath ?? join(homedir(), '.local/state/natsume/clipboard/history.json')
@@ -263,7 +328,40 @@ export function setupNatsumeLauncher(params: {
 
   function actionFailed(type: string, error: unknown) {
     log.withError(error).warn(`A launcher action failed: ${type}`)
-    notify(error instanceof HammerspoonError ? 'hammerspoonFailed' : 'actionFailed')
+    if (error instanceof LauncherActionError)
+      notify(error.key)
+    else
+      notify(error instanceof HammerspoonError ? 'hammerspoonFailed' : 'actionFailed')
+  }
+
+  function rememberColor(hex: string) {
+    index.colors = addRecentColor(index.colors ?? [], hex, Date.now())
+    colors.update(index.colors)
+    background(publish())
+  }
+
+  async function pickColor() {
+    if (picking)
+      return
+    picking = true
+    try {
+      await sleep(HIDE_BEFORE_PICK_MS)
+      const result = await colorPicker.pick()
+      // The launcher can be off by now.
+      if (!runtime)
+        return
+      if (result.state === 'picked') {
+        rememberColor(result.hex)
+        nextOpen = { query: `color ${result.hex}` }
+      }
+      else {
+        nextOpen = { query: 'color ', colorNotice: result.state }
+      }
+      focus.show()
+    }
+    finally {
+      picking = false
+    }
   }
 
   const executeOps: ExecuteOps = {
@@ -286,6 +384,10 @@ export function setupNatsumeLauncher(params: {
     isDirectory,
     home: homedir(),
     finderDenied: () => notify('finderDenied'),
+    player: player.control,
+    switchTab: browser.switchTab,
+    pickColor,
+    rememberColor,
   }
 
   async function createRuntime(): Promise<Runtime> {
@@ -320,6 +422,16 @@ export function setupNatsumeLauncher(params: {
       background(fileSearch.search(term, (hits, done) => context.emit(electronNatsumeLauncherFiles, { seq, hits, done })))
     })
     defineInvokeHandler(context, electronNatsumeLauncherCancelFiles, () => fileSearch.cancel())
+    defineInvokeHandler(context, electronNatsumeLauncherRates, payload => payload?.refresh ? rates.refresh() : rates.cached())
+    defineInvokeHandler(context, electronNatsumeLauncherTabs, payload => browser.tabs(payload?.all === true))
+    defineInvokeHandler(context, electronNatsumeLauncherWeb, payload => browser.entries(payload?.known ?? 0))
+    defineInvokeHandler(context, electronNatsumeLauncherPlayerState, () => player.state())
+    defineInvokeHandler(context, electronNatsumeLauncherPlayerControl, async (payload) => {
+      const parsed = safeParse(launcherActionSchema, { ...payload, type: 'player' })
+      if (!parsed.success || parsed.output.type !== 'player')
+        return { error: 'playerFailed' as const }
+      return { error: await player.control(parsed.output.command, parsed.output.volume) }
+    })
     defineInvokeHandler(context, electronNatsumeLauncherDownloads, () => listDownloads(DOWNLOAD_LIMIT))
     defineInvokeHandler(context, electronNatsumeLauncherProcesses, () => processes())
     defineInvokeHandler(context, electronNatsumeLauncherClipboard, async () => (await clipboardEntries())
@@ -392,6 +504,7 @@ export function setupNatsumeLauncher(params: {
   function stop() {
     focus.hide('blur')
     fileSearch.cancel()
+    colorPicker.cancel()
     watchers.forEach(watcher => watcher.close())
     watchers = []
     awake.off()
@@ -437,6 +550,7 @@ export function setupNatsumeLauncher(params: {
       return
     }
     index.quickCommands = value.quickCommands
+    index.currencyTargets = value.currencyTargets
     start()
     report(shortcut.apply(value.shortcut))
     background(publish())
@@ -449,6 +563,7 @@ export function setupNatsumeLauncher(params: {
     shortcut.release()
     disposed = true
     unwatchFile(configPath, apply)
+    browser.dispose()
     stop()
     if (used)
       report({ state: 'off' })

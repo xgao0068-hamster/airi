@@ -22,6 +22,7 @@ Put `natsume-launcher-config.json` in the NatsumeAIRI data directory. The app re
   A phrase that equals the input is the first row. No model sees it.
   `{ "type": "voiceCommand", "id": "hide" }` runs one command of the voice command screen.
 - `clipboardHistoryPath` is optional. It replaces the default path of the Hammerspoon clipboard history.
+- `currencyTargets` lists the currencies of a conversion with no target. It defaults to `["CNY", "AUD"]`.
 
 The app writes the result to `natsume-launcher-status.json`: `off`, `registered`, or `failed` with a reason.
 If the shortcut does not register, a notification appears. A failed change keeps the earlier shortcut.
@@ -45,6 +46,7 @@ Limits:
 | ⌘⌫ | Remove a clipboard entry or a timer. It needs a second press. |
 | ⌫ | With an empty input, on a timer: remove it. It needs a second press. |
 | ⌘/ or `?` | Open the help screen. |
+| ⌘R | On the color screen, pick a color on the screen. |
 | Esc | Clear the input. Press it again to close and give the focus back. |
 | ⌘Q, ⌘W | Close the launcher. They do not quit an app. |
 
@@ -62,6 +64,9 @@ The text of a launcher that closed without an action comes back for 30 seconds, 
 | `cal ` | Events of today and tomorrow |
 | `osu! ` | osu! records of today and this week |
 | `vc ` | Voice commands, which include the actions of the character |
+| `t ` | Tabs, bookmarks, and history |
+| `m ` | The player |
+| `color ` | Colors |
 
 In the main list you can also type:
 
@@ -87,6 +92,42 @@ So the launcher asks Hammerspoon through the `hs` tool. `init.lua` loads `hs.ipc
 
 If Hammerspoon does not answer, these rows say so, or a notification appears. A copy of clipboard text still works.
 The launcher sends data to `hs` as base64, so no text that you type becomes Lua code.
+
+## Web pages
+
+- `t ` lists the open tabs of Dia, Chrome, Arc, and Safari. It also finds bookmarks and history.
+- The main search shows five web rows at most. Each row names its browser.
+- Return on a tab switches to it. Return on a bookmark or history page opens it in that browser.
+- Bookmarks and history come from Dia only.
+- The first `t ` can show one Automation prompt for each browser that runs.
+- Before that, the main search reads no tab, so it shows no prompt. It shows Dia bookmarks and history.
+- Tabs and pages stay on the Mac. Nothing goes to a model or to the network.
+
+## Player
+
+- `m ` shows what plays, then the commands. The window stays open after Return.
+- In the main search, a player command closes the window. `vol 40` or `音量 40` sets the system volume.
+- A video can only pause and change the volume.
+- With nothing to control, Play opens NetEase Cloud Music.
+- NetEase Cloud Music is controlled through its menu. This needs Automation and Accessibility.
+- A video, or a refused menu item, uses the media key. This needs Accessibility.
+
+## Colors
+
+- `color ` shows Pick a color and up to 20 recent colors.
+- A color such as `color #9fb8a4` shows HEX, RGB, OKLCH, and SwiftUI forms. Return copies one.
+- A pick shows a still picture of the screen under the pointer, with a lens.
+- Click or press Return to pick. Press Esc or right-click to cancel. The arrows move by one pixel.
+- The first pick asks for Screen Recording. The picture stays in memory and goes nowhere.
+
+## Currency
+
+- `100 usd`, `100 usd to cny`, and `100 美元换人民币` show a result. Return copies the number.
+- An unknown code gets a message only when the other side is a known currency. `3 min` shows no row.
+- A result that arrives late takes the selection, unless you moved it with a key or the mouse.
+- Rates come from the European Central Bank through frankfurter.dev. open.er-api.com adds other currencies.
+- The app fetches the table when the cached one is 20 hours old. The request holds no amount.
+- Without a network, the row shows the cached rate and says so. With no table, it says that there are no rates.
 
 ## Test run
 
@@ -176,10 +217,10 @@ and `shared/` for `shared/natsume-launcher/`.
 | Voice command screen and character actions | Code. `vc `, not by voice. | Hammerspoon | No, as before | `shared/rows.test.ts` | |
 | Local phrases before the model | Code. Quick commands and voice command names. | NatsumeAIRI, Hammerspoon | As the command | `shared/rows.test.ts` | |
 | Switch the input source to ABC | Code | Hammerspoon | No | | The earlier source comes back |
-| Browser tabs, bookmarks, and history (`t `) | Gap | | | | |
-| Player control (`m ` and the commands) | Gap | | | | |
-| Color picker | Gap | | | | |
-| Currency conversion | Gap | | | | |
+| Browser tabs, bookmarks, and history (`t `) | Code. No setting for the history count. | The browsers | No | `shared/browser.test.ts`, `main/browser.test.ts` | Automation permission |
+| Player control (`m ` and the commands) | Code. A web video shows the browser name. No volume bar. | The players | No | `main/player.test.ts` | Automation and Accessibility permissions |
+| Color picker | Code. The lens works on a still picture of the screen. | NatsumeAIRI | No | `main/color-picker.test.ts`, `shared/color.test.ts` | Screen Recording permission |
+| Currency conversion | Code. No setting turns it off. | NatsumeAIRI | No | `main/rates.test.ts`, `shared/currency.test.ts` | Network and offline |
 | Sync config and Hammerspoon reload, console, and quit | Stays in Hammerspoon | | | | |
 
 While a gap is open, the Hammerspoon launcher stays the daily launcher.

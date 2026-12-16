@@ -1,8 +1,12 @@
 // 读 Dia、Arc、Chrome、Safari 打开着的标签页，打印成 JSON。由 init.lua 用 osascript -l JavaScript 在后台跑。
 // 只问正在跑的网页应用（running() 不会把没开的网页应用启动起来）。
 // 第一次跑时 macOS 会问「允许 Hammerspoon 控制 Arc / Chrome / Safari 吗」，要用户点允许。
-function run() {
-  const out = [];
+// NatsumeAIRI 的启动器用 `report [网页应用简名…]` 跑它：只读点名的（没点名就全读），
+// 打印 { tabs, read, denied }，read 是读到了的，denied 是没给自动化权限的。不带参数时输出和原来一样。
+function run(argv) {
+  const report = !!argv && argv[0] === 'report';
+  const only = report ? argv.slice(1) : [];
+  const out = [], read = [], denied = [];
   const browsers = [
     ['Dia', 'Dia', 'title'],
     ['Arc', 'Arc', 'title'],
@@ -10,10 +14,12 @@ function run() {
     ['Safari', 'Safari', 'name'],
   ];
   for (const [app, short, titleProp] of browsers) {
+    if (only.length && !only.includes(short)) continue;
     let a;
     try { a = Application(app); if (!a.running()) continue; } catch (e) { continue; }
     try {
       const wins = a.windows();
+      read.push(short);
       for (const w of wins) {
         let wid, titles, urls, ids = [];
         // Dia、Chrome 的标签有稳定的 id：切的时候按 id 找，标签被挪动、前面关了几个也还是原来那一页（#167）。
@@ -23,16 +29,16 @@ function run() {
         // （Chrome 退回按位置切、切前核对网址；Dia 会说列表变了）。启动器停在标签页那屏时每秒读一次，碰上的机会多（#201）
         const byId = short === 'Dia' || short === 'Chrome';
         const readIds = () => { try { return w.tabs.id(); } catch (e) { return null; } };
-        let read = false;
-        for (let tries = 0; tries < 3 && !read; tries++) {
+        let paired = false;
+        for (let tries = 0; tries < 3 && !paired; tries++) {
           const before = byId ? readIds() : null;
           try { const i0 = w.id(), t0 = w.tabs[titleProp](), u0 = w.tabs.url(); wid = i0; titles = t0; urls = u0; } catch (e) { break; }
-          if (!byId || !before) { read = true; break; }   // 没有 id 可读（Safari、Arc，或这次读 id 出错）：读一次就够，不带 id
+          if (!byId || !before) { paired = true; break; }   // 没有 id 可读（Safari、Arc，或这次读 id 出错）：读一次就够，不带 id
           const after = readIds();
-          if (before && after && JSON.stringify(before) === JSON.stringify(after) && after.length === urls.length) { ids = after; read = true; }
+          if (before && after && JSON.stringify(before) === JSON.stringify(after) && after.length === urls.length) { ids = after; paired = true; }
         }
         if (!urls) continue;
-        if (!read) ids = [];
+        if (!paired) ids = [];
         for (let i = 0; i < urls.length; i++) {
           if (!urls[i]) continue;
           const t = { b: short, w: wid, i: i + 1, title: titles[i] || '', url: urls[i] };
@@ -40,7 +46,10 @@ function run() {
           out.push(t);
         }
       }
-    } catch (e) { /* 没给权限或网页应用正忙：跳过这一个 */ }
+    } catch (e) {
+      // 没给权限或网页应用正忙：跳过这一个
+      if (e.errorNumber === -1743) denied.push(short);
+    }
   }
-  return JSON.stringify(out);
+  return JSON.stringify(report ? { tabs: out, read, denied } : out);
 }

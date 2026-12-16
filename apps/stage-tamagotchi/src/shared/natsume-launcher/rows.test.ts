@@ -89,6 +89,74 @@ describe('launcher results', () => {
     expect(rows('f report')).toEqual([{ key: 'status', kind: 'status', title: 'tamagotchi.natsumeLauncher.noMatch' }])
   })
 
+  it('adds the conversions of an amount and marks a cached table', () => {
+    const state = { offline: true, table: { fetchedAt: 0, sources: [{ name: 'ECB', date: '2026-01-05', base: 'USD', rates: { CNY: 7 } }] } }
+
+    const [row] = rows('1000 usd', { rates: { state, pending: false } })
+
+    expect(row).toMatchObject({ kind: 'currency', title: '= 7,000.00 CNY', copy: '7000.00' })
+    expect(row.detail).toContain('2026-01-05 \u00B7 tamagotchi.natsumeLauncher.currency.cached')
+  })
+
+  it.each([
+    [{ pending: true }, 'loading'],
+    [{ pending: false, state: { table: null, offline: true } }, 'unavailable'],
+  ])('tells the state of the rates without a table', (rates, key) => {
+    expect(rows('100 usd', { rates })[0]).toEqual({ key: 'currency:status', kind: 'status', title: `tamagotchi.natsumeLauncher.currency.${key}` })
+  })
+
+  it('keeps the window open for a command of the player screen and hides skips for a video', () => {
+    const view = { readable: true, target: 'video' as const, playing: true, source: 'Chrome', volume: 40, muted: false, denied: [] }
+
+    const result = rows('m ', { player: { view, pending: false } })
+
+    expect(result[0]).toMatchObject({ kind: 'playing' })
+    expect(result[0].action).toBeUndefined()
+    expect(result.slice(1).map(row => row.key)).toEqual(['player:toggle', 'player:louder', 'player:quieter', 'player:mute'])
+    expect(result.every(row => !row.action || row.keepOpen)).toBe(true)
+  })
+
+  it('sets the volume from a number on the player screen and from "volume" in the main search', () => {
+    expect(rows('m 40')[1]).toMatchObject({ action: { type: 'player', command: 'volume', volume: 40 }, keepOpen: true })
+    expect(rows('volume 40')[0]).toMatchObject({ action: { type: 'player', command: 'volume', volume: 40 } })
+    expect(rows('40').some(row => row.action?.type === 'player')).toBe(false)
+    expect(rows('m 140')[1]).toMatchObject({ kind: 'status' })
+  })
+
+  it('lists open tabs before history in the main search and before the web search', () => {
+    const tabs = [{ browser: 'Safari' as const, windowId: '1', index: 1, title: 'Sample tab', url: 'https://example.com/tab' }]
+    const entries = [{ kind: 'history' as const, browser: 'Dia' as const, url: 'https://example.com/old', title: 'Sample page', visitedAt: 1_000_000, visits: 1 }]
+
+    const result = rows('sample', { browser: { tabs, entries, denied: [], pending: false } })
+
+    expect(result.map(row => [row.kind, row.source])).toEqual([['tab', 'Safari'], ['history', 'Dia'], ['ask', undefined], ['web', undefined]])
+    expect(result[0].action).toMatchObject({ type: 'switchTab', browser: 'Safari' })
+    expect(result[1].action).toEqual({ type: 'openInBrowser', url: 'https://example.com/old', browser: 'Dia' })
+  })
+
+  it.each([
+    [{ pending: true, denied: [] }, 'tamagotchi.natsumeLauncher.tabs.reading'],
+    [{ pending: false, denied: [] }, 'tamagotchi.natsumeLauncher.tabs.none'],
+    [{ pending: false, denied: ['Safari' as const] }, 'tamagotchi.natsumeLauncher.permission Safari'],
+  ])('tells why the tab screen is empty', (state, title) => {
+    expect(rows('t ', { browser: { tabs: [], entries: [], ...state } })).toMatchObject([{ kind: 'status', title }])
+  })
+
+  it('offers a pick and the recent colors, and writes a typed color in four ways', () => {
+    const index = { apps: [], usage: {}, quickCommands: [], shortcuts: [], colors: [{ hex: '#9FB8A4', at: 1 }] }
+
+    expect(rows('color ', { index }).map(row => row.action?.type)).toEqual(['pickColor', 'copyColor'])
+    expect(rows('color #9fb8a4').map(row => row.detail)).toEqual(['HEX', 'RGB', 'OKLCH', 'SWIFT'])
+    expect(rows('color sea')).toMatchObject([{ kind: 'status', title: 'tamagotchi.natsumeLauncher.color.invalid' }])
+  })
+
+  it.each(['cancelled', 'denied', 'failed'] as const)('tells that a pick was %s and can pick again', (colorNotice) => {
+    const [notice, pick] = rows('color ', { colorNotice })
+
+    expect(notice).toEqual({ key: 'color:notice', kind: 'status', title: `tamagotchi.natsumeLauncher.color.${colorNotice}` })
+    expect(pick.action).toEqual({ type: 'pickColor' })
+  })
+
   it('does not search the clipboard from the main list', () => {
     const clipboard = [{ id: '1', kind: 'text' as const, text: 'secret words', files: [] }]
 

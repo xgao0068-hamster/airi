@@ -15,6 +15,8 @@ export type KeyIntent
     /** Command and a digit: the nth row that is on screen, from 0. */
     | { type: 'pick', offset: number }
     | { type: 'copy' }
+    /** Command and R: pick a color on the screen. */
+    | { type: 'pick-color' }
     | { type: 'escape' }
     | { type: 'close' }
     | { type: 'ignore' }
@@ -57,6 +59,9 @@ export function keyIntent(event: KeyInput): KeyIntent | null {
     return event.repeat ? { type: 'ignore' } : { type: 'pick', offset: Number(event.key) - 1 }
   if (event.metaKey && event.key.toLowerCase() === 'c')
     return { type: 'copy' }
+  // The page takes this key on every screen, so that it never reloads the window.
+  if (event.metaKey && event.key.toLowerCase() === 'r')
+    return event.repeat ? { type: 'ignore' } : { type: 'pick-color' }
   // The panel does not make this app active, so an unhandled quit or close key could reach another app.
   if (event.metaKey && ['q', 'w'].includes(event.key.toLowerCase()))
     return { type: 'close' }
@@ -75,6 +80,54 @@ export function clickIntent(event: { detail: number, metaKey: boolean }): 'defau
   if (event.detail > 1)
     return null
   return event.metaKey ? 'reveal' : 'default'
+}
+
+/** The part of a row that decides if it can be selected. */
+interface SelectableRow {
+  key: string
+  kind?: string
+}
+
+/** A status row and the "now playing" row only tell a state. */
+const selectable = (row: SelectableRow | undefined) => row !== undefined && row.kind !== 'status' && row.kind !== 'playing'
+
+/** Index of the first row that can be selected. It is 0 when no row can. */
+export function firstSelectable(rows: SelectableRow[]): number {
+  return Math.max(0, rows.findIndex(selectable))
+}
+
+/** The next row in the direction of `delta` that can be selected. The selection stays when there is none. */
+export function moveSelection(rows: SelectableRow[], from: number, delta: 1 | -1): number {
+  for (let i = from + delta; i >= 0 && i < rows.length; i += delta) {
+    if (selectable(rows[i]))
+      return i
+  }
+  return from
+}
+
+/**
+ * The selection after rows arrived late for the same input. It stays on the row with `key`, so that
+ * Return does not run another row than the one that the user saw.
+ */
+export function keptSelection(rows: SelectableRow[], key: string | undefined, fallback: number): number {
+  const at = rows.findIndex(row => row.key === key)
+  if (at >= 0 && selectable(rows[at]))
+    return at
+  const bounded = Math.max(0, Math.min(fallback, rows.length - 1))
+  return selectable(rows[bounded]) ? bounded : firstSelectable(rows)
+}
+
+/**
+ * The selection after new rows for the same input. While the user has not moved it, it stays on the
+ * top of the empty list, and conversions that arrive late take it, as they would be first with a
+ * cached rate table. Else it stays on its row, so other late rows do not take it.
+ */
+export function lateSelection(previous: SelectableRow[], next: SelectableRow[], selected: number, input: { moved: boolean, empty: boolean }): number {
+  const converted = (rows: SelectableRow[]) => rows.some(row => row.kind === 'currency')
+  // The top of the empty list is the timers and the next event, which arrive after the open.
+  if (!input.moved && (input.empty || (!converted(previous) && converted(next))))
+    return firstSelectable(next)
+  return keptSelection(next, previous[selected]?.key, selected)
 }
 
 /** Esc goes back one step: leave a list, then clear the text, then close. */

@@ -1,6 +1,11 @@
 import type { InferOutput } from 'valibot'
 
-import { array, boolean, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, picklist, pipe, string, variant } from 'valibot'
+import type { RecentColor } from './color'
+
+import { array, boolean, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, picklist, pipe, regex, string, variant } from 'valibot'
+
+import { browserNameSchema } from './browser'
+import { playerCommandSchema } from './player'
 
 /** One entry of the application index. A system settings pane is an entry too, with its URL as `path`. */
 export interface LauncherApp {
@@ -169,6 +174,12 @@ export const launcherActionSchema = variant('type', [
   object({ type: literal('openOsu') }),
   /** Sends the text to the chat of the character. Only an explicit Return makes this action. */
   object({ type: literal('ask'), text: pipe(string(), minLength(1), maxLength(4000)) }),
+  object({ type: literal('pickColor') }),
+  object({ type: literal('copyColor'), text, hex: pipe(string(), regex(/^#[0-9A-F]{6}$/)) }),
+  // An address of a page or a tab can be longer than the limit of the other fields.
+  object({ type: literal('openInBrowser'), url: string(), browser: browserNameSchema }),
+  object({ type: literal('switchTab'), browser: browserNameSchema, windowId: text, index: pipe(number(), integer(), minValue(1)), tabId: optional(string()), url: string() }),
+  object({ type: literal('player'), command: playerCommandSchema, volume: optional(pipe(number(), integer(), minValue(0), maxValue(100))) }),
   voiceCommandSchema,
 ])
 
@@ -206,6 +217,10 @@ export interface LauncherIndex {
   quickCommands: QuickCommand[]
   /** Names of the macOS Shortcuts of the user. */
   shortcuts: string[]
+  /** Currencies that an amount without a target converts to. */
+  currencyTargets?: string[]
+  /** Picked and copied colors, the newest first. */
+  colors?: RecentColor[]
 }
 
 /** Why the launcher window closed. `escape`, `shortcut`, and `paste` give the focus back. */

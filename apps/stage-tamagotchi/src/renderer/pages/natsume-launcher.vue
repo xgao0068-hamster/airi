@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import type { BrowserName, BrowserTab, WebEntry } from '../../shared/natsume-launcher/browser'
+import type { ColorNotice } from '../../shared/natsume-launcher/color'
+import type { RateState } from '../../shared/natsume-launcher/currency'
+import type { PlayerCommand, PlayerError, PlayerView } from '../../shared/natsume-launcher/player'
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
 import type {
   CalendarList,
@@ -34,13 +38,19 @@ import {
   electronNatsumeLauncherManage,
   electronNatsumeLauncherOpened,
   electronNatsumeLauncherOsu,
+  electronNatsumeLauncherPlayerControl,
+  electronNatsumeLauncherPlayerState,
   electronNatsumeLauncherPreview,
   electronNatsumeLauncherProcesses,
+  electronNatsumeLauncherRates,
   electronNatsumeLauncherScreenshots,
   electronNatsumeLauncherSearchFiles,
+  electronNatsumeLauncherTabs,
   electronNatsumeLauncherTiming,
+  electronNatsumeLauncherWeb,
 } from '../../shared/eventa/natsume-launcher'
-import { clickIntent, escapeStep, keyIntent, restoredText, textToKeep } from '../../shared/natsume-launcher/keys'
+import { parseConversion } from '../../shared/natsume-launcher/currency'
+import { clickIntent, escapeStep, firstSelectable, keyIntent, lateSelection, moveSelection, restoredText, textToKeep } from '../../shared/natsume-launcher/keys'
 import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
 import { remainingText } from '../../shared/natsume-launcher/time'
 
@@ -61,6 +71,11 @@ const listDownloads = useElectronEventaInvoke(electronNatsumeLauncherDownloads)
 const listProcesses = useElectronEventaInvoke(electronNatsumeLauncherProcesses)
 const listClipboard = useElectronEventaInvoke(electronNatsumeLauncherClipboard)
 const execute = useElectronEventaInvoke(electronNatsumeLauncherExecute)
+const getRates = useElectronEventaInvoke(electronNatsumeLauncherRates)
+const getPlayer = useElectronEventaInvoke(electronNatsumeLauncherPlayerState)
+const controlPlayer = useElectronEventaInvoke(electronNatsumeLauncherPlayerControl)
+const getTabs = useElectronEventaInvoke(electronNatsumeLauncherTabs)
+const getWeb = useElectronEventaInvoke(electronNatsumeLauncherWeb)
 const getLive = useElectronEventaInvoke(electronNatsumeLauncherLive)
 const listEvents = useElectronEventaInvoke(electronNatsumeLauncherEvents)
 const readOsu = useElectronEventaInvoke(electronNatsumeLauncherOsu)
@@ -86,6 +101,30 @@ const selected = shallowRef(0)
 /** Row and operation that wait for a second press, as `<row key>:<operation>`. */
 const armed = shallowRef<string>()
 const now = shallowRef(Date.now())
+const rates = shallowRef<RateState>()
+const ratesPending = shallowRef(false)
+const playerView = shallowRef<PlayerView>()
+const playerPending = shallowRef(false)
+const playerError = shallowRef<PlayerError>()
+// The tabs of the last open show until the new read answers.
+const tabs = shallowRef<BrowserTab[]>([])
+const webEntries = shallowRef<WebEntry[]>([])
+const deniedBrowsers = shallowRef<BrowserName[]>([])
+const tabsPending = shallowRef(false)
+const colorNotice = shallowRef<ColorNotice>()
+
+// The rates load once for each time the window opens, and only for an input with a conversion.
+let ratesAsked = false
+// What the browser data of this open already covers.
+let tabsAsked: 'none' | 'granted' | 'all' = 'none'
+let webAsked = false
+let webVersion = 0
+let openCount = 0
+// The input that the rows belong to. New rows for the same input keep the selection.
+let rowsQuery: string | undefined
+// Whether the user moved the selection for this input.
+let moved = false
+
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 let kept: { text: string, at: number } | undefined
@@ -115,6 +154,10 @@ const rows = computed(() => buildRows({
   localZone,
   translate: (key, params) => t(key, params ?? {}),
   now: now.value,
+  rates: { state: rates.value, pending: ratesPending.value },
+  player: { view: playerView.value, pending: playerPending.value, error: playerError.value },
+  browser: { tabs: tabs.value, entries: webEntries.value, denied: deniedBrowsers.value, pending: tabsPending.value },
+  colorNotice: colorNotice.value,
 }))
 
 const current = computed(() => rows.value[selected.value])
@@ -140,12 +183,44 @@ const startFileSearch = useDebounceFn((term: string) => {
   void searchFiles({ seq: searchSeq, term })
 }, 30)
 
+async function loadPlayer() {
+  const seq = searchSeq
+  playerPending.value = true
+  const view = await getPlayer()
+  // The input left the player screen, or a newer read replaced this one.
+  if (seq !== searchSeq || !view)
+    return
+  playerView.value = view
+  playerPending.value = false
+}
+
+// A player takes a moment to report a new song.
+const playerFollowUps = [600, 1600].map(delay => useTimeoutFn(() => {
+  if (parsed.value.mode === 'player')
+    void loadPlayer()
+}, delay, { immediate: false }))
+
+async function runPlayerCommand(command: PlayerCommand, volume?: number) {
+  playerError.value = undefined
+  const { error } = await controlPlayer({ command, volume })
+  if (parsed.value.mode !== 'player')
+    return
+  playerError.value = error
+  // The number is used up, so the commands come back.
+  if (command === 'volume' && !error)
+    query.value = 'm '
+  void loadPlayer()
+  playerFollowUps.forEach(timer => timer.start())
+}
+
 async function loadList() {
   const { mode, term } = parsed.value
   searchSeq += 1
   const seq = searchSeq
   files.value = []
   pending.value = false
+  playerView.value = undefined
+  playerError.value = undefined
   screenshotsDenied.value = false
   void cancelFiles()
 
@@ -176,6 +251,9 @@ async function loadList() {
   else if (mode === 'clipboard') {
     clipboardEntries.value = await listClipboard()
   }
+  else if (mode === 'player') {
+    await loadPlayer()
+  }
   else if (mode === 'calendar') {
     for (let attempt = 0; attempt < CALENDAR_TRIES; attempt++) {
       const list = await listEvents()
@@ -198,13 +276,76 @@ async function loadList() {
 // The other lists load once for each entry. The file search follows the text.
 watch(() => [parsed.value.mode, parsed.value.mode === 'files' ? parsed.value.term : ''].join('\n'), () => void loadList())
 
+async function loadRates() {
+  ratesAsked = true
+  ratesPending.value = true
+  try {
+    // The table on this machine shows at once. A fetch of a newer one can take seconds.
+    rates.value = await getRates({ refresh: false })
+    rates.value = await getRates({ refresh: true })
+  }
+  finally {
+    ratesPending.value = false
+  }
+}
+
+async function loadTabs(all: boolean) {
+  const open = openCount
+  const list = await getTabs({ all })
+  // The window closed and opened again. The new open reads for itself.
+  if (open !== openCount)
+    return
+  tabs.value = list.tabs
+  deniedBrowsers.value = list.denied
+  tabsPending.value = false
+}
+
+async function loadWeb() {
+  const found = await getWeb({ known: webVersion })
+  if (!found)
+    return
+  webVersion = found.version
+  webEntries.value = found.entries
+}
+
+// The browser data loads only for an input that can show it. The main search reads only the browsers
+// that answered before, so it shows no macOS prompt. The tab screen reads all of them.
+function loadBrowser() {
+  const { mode, term } = parsed.value
+  if (mode !== 'tabs' && (mode !== 'main' || !term))
+    return
+  if (!webAsked) {
+    webAsked = true
+    void loadWeb()
+  }
+  const wanted = mode === 'tabs' ? 'all' : 'granted'
+  if (tabsAsked === 'all' || tabsAsked === wanted)
+    return
+  tabsAsked = wanted
+  tabsPending.value = wanted === 'all'
+  void loadTabs(wanted === 'all')
+}
+
+// A tab that opens or closes in the browser shows while the tab screen is open.
+const tabPoll = useIntervalFn(() => void loadTabs(true), millisecondsInSecond, { immediate: false })
+
+watch(() => parsed.value.mode, mode => mode === 'tabs' ? tabPoll.resume() : tabPoll.pause())
+
 watch(query, () => {
-  selected.value = 0
   disarm()
+  loadBrowser()
+  if (!ratesAsked && parsed.value.mode === 'main' && parseConversion(query.value))
+    void loadRates()
 })
 
-watch(() => rows.value.length, (length) => {
-  selected.value = Math.max(0, Math.min(selected.value, length - 1))
+watch(rows, (next, previous) => {
+  if (rowsQuery !== query.value) {
+    rowsQuery = query.value
+    moved = false
+    selected.value = firstSelectable(next)
+    return
+  }
+  selected.value = lateSelection(previous, next, selected.value, { moved, empty: !query.value })
 })
 
 // The side pane follows the selected clipboard entry. The content stays on this Mac.
@@ -239,6 +380,8 @@ context.value.on(electronNatsumeLauncherFiles, (event) => {
 
 context.value.on(electronNatsumeLauncherClosed, (event) => {
   disarm()
+  playerFollowUps.forEach(timer => timer.stop())
+  tabPoll.pause()
   stopClock()
   const reason = event.body?.reason
   kept = reason === 'execute' || reason === 'paste' ? undefined : { text: textToKeep(query.value, cleared), at: Date.now() }
@@ -248,10 +391,15 @@ context.value.on(electronNatsumeLauncherClosed, (event) => {
 context.value.on(electronNatsumeLauncherOpened, (event) => {
   const openId = event.body?.openId ?? 0
   now.value = Date.now()
-  const restored = restoredText(kept, now.value)
+  const restored = event.body?.query ?? restoredText(kept, now.value)
+  colorNotice.value = event.body?.colorNotice
   const unchanged = restored === query.value
   query.value = restored
-  selected.value = 0
+  rowsQuery = undefined
+  ratesAsked = false
+  tabsAsked = 'none'
+  webAsked = false
+  openCount += 1
   disarm()
   pointer = undefined
   measureMemory = true
@@ -262,8 +410,14 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
   startClock()
   void getLive().then(value => live.value = value)
   // The watcher does not run for the same text, but the lists can be out of date.
-  if (unchanged)
+  if (unchanged) {
     void loadList()
+    if (parsed.value.mode === 'main' && parseConversion(restored))
+      void loadRates()
+  }
+  loadBrowser()
+  if (parsed.value.mode === 'tabs')
+    tabPoll.resume()
 
   void nextTick(() => {
     inputRef.value?.focus()
@@ -334,6 +488,10 @@ function run(row: LauncherRow | undefined, variant: 'default' | 'reveal' | 'forc
   if (row.confirm && !confirmed(`${row.key}:${variant}`))
     return
   disarm()
+  if (row.keepOpen && action.type === 'player') {
+    void runPlayerCommand(action.command, action.volume)
+    return
+  }
   void execute({ action, requestedAt: Date.now() })
 }
 
@@ -367,7 +525,8 @@ function handleKeydown(event: KeyboardEvent) {
   event.preventDefault()
 
   if (intent.type === 'move') {
-    selected.value = Math.max(0, Math.min(rows.value.length - 1, selected.value + intent.delta))
+    moved = true
+    selected.value = moveSelection(rows.value, selected.value, intent.delta)
     disarm()
   }
   else if (intent.type === 'enter') {
@@ -390,6 +549,10 @@ function handleKeydown(event: KeyboardEvent) {
     if (action)
       void execute({ action, requestedAt: Date.now() })
   }
+  else if (intent.type === 'pick-color') {
+    if (parsed.value.mode === 'color')
+      void execute({ action: { type: 'pickColor' }, requestedAt: Date.now() })
+  }
   else if (intent.type === 'close') {
     disarm()
     void close()
@@ -408,10 +571,12 @@ function handleKeydown(event: KeyboardEvent) {
 
 // The window can appear below a pointer that does not move, so the first event only records the place.
 function handlePointer(event: MouseEvent, position: number) {
-  const moved = pointer && (pointer.x !== event.screenX || pointer.y !== event.screenY)
+  const travelled = pointer && (pointer.x !== event.screenX || pointer.y !== event.screenY)
   pointer = { x: event.screenX, y: event.screenY }
-  if (moved)
+  if (travelled) {
+    moved = true
     selected.value = position
+  }
 }
 
 function detailText(row: LauncherRow) {
@@ -421,10 +586,11 @@ function detailText(row: LauncherRow) {
   return [left, row.detail].filter(Boolean).join(' \u00B7 ')
 }
 
+// The screens with keys of their own have a hint of their own.
 const hint = computed(() => {
   if (current.value?.kind === 'timer')
     return 'timer'
-  return parsed.value.mode === 'processes' || parsed.value.mode === 'clipboard' ? parsed.value.mode : 'main'
+  return ['processes', 'clipboard', 'player', 'tabs', 'color'].includes(parsed.value.mode) ? parsed.value.mode : 'main'
 })
 
 function segments(row: LauncherRow) {
@@ -494,7 +660,8 @@ function segments(row: LauncherRow) {
             @mousedown.prevent
             @click="handleClick(row, $event)"
           >
-            <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' ? 'font-mono' : '']">
+            <span v-if="row.swatch" :class="['size-4 shrink-0 rounded', 'border border-neutral-500/40']" :style="{ backgroundColor: row.swatch }" />
+            <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' || row.kind === 'color' ? 'font-mono' : '']">
               <template v-if="armed === `${row.key}:remove`">
                 {{ t('tamagotchi.natsumeLauncher.removeAgain', { title: row.title }) }}
               </template>
@@ -507,7 +674,7 @@ function segments(row: LauncherRow) {
             </span>
             <span v-if="detailText(row)" :class="['max-w-64 truncate text-xs text-neutral-400 dark:text-neutral-500']">{{ detailText(row) }}</span>
             <span v-if="row.kind !== 'status' && parsed.mode !== 'clipboard'" :class="['shrink-0 text-xs text-neutral-400 dark:text-neutral-500']">
-              {{ t(`tamagotchi.natsumeLauncher.kinds.${row.kind}`) }}
+              {{ t(`tamagotchi.natsumeLauncher.kinds.${row.kind}`) }}<template v-if="row.source"> · {{ row.source }}</template>
             </span>
           </div>
         </div>
