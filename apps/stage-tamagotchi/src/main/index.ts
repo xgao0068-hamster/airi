@@ -71,6 +71,7 @@ import { setupGlobalShortcutService } from './services/electron/global-shortcut'
 import { setupPermissionHandlers } from './services/electron/media-permissions'
 import { setupSherpawModelAssets } from './services/electron/sherpaw-model-assets'
 import { setupNatsumeReplyBubble } from './services/natsume'
+import { setupNatsumeAsk } from './services/natsume/ask-window'
 import { setupNatsumeRendererHost } from './services/natsume/renderer-host'
 import { setupTray } from './tray'
 import { setupAboutWindowReusable } from './windows/about'
@@ -463,6 +464,17 @@ app.whenReady().then(async () => {
       })
       on('stop', () => bubble.close())
       return bubble
+    },
+  })
+
+  injeca.provide('services:natsume-ask', {
+    build: async ({ on }) => {
+      const ask = await setupNatsumeAsk({
+        userDataPath: app.getPath('userData'),
+        getRuntime: () => userFacingMainWindow?.webContents,
+      })
+      on('stop', () => ask.close())
+      return ask
     },
   })
 

@@ -9,6 +9,7 @@ It changes no setting. The switch below starts only after PRO-838 passes every d
 | --- | --- | --- | --- |
 | Launcher | ⌘Space (the other choice is ⌥Space) | Hammerspoon plugin `launcher` | `launcher.hotkey` in the shared `settings.json` |
 | Ask by voice | Hold right ⌘ | Hammerspoon plugin `natsume-ask` | In the plugin code |
+| Answer of a free question | Same key | DeepSeek, or NatsumeAIRI if the question bridge is on | See the integration README |
 | Voice command | Hold right ⌥ | Hammerspoon plugin `natsume-listen` | In the plugin code |
 | AIRI Spotlight (a chat input) | Ctrl+Shift+A | NatsumeAIRI | Settings → System → window shortcuts |
 | AIRI Push to Talk | Ctrl+Shift+Space | NatsumeAIRI | Settings → System → window shortcuts |
@@ -71,6 +72,9 @@ Not possible yet. NatsumeAIRI has no launcher window that replaces the Hammerspo
 
 Not possible yet. An AIRI shortcut needs a key that is not a modifier, so it cannot take right ⌘ or right ⌥ alone.
 Keep both in Hammerspoon. AIRI Push to Talk uses its own combination.
+
+Right ⌘ does not need this to reach NatsumeAIRI. The question bridge sends the heard text of a free question.
+See [the integration README](../../integrations/natsume-hammerspoon/README.md#natsumeairi-question-bridge).
 
 When AIRI can take a single modifier key:
 

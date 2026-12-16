@@ -6,7 +6,7 @@ one fixed WAV file. It prints one line per request, so a tester can count how
 many times the app asked for speech. It listens on 127.0.0.1 only and needs no
 key. Request text is never printed.
 
-Usage: voice-loopback.py [--port N] [--reply TEXT] [--speech-file WAV]
+Usage: voice-loopback.py [--port N] [--reply TEXT] [--speech-file WAV] [--delay SECONDS]
 """
 
 import argparse
@@ -16,6 +16,7 @@ import math
 import struct
 import sys
 import threading
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -43,9 +44,10 @@ def tone_wav(seconds=1.0, rate=24000, hertz=440.0):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port, reply=DEFAULT_REPLY, speech=None, log=sys.stdout):
+    def __init__(self, port, reply=DEFAULT_REPLY, speech=None, log=sys.stdout, delay=0.0):
         super().__init__(("127.0.0.1", port), Handler)
         self.reply = reply
+        self.delay = delay
         self.speech = speech if speech is not None else tone_wav()
         self.log = log
         self.counts = {}
@@ -97,7 +99,11 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/v1/chat/completions":
             self.server.note("chat")
-            self.chat(bool(body.get("stream")))
+            time.sleep(self.server.delay)
+            try:
+                self.chat(bool(body.get("stream")))
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # The app cancelled the request while it waited.
         elif path == "/v1/audio/speech":
             self.server.note("speech")
             self.send(200, "audio/wav", self.server.speech)
@@ -126,6 +132,7 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=18765)
     parser.add_argument("--reply", default=DEFAULT_REPLY, help="the fixed reply text")
     parser.add_argument("--speech-file", help="WAV file that answers each speech request (default: a 1 second tone)")
+    parser.add_argument("--delay", type=float, default=0.0, help="seconds to wait before each chat reply")
     args = parser.parse_args(argv)
 
     speech = None
@@ -137,7 +144,7 @@ def main(argv=None):
             print(f"voice-loopback: cannot read the speech file: {error.strerror}", file=sys.stderr)
             return 1
     try:
-        server = Server(args.port, args.reply, speech)
+        server = Server(args.port, args.reply, speech, delay=args.delay)
     except OSError as error:
         print(f"voice-loopback: cannot listen on port {args.port}: {error.strerror}", file=sys.stderr)
         return 1

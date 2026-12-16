@@ -147,4 +147,18 @@ it('#299 存好了：那块换成墨绿的「存好了」、没有按钮；没�
   has(P.view.innerHTML, '没存上：&lt;b&gt;框里是空的&lt;/b&gt;。');
 });
 
+T.section('答案卡 · NatsumeAIRI 问话桥（PRO-855）');
+
+it('那条路出错：带「关掉桥接」按钮，点了只发 airiOff；别的错没有这个按钮', () => {
+  const P = boot();
+  P.ask.render(S({ phase: 'error', app: 'NatsumeAIRI', turns: [{ q: '问', text: '' }],
+    error: { title: '连不上 NatsumeAIRI。', why: '打开它再回车重试。', button: '关掉桥接' } }));
+  has(P.view.innerHTML, '>关掉桥接</button>');
+  has(P.ftw.innerHTML, '重试');
+  P.click('airiOff');
+  same(P.posted.filter((m) => m.type === 'airiOff'), [{ type: 'airiOff' }]);
+  P.ask.render(S({ phase: 'error', turns: [{ q: '问', text: '' }], error: { title: '连不上 DeepSeek。', why: '看看网络' } }));
+  ok(!P.view.innerHTML.includes('data-act="airiOff"'), '别的错没有');
+});
+
 T.done();
