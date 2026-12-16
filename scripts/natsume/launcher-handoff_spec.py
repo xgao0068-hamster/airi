@@ -19,15 +19,16 @@ PID = 4321
 class FakeApp:
     """Stands in for the app: it reads the config on each tick and writes the status, as the app does."""
 
-    def __init__(self, data_dir, result="registered", alive=True, held=None, hangs_after=None, exits_after=None):
+    def __init__(self, data_dir, result="registered", alive=True, held=None, hangs_after=None, exits_on_off=False):
         self.data_dir = data_dir
         self.result = result
         self.alive = alive
         # The earlier shortcut that the app keeps after a failed change.
         self.held = held
-        # The app stops after it writes this state: it hangs but stays alive, or it exits.
+        # The app hangs after it writes this state: it stays alive and writes nothing more.
         self.hangs_after = hangs_after
-        self.exits_after = exits_after
+        # The app exits when it reads the request to turn off, before it writes `off`.
+        self.exits_on_off = exits_on_off
         self.hung = False
         self.events = []
 
@@ -35,6 +36,9 @@ class FakeApp:
         if not self.alive or self.hung:
             return
         config = handoff.read_json(os.path.join(self.data_dir, handoff.CONFIG)) or {}
+        if not config.get("enabled") and self.exits_on_off:
+            self.alive = False
+            return
         if not config.get("enabled"):
             status = {"state": "off", "pid": PID}
         elif self.result == "registered":
@@ -48,7 +52,6 @@ class FakeApp:
             self.events.append(status["state"])
             handoff.write_json(path, status)
             self.hung = status["state"] == self.hangs_after
-            self.alive = status["state"] != self.exits_after
 
     def running(self, pid):
         return self.alive and pid == PID
@@ -124,7 +127,7 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.note(), {"oldKey": "Cmd+Space"})
 
     def test_failed_switch_counts_a_stopped_app_as_released(self):
-        app = FakeApp(self.data_dir, result="failed", exits_after="failed")
+        app = FakeApp(self.data_dir, result="failed", exits_on_off=True)
         with self.assertRaisesRegex(handoff.Refused, "holds no key"):
             self.switch(app)
         self.assertEqual(app.events, ["failed"])
