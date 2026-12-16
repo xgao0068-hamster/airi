@@ -10,8 +10,12 @@ Use it to open apps and files and to run local commands. Do not use it to talk t
 | --- | --- |
 | `index.ts` | Config, shortcut, window, and handlers. |
 | `shortcut.ts`, `focus.ts` | The global shortcut and the open and close state. |
-| `apps.ts`, `files.ts`, `processes.ts`, `clipboard.ts` | The providers. |
+| `apps.ts`, `files.ts`, `processes.ts`, `clipboard.ts`, `browser.ts` | The providers. |
+| `player.ts` | The state and the commands of the local players. |
+| `rates.ts` | The cached exchange rate table. |
+| `color-picker.ts`, `color-window.ts` | One color pick, and its screen and window boundary. |
 | `execute.ts` | The actions that the user selects. |
 | `system.ts`, `window.ts` | The macOS and Electron boundaries. |
 
 The ranking and the key map are in `src/shared/natsume-launcher`. The page is `src/renderer/pages/natsume-launcher.vue`.
+The page of the color picker is `src/renderer/pages/natsume-color-picker.vue`.

@@ -90,6 +90,9 @@ async function select(params: { serverChannel: ServerChannel, i18n: I18n }, fram
         resolve(at)
       }
 
+      // A cancel can come during the setup above, and then its event already fired.
+      if (signal.aborted)
+        return finish(null)
       signal.addEventListener('abort', () => finish(null), { once: true })
       window.on('closed', () => finish(null))
       // A page that hangs cannot keep Esc from the user.

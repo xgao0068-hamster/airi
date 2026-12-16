@@ -21,6 +21,7 @@ Put `natsume-launcher-config.json` in the NatsumeAIRI data directory. The app re
 - `quickCommands` maps your phrase to one local action: `openPath`, `openUrl`, `runShortcut`, or `system`.
   A phrase that equals the input is the first row. No model sees it.
 - `clipboardHistoryPath` is optional. It replaces the default path of the Hammerspoon clipboard history.
+- `currencyTargets` lists the currencies of a conversion with no target. It defaults to `["CNY", "AUD"]`.
 
 The app writes the result to `natsume-launcher-status.json`: `off`, `registered`, or `failed` with a reason.
 If the shortcut does not register, a notification appears. A failed change keeps the earlier shortcut.
@@ -40,6 +41,7 @@ Limits:
 | ⌘Return | Show a file or app in Finder. |
 | ⌘1 to ⌘9 | Run that row of the screen. |
 | ⌘C | Copy the path, address, or result. |
+| ⌘R | On the color screen, pick a color on the screen. |
 | Esc | Clear the input. Press it again to close and give the focus back. |
 | ⌘Q, ⌘W | Close the launcher. They do not quit an app. |
 
@@ -47,9 +49,44 @@ A held key and a double click run no second time, so they cannot confirm a row.
 A quick command for a system command that needs a second Return also needs it.
 
 Start the input with `f ` for files, `k ` for running apps, `c ` for the clipboard, or `dl ` for downloads.
+Start it with `t ` for tabs, `m ` for the player, or `color ` for colors.
 
-macOS can ask for permission on the first use of a command: Automation, Accessibility, or folder access.
+macOS can ask for permission on the first use of a command: Automation, Accessibility, Screen Recording, or folder access.
 Lock screen and Hide other apps need Accessibility.
+
+## Web pages
+
+- `t ` lists the open tabs of Dia, Chrome, Arc, and Safari. It also finds bookmarks and history.
+- The main search shows five web rows at most. Each row names its browser.
+- Return on a tab switches to it. Return on a bookmark or history page opens it in that browser.
+- Bookmarks and history come from Dia only.
+- The first `t ` can show one Automation prompt for each browser that runs.
+- Before that, the main search reads no tab, so it shows no prompt. It shows Dia bookmarks and history.
+- Tabs and pages stay on the Mac. Nothing goes to a model or to the network.
+
+## Player
+
+- `m ` shows what plays, then the commands. The window stays open after Return.
+- In the main search, a player command closes the window. `vol 40` or `音量 40` sets the system volume.
+- A video can only pause and change the volume.
+- With nothing to control, Play opens NetEase Cloud Music.
+- NetEase Cloud Music is controlled through its menu. This needs Automation and Accessibility.
+- A video, or a refused menu item, uses the media key. This needs Accessibility.
+
+## Colors
+
+- `color ` shows Pick a color and up to 20 recent colors.
+- A color such as `color #9fb8a4` shows HEX, RGB, OKLCH, and SwiftUI forms. Return copies one.
+- A pick shows a still picture of the screen under the pointer, with a lens.
+- Click or press Return to pick. Press Esc or right-click to cancel. The arrows move by one pixel.
+- The first pick asks for Screen Recording. The picture stays in memory and goes nowhere.
+
+## Currency
+
+- `100 usd`, `100 usd to cny`, and `100 美元换人民币` show a result. Return copies the number.
+- Rates come from the European Central Bank through frankfurter.dev. open.er-api.com adds other currencies.
+- The app fetches the table when the cached one is 20 hours old. The request holds no amount.
+- Without a network, the row shows the cached rate and says so. With no table, it says that there are no rates.
 
 ## Test run
 
@@ -125,10 +162,10 @@ If a budget fails, record the kind, the samples, and the Mac. Then keep ⌘Space
 | Recent screenshots | | Gap |
 | macOS Shortcuts | `system.ts`, `execute.ts` | Done |
 | Local phrases before the model | `quickCommands` | Partial. No voice phrases and no character actions. |
-| Browser tabs, bookmarks, and history (`t `) | | Gap |
-| Player control (`m ` and the commands) | | Gap |
-| Color picker | | Gap |
-| Currency conversion | | Gap |
+| Browser tabs, bookmarks, and history (`t `) | `browser.ts` | Done. No setting for the history count. |
+| Player control (`m ` and the commands) | `player.ts` | Partial. A web video shows the browser name, not the site. No volume bar. |
+| Color picker | `color-picker.ts`, `color-window.ts` | Partial. The lens works on a still picture, not on the live screen. |
+| Currency conversion | `rates.ts`, `currency.ts` | Partial. No setting turns it off. |
 | Timers and alarms | | Gap |
 | Time zone conversion | | Gap |
 | Screen text recognition | | Gap |
