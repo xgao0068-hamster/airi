@@ -34,7 +34,7 @@ Limits:
 
 Use a new data directory, so your settings do not change. The test keys are Ctrl+Alt+Shift+K (Spotlight) and Ctrl+Alt+Shift+J (Push to Talk).
 
-1. Make sure that no app holds the test keys. These commands print `nil` for a key with no system use:
+1. Make sure that no app holds the test keys. A table in the output means that the system uses the key:
 
    ```sh
    hs -c 'return hs.inspect(hs.hotkey.systemAssigned({"ctrl","alt","shift"}, "k"))'
