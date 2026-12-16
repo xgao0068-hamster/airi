@@ -1,6 +1,6 @@
 -- 夏目 · NatsumeAIRI 回话气泡（PRO-841）：用户在 NatsumeAIRI 里发的话，最终回复在她现有的气泡上出一次，只动嘴不出声。
--- 默认关。开：hs -c 'hs.settings.set("zhimo.natsume-airi.socket", "<NatsumeAIRI 用户数据目录>/natsume-bubble/reply.sock"); core.reload("natsume-airi")'
--- 关：同一个键设成 nil 再重载。NatsumeAIRI 那边另有一个开关文件（见集成目录的 README）。
+-- 默认关。开：把本机设置键 zhimo.natsume-airi.socket 设成 NatsumeAIRI 的 reply.sock 路径再重载（命令见集成目录的 README）。
+-- 关：同一个键清掉再重载。NatsumeAIRI 那边另有一个开关文件（见同一份 README）。
 -- 真代码在 bubble.lua。
 local bubble = require("plugins.natsume-airi.bubble")
 
