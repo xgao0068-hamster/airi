@@ -8,6 +8,7 @@ hints:
   main: 回车打开 · ⌘ 回车在访达中显示 · ⌘C 复制 · Esc 关闭
   processes: 回车退出 · ⌥⌘ 回车强制结束 · Esc 返回
   player: 回车执行 · Esc 返回
+  tabs: 回车切过去或打开 · ⌘C 复制 · Esc 返回
 errors:
   shortcutFailed: 启动器快捷键没有注册成功。
   actionFailed: 启动器没有做成这件事。
@@ -17,6 +18,10 @@ errors:
   playerPermission: macOS 没有放行，请到“隐私与安全性”里看自动化和辅助功能。
   playerUnavailable: 播放器不可用。
   playerFailed: 播放器没有响应。
+  tabGone: 这个标签页已经关了。
+  tabAmbiguous: 有好几个一样的标签页，没切。
+  tabPermission: 请在系统设置的“自动化”里允许 NatsumeAIRI 控制网页应用。
+  tabFailed: 网页应用没有切过去。
 kinds:
   quick: 快捷指令
   url: 网址
@@ -31,6 +36,9 @@ kinds:
   process: 运行中
   clipboard: 剪贴板
   currency: 汇率
+  tab: 标签页
+  bookmark: 书签
+  history: 历史
   playing: 正在放
 currency:
   cached: 缓存汇率
@@ -54,6 +62,9 @@ player:
   noVolume: 音量调不了
   setVolume: 音量调到 {value}
   volumeRange: 音量是 0 到 100
+tabs:
+  reading: 正在读标签页…
+  none: 没有读到打开着的标签页
 commands:
   lock: 锁屏
   sleep: 睡眠
@@ -77,6 +88,7 @@ commands:
   quieter: 小声一点
   mute: 静音 / 取消静音
   player: 播放器
+  tabs: 标签页、书签、历史
 panes:
   bluetooth: 蓝牙
   wifi: Wi-Fi

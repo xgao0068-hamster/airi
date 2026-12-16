@@ -8,6 +8,7 @@ hints:
   main: Return to open · Command Return to show in Finder · Command C to copy · Esc to close
   processes: Return to quit · Option Command Return to force quit · Esc to go back
   player: Return to run · Esc to go back
+  tabs: Return to switch or open · Command C to copy · Esc to go back
 errors:
   shortcutFailed: The launcher shortcut did not register.
   actionFailed: The launcher action failed.
@@ -17,6 +18,10 @@ errors:
   playerPermission: macOS did not allow it. Check Automation and Accessibility in Privacy & Security.
   playerUnavailable: The player is not available.
   playerFailed: The player did not respond.
+  tabGone: The tab is closed.
+  tabAmbiguous: Several tabs look the same, so no tab was selected.
+  tabPermission: Allow NatsumeAIRI to control the browser in System Settings, Automation.
+  tabFailed: The browser did not switch the tab.
 kinds:
   quick: Quick command
   url: Address
@@ -31,6 +36,9 @@ kinds:
   process: Running app
   clipboard: Clipboard
   currency: Currency
+  tab: Tab
+  bookmark: Bookmark
+  history: History
   playing: Now playing
 currency:
   cached: cached rate
@@ -54,6 +62,9 @@ player:
   noVolume: No volume control
   setVolume: Set volume to {value}
   volumeRange: Volume is 0 to 100
+tabs:
+  reading: Reading the tabs…
+  none: No open tabs
 commands:
   lock: Lock screen
   sleep: Sleep
@@ -77,6 +88,7 @@ commands:
   quieter: Quieter
   mute: Mute or unmute
   player: Player
+  tabs: Tabs, bookmarks, and history
 panes:
   bluetooth: Bluetooth
   wifi: Wi-Fi

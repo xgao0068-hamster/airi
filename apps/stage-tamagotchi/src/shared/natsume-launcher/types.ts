@@ -2,6 +2,7 @@ import type { InferOutput } from 'valibot'
 
 import { array, boolean, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, picklist, pipe, string, variant } from 'valibot'
 
+import { browserNameSchema } from './browser'
 import { playerCommandSchema } from './player'
 
 /** One entry of the application index. A system settings pane is an entry too, with its URL as `path`. */
@@ -80,6 +81,9 @@ export const launcherActionSchema = variant('type', [
   object({ type: literal('copy'), text: pipe(string(), maxLength(100_000)) }),
   object({ type: literal('copyClipboard'), id: text }),
   object({ type: literal('quitProcess'), pid: pipe(number(), integer()), path: text, force: boolean() }),
+  object({ type: literal('openInBrowser'), url: text, browser: browserNameSchema }),
+  // A tab address can be longer than the limit of the other fields, for example a `data:` page.
+  object({ type: literal('switchTab'), browser: browserNameSchema, windowId: text, index: pipe(number(), integer(), minValue(1)), tabId: optional(string()), url: string() }),
   object({ type: literal('player'), command: playerCommandSchema, volume: optional(pipe(number(), integer(), minValue(0), maxValue(100))) }),
 ])
 

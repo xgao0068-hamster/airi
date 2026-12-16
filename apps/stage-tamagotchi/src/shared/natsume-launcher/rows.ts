@@ -1,3 +1,4 @@
+import type { BrowserName, BrowserTab, Ranked, WebEntry } from './browser'
 import type { RateState } from './currency'
 import type { Match } from './match'
 import type { PlayerError, PlayerView } from './player'
@@ -5,6 +6,7 @@ import type { ClipboardEntry, FileHit, LauncherAction, LauncherApp, LauncherInde
 
 import { differenceInDays } from 'date-fns'
 
+import { rankTabs, rankWeb, shortAddress } from './browser'
 import { calculate } from './calculator'
 import { catalogCommands, settingsPanes, settingsPaneScheme } from './catalog'
 import { convertQuery, formatMoney, formatRate } from './currency'
@@ -13,9 +15,9 @@ import { parseVolume, playerCommands } from './player'
 import { urlFromQuery, webSearchUrl } from './url'
 import { usageWeight } from './usage'
 
-export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'player'
+export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'player' | 'tabs'
 
-export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'playing' | 'status'
+export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'playing' | 'tab' | 'bookmark' | 'history' | 'status'
 
 export interface LauncherRow {
   key: string
@@ -36,6 +38,8 @@ export interface LauncherRow {
   positions?: number[]
   /** Return runs the action and the window stays open. */
   keepOpen?: boolean
+  /** Browser of a tab, a bookmark, or a page of the history. */
+  source?: string
 }
 
 export interface LauncherResultsInput {
@@ -53,6 +57,8 @@ export interface LauncherResultsInput {
   rates?: { state?: RateState, pending: boolean }
   /** State of the player screen. `error` is the answer to its last command. */
   player?: { view?: PlayerView, pending: boolean, error?: PlayerError }
+  /** Open tabs, bookmarks, and history. `pending` is the read of the tabs. */
+  browser?: { tabs: BrowserTab[], entries: WebEntry[], denied: BrowserName[], pending: boolean }
 }
 
 const PREFIXES: [RegExp, LauncherMode][] = [
@@ -61,6 +67,7 @@ const PREFIXES: [RegExp, LauncherMode][] = [
   [/^c /i, 'clipboard'],
   [/^dl /i, 'downloads'],
   [/^m /i, 'player'],
+  [/^t /i, 'tabs'],
 ]
 
 const MAX_ROWS = 50
@@ -68,6 +75,8 @@ const MAX_RECENT = 7
 const MAX_SHORTCUTS = 5
 const RECENT_FILE_DAYS = 7
 const DEFAULT_CURRENCY_TARGETS = ['CNY', 'AUD']
+/** The main search shows this many tabs and pages. The tab screen shows all of them. */
+const MAX_WEB_IN_MAIN = 5
 
 /** Splits the input into the list that it opens and the text that filters that list. */
 export function parseQuery(query: string): { mode: LauncherMode, term: string } {
@@ -245,6 +254,56 @@ function playerRows(input: LauncherResultsInput, term: string): LauncherRow[] {
   return rows
 }
 
+function tabRow({ item: tab, positions }: Pick<Ranked<BrowserTab>, 'item' | 'positions'>): LauncherRow {
+  return {
+    key: `tab:${tab.browser}:${tab.windowId}:${tab.tabId ?? tab.index}:${tab.url}`,
+    kind: 'tab',
+    title: tab.title || shortAddress(tab.url),
+    detail: shortAddress(tab.url),
+    positions: tab.title ? positions : undefined,
+    source: tab.browser,
+    action: { type: 'switchTab', browser: tab.browser, windowId: tab.windowId, index: tab.index, tabId: tab.tabId, url: tab.url },
+    copy: tab.url,
+  }
+}
+
+function webRow({ item: entry, positions }: Ranked<WebEntry>): LauncherRow {
+  return {
+    key: `web:${entry.browser}:${entry.url}`,
+    kind: entry.kind,
+    title: entry.title || shortAddress(entry.url),
+    detail: shortAddress(entry.url),
+    positions: entry.title ? positions : undefined,
+    source: entry.browser,
+    action: { type: 'openInBrowser', url: entry.url, browser: entry.browser },
+    copy: entry.url,
+  }
+}
+
+/** Open tabs first. Bookmarks and history fill the rest of `limit`. */
+function webRows(input: LauncherResultsInput, query: string, limit: number): LauncherRow[] {
+  const { tabs = [], entries = [] } = input.browser ?? {}
+  const found = rankTabs(tabs, query).slice(0, limit)
+  const open = new Set(tabs.map(tab => tab.url))
+  return [...found.map(tabRow), ...rankWeb(entries, query, open, input.now, limit - found.length).map(webRow)]
+}
+
+function tabRows(input: LauncherResultsInput, term: string): LauncherRow[] {
+  const query = normalizeQuery(term)
+  const denied = (input.browser?.denied ?? [])
+    .map(app => statusRow(`tabs:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app })))
+  const found = query
+    ? webRows(input, query, MAX_ROWS)
+    : (input.browser?.tabs ?? []).slice(0, MAX_ROWS).map(item => tabRow({ item }))
+
+  if (found.length)
+    return [...found, ...denied]
+  const reading = !input.browser || input.browser.pending
+  const state = reading ? 'tabs.reading' : query ? 'noMatch' : 'tabs.none'
+  // A refused browser is the reason that the list is empty.
+  return denied.length && !reading ? denied : [statusRow('status', input.translate(`tamagotchi.natsumeLauncher.${state}`))]
+}
+
 function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const raw = input.query.trim()
   if (!raw)
@@ -298,6 +357,8 @@ function mainRows(input: LauncherResultsInput): LauncherRow[] {
       .slice(0, MAX_SHORTCUTS)
       .map(({ name }): LauncherRow => ({ key: `shortcut:${name}`, kind: 'shortcut', title: name, action: { type: 'runShortcut', name } })))
   }
+
+  rows.push(...webRows(input, query, MAX_WEB_IN_MAIN))
 
   // The web search is always the last row, so a query with other results can still go to the web.
   rows.push({ key: 'web', kind: 'web', title: input.translate('tamagotchi.natsumeLauncher.webSearch', { query: raw }), action: { type: 'openUrl', url: webSearchUrl(raw) } })
@@ -379,6 +440,8 @@ export function buildRows(input: LauncherResultsInput): LauncherRow[] {
     return mainRows(input)
   if (mode === 'player')
     return playerRows(input, term)
+  if (mode === 'tabs')
+    return tabRows(input, term)
 
   const rows = mode === 'files'
     ? fileRows(input, term)

@@ -1,5 +1,6 @@
 import type { PlayerCommand, PlayerError } from '../../../../shared/natsume-launcher/player'
 import type { LauncherAction, ProcessEntry, SystemCommand } from '../../../../shared/natsume-launcher/types'
+import type { TabProblem, TabTarget } from './browser'
 
 import { settingsPaneScheme } from '../../../../shared/natsume-launcher/catalog'
 
@@ -17,17 +18,20 @@ export interface ExecuteOps {
   keepAwake: (on: boolean) => void
   /** Resolves to the problem of the command, if it has one. */
   player: (command: PlayerCommand, volume?: number) => Promise<PlayerError | undefined>
+  /** Resolves to the problem of the switch, if it has one. */
+  switchTab: (target: TabTarget) => Promise<TabProblem | undefined>
 }
 
 /** A failed action with a message of its own. It holds no address and no title, so it can go to the log. */
 export class LauncherActionError extends Error {
-  constructor(readonly key: PlayerError) {
+  constructor(readonly key: PlayerError | TabProblem) {
     super(key)
     this.name = 'LauncherActionError'
   }
 }
 
 const URL_PROTOCOLS = ['http:', 'https:', settingsPaneScheme]
+const BROWSER_APPS = { Dia: 'Dia', Chrome: 'Google Chrome', Arc: 'Arc', Safari: 'Safari' }
 // The companion app of the character stays open when the user quits all apps.
 const KEPT_APPS = ['Finder', 'Hammerspoon']
 const osascript = '/usr/bin/osascript'
@@ -109,6 +113,21 @@ export async function executeAction(action: LauncherAction, ops: ExecuteOps): Pr
         ops.kill(action.pid)
       else
         await quitApp(ops, action.path)
+      return
+    }
+    case 'openInBrowser': {
+      if (!['http:', 'https:'].includes(new URL(action.url).protocol))
+        throw new Error('The URL protocol is not allowed')
+      // The error of `open` holds the address, and the log must not.
+      await ops.run('/usr/bin/open', ['-a', BROWSER_APPS[action.browser], action.url]).catch(() => {
+        throw new Error('The browser did not open the page')
+      })
+      return
+    }
+    case 'switchTab': {
+      const problem = await ops.switchTab(action)
+      if (problem)
+        throw new LauncherActionError(problem)
       return
     }
     case 'player': {

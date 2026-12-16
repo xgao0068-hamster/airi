@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import type { BrowserName, BrowserTab, WebEntry } from '../../shared/natsume-launcher/browser'
 import type { RateState } from '../../shared/natsume-launcher/currency'
 import type { PlayerCommand, PlayerError, PlayerView } from '../../shared/natsume-launcher/player'
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
 import type { ClipboardEntry, FileHit, LauncherIndex, ProcessEntry } from '../../shared/natsume-launcher/types'
 
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { useDebounceFn, useTimeoutFn } from '@vueuse/core'
+import { useDebounceFn, useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { millisecondsInSecond } from 'date-fns'
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -27,7 +28,9 @@ import {
   electronNatsumeLauncherProcesses,
   electronNatsumeLauncherRates,
   electronNatsumeLauncherSearchFiles,
+  electronNatsumeLauncherTabs,
   electronNatsumeLauncherTiming,
+  electronNatsumeLauncherWeb,
 } from '../../shared/eventa/natsume-launcher'
 import { parseConversion } from '../../shared/natsume-launcher/currency'
 import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, moveSelection, restoredText } from '../../shared/natsume-launcher/keys'
@@ -51,6 +54,8 @@ const execute = useElectronEventaInvoke(electronNatsumeLauncherExecute)
 const getRates = useElectronEventaInvoke(electronNatsumeLauncherRates)
 const getPlayer = useElectronEventaInvoke(electronNatsumeLauncherPlayerState)
 const controlPlayer = useElectronEventaInvoke(electronNatsumeLauncherPlayerControl)
+const getTabs = useElectronEventaInvoke(electronNatsumeLauncherTabs)
+const getWeb = useElectronEventaInvoke(electronNatsumeLauncherWeb)
 
 const inputRef = useTemplateRef<HTMLInputElement>('input')
 const listRef = useTemplateRef<HTMLElement>('list')
@@ -70,10 +75,20 @@ const ratesPending = shallowRef(false)
 const playerView = shallowRef<PlayerView>()
 const playerPending = shallowRef(false)
 const playerError = shallowRef<PlayerError>()
+// The tabs of the last open show until the new read answers.
+const tabs = shallowRef<BrowserTab[]>([])
+const webEntries = shallowRef<WebEntry[]>([])
+const deniedBrowsers = shallowRef<BrowserName[]>([])
+const tabsPending = shallowRef(false)
 
 let kept: { text: string, at: number } | undefined
 // The rates load once for each time the window opens, and only for an input with a conversion.
 let ratesAsked = false
+// What the browser data of this open already covers.
+let tabsAsked: 'none' | 'granted' | 'all' = 'none'
+let webAsked = false
+let webVersion = 0
+let openCount = 0
 // The input that the rows belong to. New rows for the same input keep the selection.
 let rowsQuery: string | undefined
 let searchSeq = 0
@@ -95,6 +110,7 @@ const rows = computed(() => buildRows({
   now: now.value,
   rates: { state: rates.value, pending: ratesPending.value },
   player: { view: playerView.value, pending: playerPending.value, error: playerError.value },
+  browser: { tabs: tabs.value, entries: webEntries.value, denied: deniedBrowsers.value, pending: tabsPending.value },
 }))
 
 const { start: startDisarm, stop: stopDisarm } = useTimeoutFn(() => armed.value = undefined, 3 * millisecondsInSecond, { immediate: false })
@@ -194,8 +210,51 @@ async function loadRates() {
   }
 }
 
+async function loadTabs(all: boolean) {
+  const open = openCount
+  const list = await getTabs({ all })
+  // The window closed and opened again. The new open reads for itself.
+  if (open !== openCount)
+    return
+  tabs.value = list.tabs
+  deniedBrowsers.value = list.denied
+  tabsPending.value = false
+}
+
+async function loadWeb() {
+  const found = await getWeb({ known: webVersion })
+  if (!found)
+    return
+  webVersion = found.version
+  webEntries.value = found.entries
+}
+
+// The browser data loads only for an input that can show it. The main search reads only the browsers
+// that answered before, so it shows no macOS prompt. The tab screen reads all of them.
+function loadBrowser() {
+  const { mode, term } = parsed.value
+  if (mode !== 'tabs' && !(mode === 'main' && term))
+    return
+  if (!webAsked) {
+    webAsked = true
+    void loadWeb()
+  }
+  const wanted = mode === 'tabs' ? 'all' : 'granted'
+  if (tabsAsked === 'all' || tabsAsked === wanted)
+    return
+  tabsAsked = wanted
+  tabsPending.value = wanted === 'all'
+  void loadTabs(wanted === 'all')
+}
+
+// A tab that opens or closes in the browser shows while the tab screen is open.
+const tabPoll = useIntervalFn(() => void loadTabs(true), millisecondsInSecond, { immediate: false })
+
+watch(() => parsed.value.mode, mode => mode === 'tabs' ? tabPoll.resume() : tabPoll.pause())
+
 watch(query, () => {
   disarm()
+  loadBrowser()
   if (!ratesAsked && parsed.value.mode === 'main' && parseConversion(query.value))
     void loadRates()
 })
@@ -232,6 +291,7 @@ context.value.on(electronNatsumeLauncherFiles, (event) => {
 context.value.on(electronNatsumeLauncherClosed, (event) => {
   disarm()
   playerFollowUps.forEach(timer => timer.stop())
+  tabPoll.pause()
   kept = event.body?.reason === 'execute' ? undefined : { text: query.value, at: Date.now() }
 })
 
@@ -243,6 +303,9 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
   query.value = restored
   rowsQuery = undefined
   ratesAsked = false
+  tabsAsked = 'none'
+  webAsked = false
+  openCount += 1
   disarm()
   pointer = undefined
   measureMemory = true
@@ -255,6 +318,9 @@ context.value.on(electronNatsumeLauncherOpened, (event) => {
     if (parsed.value.mode === 'main' && parseConversion(restored))
       void loadRates()
   }
+  loadBrowser()
+  if (parsed.value.mode === 'tabs')
+    tabPoll.resume()
 
   void nextTick(() => {
     inputRef.value?.focus()
@@ -430,12 +496,12 @@ function segments(row: LauncherRow) {
           </span>
           <span v-if="row.detail" :class="['max-w-64 truncate text-xs text-neutral-400 dark:text-neutral-500']">{{ row.detail }}</span>
           <span v-if="row.kind !== 'status'" :class="['shrink-0 text-xs text-neutral-400 dark:text-neutral-500']">
-            {{ t(`tamagotchi.natsumeLauncher.kinds.${row.kind}`) }}
+            {{ t(`tamagotchi.natsumeLauncher.kinds.${row.kind}`) }}<template v-if="row.source"> · {{ row.source }}</template>
           </span>
         </div>
       </div>
       <div :class="['h-8 shrink-0 px-5', 'flex items-center', 'text-xs text-neutral-400 dark:text-neutral-500']">
-        {{ t(`tamagotchi.natsumeLauncher.hints.${parsed.mode === 'processes' || parsed.mode === 'player' ? parsed.mode : 'main'}`) }}
+        {{ t(`tamagotchi.natsumeLauncher.hints.${parsed.mode === 'processes' || parsed.mode === 'player' || parsed.mode === 'tabs' ? parsed.mode : 'main'}`) }}
       </div>
     </div>
   </main>

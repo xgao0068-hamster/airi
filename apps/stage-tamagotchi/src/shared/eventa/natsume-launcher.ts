@@ -1,3 +1,4 @@
+import type { TabList, WebEntry } from '../natsume-launcher/browser'
 import type { RateState } from '../natsume-launcher/currency'
 import type { PlayerCommand, PlayerError, PlayerView } from '../natsume-launcher/player'
 import type { ClipboardEntry, FileHit, LauncherAction, LauncherHideReason, LauncherIndex, ProcessEntry } from '../natsume-launcher/types'
@@ -35,5 +36,10 @@ export const electronNatsumeLauncherRates = defineInvokeEventa<RateState, { refr
 export const electronNatsumeLauncherPlayerState = defineInvokeEventa<PlayerView | null>('eventa:invoke:natsume:launcher:player-state')
 /** A command of the player screen. The window stays open. */
 export const electronNatsumeLauncherPlayerControl = defineInvokeEventa<{ error?: PlayerError }, { command: PlayerCommand, volume?: number }>('eventa:invoke:natsume:launcher:player-control')
+
+/** `all` also reads the browsers that never answered, which can show the macOS prompt. */
+export const electronNatsumeLauncherTabs = defineInvokeEventa<TabList, { all: boolean }>('eventa:invoke:natsume:launcher:tabs')
+/** Bookmarks and history. `null` when the page already has the version `known`. */
+export const electronNatsumeLauncherWeb = defineInvokeEventa<{ version: number, entries: WebEntry[] } | null, { known: number }>('eventa:invoke:natsume:launcher:web')
 
 export const electronNatsumeLauncherExecute = defineInvokeEventa<void, { action: LauncherAction, requestedAt: number }>('eventa:invoke:natsume:launcher:execute')

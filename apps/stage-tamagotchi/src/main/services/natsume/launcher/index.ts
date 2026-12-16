@@ -21,7 +21,7 @@ import { differenceInMilliseconds } from 'date-fns'
 import { app, BrowserWindow, clipboard, globalShortcut, powerSaveBlocker, shell, systemPreferences } from 'electron'
 import { debounce } from 'es-toolkit'
 import { isMacOS } from 'std-env'
-import { number, object, optional, record, safeParse, string } from 'valibot'
+import { array, number, object, optional, record, safeParse, string } from 'valibot'
 
 import {
   electronNatsumeLauncherCancelFiles,
@@ -40,8 +40,11 @@ import {
   electronNatsumeLauncherProcesses,
   electronNatsumeLauncherRates,
   electronNatsumeLauncherSearchFiles,
+  electronNatsumeLauncherTabs,
   electronNatsumeLauncherTiming,
+  electronNatsumeLauncherWeb,
 } from '../../../../shared/eventa/natsume-launcher'
+import { browserNameSchema } from '../../../../shared/natsume-launcher/browser'
 import { playerTargetSchema } from '../../../../shared/natsume-launcher/player'
 import { launcherActionSchema } from '../../../../shared/natsume-launcher/types'
 import { bumpUsage } from '../../../../shared/natsume-launcher/usage'
@@ -50,6 +53,7 @@ import { focusWindow } from '../../../libs/electron/focus'
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createAppScanner } from './apps'
+import { createBrowserSource } from './browser'
 import { parseClipboardHistory } from './clipboard'
 import { createLauncherConfig } from './config'
 import { executeAction, LauncherActionError } from './execute'
@@ -59,7 +63,7 @@ import { createPlayer } from './player'
 import { parseProcesses, PS_ARGS } from './processes'
 import { createRates } from './rates'
 import { LauncherShortcut } from './shortcut'
-import { appleScript, appScanIO, fetchJson, fileSearchIO, listDownloads, listShortcuts, mediaKey, nowPlaying, openBundle, readText, replaceText, run } from './system'
+import { appleScript, appScanIO, diaHistory, diaProfiles, fetchJson, fileSearchIO, listDownloads, listShortcuts, mediaKey, nowPlaying, openBundle, readTabs, readText, replaceText, run } from './system'
 import { createLauncherWindow, launcherBounds } from './window'
 
 const APP_DIRS = ['/Applications', '/System/Applications', join(homedir(), 'Applications')]
@@ -68,6 +72,7 @@ const DOWNLOAD_LIMIT = 50
 
 const usageSchema = record(string(), object({ count: number(), at: number() }))
 const playerSchema = object({ last: optional(playerTargetSchema) })
+const browserSchema = object({ granted: array(browserNameSchema) })
 
 type Runtime = Awaited<ReturnType<typeof createLauncherWindow>> & { ready: Promise<void> }
 
@@ -114,6 +119,18 @@ export function setupNatsumeLauncher(params: {
     now: Date.now,
     lastTarget: () => playerMemory.get()?.last,
     remember: last => playerMemory.update({ last }),
+  })
+  const browserMemory = createConfig('natsume-launcher', 'browser.json', browserSchema, { default: { granted: [] } })
+  browserMemory.setup()
+  const browser = createBrowserSource({
+    readTabs,
+    profiles: diaProfiles,
+    bookmarks: profile => readText(join(profile, 'Bookmarks')),
+    history: diaHistory,
+    appleScript,
+    granted: () => browserMemory.get()?.granted ?? [],
+    grant: granted => browserMemory.update({ granted }),
+    now: Date.now,
   })
 
   let runtime: Promise<Runtime> | undefined
@@ -222,6 +239,7 @@ export function setupNatsumeLauncher(params: {
     kill: pid => process.kill(pid, 'SIGKILL'),
     keepAwake,
     player: player.control,
+    switchTab: browser.switchTab,
   }
 
   async function createRuntime(): Promise<Runtime> {
@@ -257,6 +275,8 @@ export function setupNatsumeLauncher(params: {
     })
     defineInvokeHandler(context, electronNatsumeLauncherCancelFiles, () => fileSearch.cancel())
     defineInvokeHandler(context, electronNatsumeLauncherRates, payload => payload?.refresh ? rates.refresh() : rates.cached())
+    defineInvokeHandler(context, electronNatsumeLauncherTabs, payload => browser.tabs(payload?.all === true))
+    defineInvokeHandler(context, electronNatsumeLauncherWeb, payload => browser.entries(payload?.known ?? 0))
     defineInvokeHandler(context, electronNatsumeLauncherPlayerState, () => player.state())
     defineInvokeHandler(context, electronNatsumeLauncherPlayerControl, async (payload) => {
       const parsed = safeParse(launcherActionSchema, { ...payload, type: 'player' })
@@ -367,6 +387,7 @@ export function setupNatsumeLauncher(params: {
     shortcut.release()
     disposed = true
     unwatchFile(configPath, apply)
+    browser.dispose()
     stop()
     if (used)
       report({ state: 'off' })

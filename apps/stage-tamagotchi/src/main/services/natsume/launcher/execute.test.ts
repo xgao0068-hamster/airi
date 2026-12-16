@@ -16,6 +16,7 @@ function fakeOps() {
     kill: vi.fn<ExecuteOps['kill']>(),
     keepAwake: vi.fn<ExecuteOps['keepAwake']>(),
     player: vi.fn<ExecuteOps['player']>(async () => undefined),
+    switchTab: vi.fn<ExecuteOps['switchTab']>(async () => undefined),
   }
 }
 
@@ -25,6 +26,18 @@ describe('launcher actions', () => {
 
     await expect(executeAction({ type: 'openUrl', url }, ops)).rejects.toThrow()
     expect(ops.openUrl).not.toHaveBeenCalled()
+  })
+
+  it('opens a page of the history in its browser and keeps the address out of the error', async () => {
+    const ops = fakeOps()
+    const action = { type: 'openInBrowser' as const, url: 'https://example.com/private', browser: 'Dia' as const }
+
+    await executeAction(action, ops)
+    expect(ops.run).toHaveBeenCalledWith('/usr/bin/open', ['-a', 'Dia', action.url])
+
+    ops.run.mockRejectedValue(new Error(`Command failed: open ${action.url}`))
+    await expect(executeAction(action, ops)).rejects.not.toThrow('example.com')
+    await expect(executeAction({ ...action, url: 'file:///etc/hosts' }, ops)).rejects.toThrow()
   })
 
   it('asks an app to quit with its path as an argument', async () => {

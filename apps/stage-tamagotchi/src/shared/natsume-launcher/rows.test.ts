@@ -118,6 +118,25 @@ describe('launcher results', () => {
     expect(rows('m 140')[1]).toMatchObject({ kind: 'status' })
   })
 
+  it('lists open tabs before history in the main search and before the web search', () => {
+    const tabs = [{ browser: 'Safari' as const, windowId: '1', index: 1, title: 'Sample tab', url: 'https://example.com/tab' }]
+    const entries = [{ kind: 'history' as const, browser: 'Dia' as const, url: 'https://example.com/old', title: 'Sample page', visitedAt: 1_000_000, visits: 1 }]
+
+    const result = rows('sample', { browser: { tabs, entries, denied: [], pending: false } })
+
+    expect(result.map(row => [row.kind, row.source])).toEqual([['tab', 'Safari'], ['history', 'Dia'], ['web', undefined]])
+    expect(result[0].action).toMatchObject({ type: 'switchTab', browser: 'Safari' })
+    expect(result[1].action).toEqual({ type: 'openInBrowser', url: 'https://example.com/old', browser: 'Dia' })
+  })
+
+  it.each([
+    [{ pending: true, denied: [] }, 'tamagotchi.natsumeLauncher.tabs.reading'],
+    [{ pending: false, denied: [] }, 'tamagotchi.natsumeLauncher.tabs.none'],
+    [{ pending: false, denied: ['Safari' as const] }, 'tamagotchi.natsumeLauncher.permission Safari'],
+  ])('tells why the tab screen is empty', (state, title) => {
+    expect(rows('t ', { browser: { tabs: [], entries: [], ...state } })).toMatchObject([{ kind: 'status', title }])
+  })
+
   it('does not search the clipboard from the main list', () => {
     const clipboard = [{ id: '1', text: 'secret words', files: [] }]
 
