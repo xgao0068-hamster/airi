@@ -89,10 +89,10 @@ function report(browsers, args) {
 }
 
 it('只读点名的网页应用，没给权限的单独报出来', () => {
-  const dia = browser('Dia', [tab(1, 'a')]);
+  const diaBrowser = browser('Dia', [tab(1, 'a')]);
   const safari = { app: 'Safari', refused: true };
   const chrome = browser('Google Chrome', [tab(2, 'b')]);
-  const out = report([dia, safari, chrome], ['report', 'Dia', 'Safari']);
+  const out = report([diaBrowser, safari, chrome], ['report', 'Dia', 'Safari']);
   eq(out.tabs.map((t) => t.b).join(','), 'Dia');
   eq(out.read.join(','), 'Dia');
   eq(out.denied.join(','), 'Safari');
