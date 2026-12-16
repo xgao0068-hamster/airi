@@ -17,6 +17,8 @@ function fakeOps() {
     keepAwake: vi.fn<ExecuteOps['keepAwake']>(),
     player: vi.fn<ExecuteOps['player']>(async () => undefined),
     switchTab: vi.fn<ExecuteOps['switchTab']>(async () => undefined),
+    pickColor: vi.fn<ExecuteOps['pickColor']>(async () => {}),
+    rememberColor: vi.fn<ExecuteOps['rememberColor']>(),
   }
 }
 
@@ -38,6 +40,15 @@ describe('launcher actions', () => {
     ops.run.mockRejectedValue(new Error(`Command failed: open ${action.url}`))
     await expect(executeAction(action, ops)).rejects.not.toThrow('example.com')
     await expect(executeAction({ ...action, url: 'file:///etc/hosts' }, ops)).rejects.toThrow()
+  })
+
+  it('copies a color and keeps it in the recent list', async () => {
+    const ops = fakeOps()
+
+    await executeAction({ type: 'copyColor', text: 'rgb(1 2 3)', hex: '#010203' }, ops)
+
+    expect(ops.copy).toHaveBeenCalledWith('rgb(1 2 3)')
+    expect(ops.rememberColor).toHaveBeenCalledWith('#010203')
   })
 
   it('asks an app to quit with its path as an argument', async () => {

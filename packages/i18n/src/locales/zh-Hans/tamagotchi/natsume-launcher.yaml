@@ -9,6 +9,7 @@ hints:
   processes: 回车退出 · ⌥⌘ 回车强制结束 · Esc 返回
   player: 回车执行 · Esc 返回
   tabs: 回车切过去或打开 · ⌘C 复制 · Esc 返回
+  color: 回车复制 · ⌘R 取色 · Esc 返回
 errors:
   shortcutFailed: 启动器快捷键没有注册成功。
   actionFailed: 启动器没有做成这件事。
@@ -36,6 +37,7 @@ kinds:
   process: 运行中
   clipboard: 剪贴板
   currency: 汇率
+  color: 颜色
   tab: 标签页
   bookmark: 书签
   history: 历史
@@ -65,6 +67,12 @@ player:
 tabs:
   reading: 正在读标签页…
   none: 没有读到打开着的标签页
+color:
+  pick: 在屏幕上取色
+  invalid: 不是色值，可以打 #9fb8a4 或 159 184 164
+  cancelled: 取色取消了
+  denied: 请在系统设置的“屏幕录制”里允许 NatsumeAIRI，再取一次
+  failed: 读不到屏幕画面
 commands:
   lock: 锁屏
   sleep: 睡眠
@@ -89,6 +97,7 @@ commands:
   mute: 静音 / 取消静音
   player: 播放器
   tabs: 标签页、书签、历史
+  color: 取色
 panes:
   bluetooth: 蓝牙
   wifi: Wi-Fi

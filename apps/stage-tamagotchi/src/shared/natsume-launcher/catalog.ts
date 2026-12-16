@@ -34,6 +34,7 @@ export const catalogCommands: CatalogCommand[] = [
   { id: 'procs', titleKey: 'tamagotchi.natsumeLauncher.commands.procs', aliases: 'k kill 结束进程 jieshu jincheng', fill: 'k ' },
   { id: 'clipboard', titleKey: 'tamagotchi.natsumeLauncher.commands.clipboard', aliases: 'c clipboard 剪贴板 jiantieban', fill: 'c ' },
   ...playerCommands.map(({ command, titleKey, aliases }) => ({ id: command, titleKey, aliases, player: command })),
+  { id: 'color', titleKey: 'tamagotchi.natsumeLauncher.commands.color', aliases: 'pick color 颜色 吸管 取色 quse', fill: 'color ' },
   { id: 'tabs', titleKey: 'tamagotchi.natsumeLauncher.commands.tabs', aliases: 't tabs bookmarks history 标签页 书签 历史 biaoqian shuqian lishi', fill: 't ' },
   { id: 'player', titleKey: 'tamagotchi.natsumeLauncher.commands.player', aliases: 'm player music 播放器 音乐 网易云音乐 控制 yl 音量 volume bofangqi', fill: 'm ' },
 ]

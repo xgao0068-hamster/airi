@@ -1,4 +1,5 @@
 import type { BrowserName, BrowserTab, Ranked, WebEntry } from './browser'
+import type { ColorNotice } from './color'
 import type { RateState } from './currency'
 import type { Match } from './match'
 import type { PlayerError, PlayerView } from './player'
@@ -9,15 +10,16 @@ import { differenceInDays } from 'date-fns'
 import { rankTabs, rankWeb, shortAddress } from './browser'
 import { calculate } from './calculator'
 import { catalogCommands, settingsPanes, settingsPaneScheme } from './catalog'
+import { colorFormats, parseColor, toHex } from './color'
 import { convertQuery, formatMoney, formatRate } from './currency'
 import { matchName, normalizeQuery } from './match'
 import { parseVolume, playerCommands } from './player'
 import { urlFromQuery, webSearchUrl } from './url'
 import { usageWeight } from './usage'
 
-export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'player' | 'tabs'
+export type LauncherMode = 'main' | 'files' | 'processes' | 'clipboard' | 'downloads' | 'player' | 'tabs' | 'color'
 
-export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'playing' | 'tab' | 'bookmark' | 'history' | 'status'
+export type LauncherRowKind = 'quick' | 'url' | 'calc' | 'app' | 'pane' | 'command' | 'shortcut' | 'web' | 'file' | 'folder' | 'process' | 'clipboard' | 'currency' | 'playing' | 'tab' | 'bookmark' | 'history' | 'color' | 'status'
 
 export interface LauncherRow {
   key: string
@@ -40,6 +42,8 @@ export interface LauncherRow {
   keepOpen?: boolean
   /** Browser of a tab, a bookmark, or a page of the history. */
   source?: string
+  /** A color square before the title. */
+  swatch?: string
 }
 
 export interface LauncherResultsInput {
@@ -59,6 +63,8 @@ export interface LauncherResultsInput {
   player?: { view?: PlayerView, pending: boolean, error?: PlayerError }
   /** Open tabs, bookmarks, and history. `pending` is the read of the tabs. */
   browser?: { tabs: BrowserTab[], entries: WebEntry[], denied: BrowserName[], pending: boolean }
+  /** Why the last pick gave no color. */
+  colorNotice?: ColorNotice
 }
 
 const PREFIXES: [RegExp, LauncherMode][] = [
@@ -68,6 +74,7 @@ const PREFIXES: [RegExp, LauncherMode][] = [
   [/^dl /i, 'downloads'],
   [/^m /i, 'player'],
   [/^t /i, 'tabs'],
+  [/^color /i, 'color'],
 ]
 
 const MAX_ROWS = 50
@@ -304,6 +311,40 @@ function tabRows(input: LauncherResultsInput, term: string): LauncherRow[] {
   return denied.length && !reading ? denied : [statusRow('status', input.translate(`tamagotchi.natsumeLauncher.${state}`))]
 }
 
+function colorRows(input: LauncherResultsInput, term: string): LauncherRow[] {
+  const rgb = parseColor(term)
+  if (rgb) {
+    const hex = toHex(rgb)
+    return colorFormats(rgb).map(({ label, value }) => ({
+      key: `color:${label}`,
+      kind: 'color',
+      title: value,
+      detail: label,
+      swatch: hex,
+      action: { type: 'copyColor', text: value, hex },
+      copy: value,
+    }))
+  }
+  if (term)
+    return [statusRow('status', input.translate('tamagotchi.natsumeLauncher.color.invalid'))]
+
+  const notice = input.colorNotice
+    ? [statusRow('color:notice', input.translate(`tamagotchi.natsumeLauncher.color.${input.colorNotice}`))]
+    : []
+  return [
+    ...notice,
+    { key: 'color:pick', kind: 'command', title: input.translate('tamagotchi.natsumeLauncher.color.pick'), action: { type: 'pickColor' } },
+    ...(input.index.colors ?? []).map(({ hex }): LauncherRow => ({
+      key: `color:${hex}`,
+      kind: 'color',
+      title: hex,
+      swatch: hex,
+      action: { type: 'copyColor', text: hex, hex },
+      copy: hex,
+    })),
+  ]
+}
+
 function mainRows(input: LauncherResultsInput): LauncherRow[] {
   const raw = input.query.trim()
   if (!raw)
@@ -442,6 +483,8 @@ export function buildRows(input: LauncherResultsInput): LauncherRow[] {
     return playerRows(input, term)
   if (mode === 'tabs')
     return tabRows(input, term)
+  if (mode === 'color')
+    return colorRows(input, term)
 
   const rows = mode === 'files'
     ? fileRows(input, term)

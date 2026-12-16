@@ -1,0 +1,137 @@
+import type { Display, NativeImage } from 'electron'
+
+import type { Point, Rgb } from '../../../../shared/natsume-launcher/color'
+import type { I18n } from '../../../libs/i18n'
+import type { ServerChannel } from '../../airi/channel-server'
+import type { ColorPickIO, ScreenFrame } from './color-picker'
+
+import { defineInvokeHandler } from '@moeru/eventa'
+import { millisecondsInMinute, millisecondsInSecond } from 'date-fns'
+import { BrowserWindow, desktopCapturer, screen, systemPreferences } from 'electron'
+import { isMacOS } from 'std-env'
+
+import {
+  electronNatsumeColorPickerDone,
+  electronNatsumeColorPickerFrame,
+  electronNatsumeColorPickerReady,
+} from '../../../../shared/eventa/natsume-color-picker'
+import { baseUrl, getPreloadPath, getRendererRoot, load, withHashRoute } from '../../../libs/electron/location'
+import { createWindowContext } from '../../../libs/electron/window-context'
+import { excludeWindowFromTaskbar } from '../../../windows/shared/app-icon'
+import { protectPrivilegedWindowNavigation, setupBaseWindowElectronInvokes } from '../../../windows/shared/window'
+
+interface DisplayFrame extends ScreenFrame {
+  display: Display
+  image: NativeImage
+}
+
+// The window covers the whole screen. These limits close it when the page does not answer.
+const LOAD_TIMEOUT_MS = 5 * millisecondsInSecond
+const PICK_TIMEOUT_MS = millisecondsInMinute
+
+async function capture(): Promise<DisplayFrame | undefined> {
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: {
+      width: Math.round(display.bounds.width * display.scaleFactor),
+      height: Math.round(display.bounds.height * display.scaleFactor),
+    },
+  })
+  const source = sources.find(item => item.display_id === String(display.id))
+  const image = source?.thumbnail
+  if (!image || image.isEmpty())
+    return
+  return {
+    display,
+    image,
+    pixel: ({ x, y }): Rgb => {
+      // The bitmap has the bytes in the order blue, green, red, alpha.
+      const [blue, green, red] = image.crop({ x, y, width: 1, height: 1 }).toBitmap()
+      return [red, green, blue]
+    },
+  }
+}
+
+async function select(params: { serverChannel: ServerChannel, i18n: I18n }, frame: DisplayFrame, signal: AbortSignal): Promise<Point | null> {
+  const window = new BrowserWindow({
+    ...frame.display.bounds,
+    title: 'Natsume Color Picker',
+    show: false,
+    frame: false,
+    hasShadow: false,
+    roundedCorners: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    enableLargerThanScreen: true,
+    ...(isMacOS ? { type: 'panel' } : {}),
+    webPreferences: { preload: getPreloadPath(), sandbox: false },
+  })
+
+  try {
+    excludeWindowFromTaskbar(window)
+    protectPrivilegedWindowNavigation(window)
+    // Above the menu bar, so that its colors can be picked too.
+    window.setAlwaysOnTop(true, 'screen-saver')
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+
+    const { context } = createWindowContext(window)
+    await setupBaseWindowElectronInvokes({ context, window, i18n: params.i18n, serverChannel: params.serverChannel })
+
+    return await new Promise<Point | null>((resolve, reject) => {
+      let timer = setTimeout(() => reject(new Error('The color picker window did not load')), LOAD_TIMEOUT_MS)
+      const finish = (at: Point | null) => {
+        clearTimeout(timer)
+        resolve(at)
+      }
+
+      signal.addEventListener('abort', () => finish(null), { once: true })
+      window.on('closed', () => finish(null))
+      // A page that hangs cannot keep Esc from the user.
+      window.webContents.on('before-input-event', (_event, input) => {
+        if (input.key === 'Escape')
+          finish(null)
+      })
+
+      defineInvokeHandler(context, electronNatsumeColorPickerFrame, () => {
+        const { width, height } = frame.image.getSize()
+        return { image: frame.image.toDataURL(), width, height }
+      })
+      defineInvokeHandler(context, electronNatsumeColorPickerReady, () => {
+        clearTimeout(timer)
+        timer = setTimeout(finish, PICK_TIMEOUT_MS, null)
+        window.setBounds(frame.display.bounds)
+        window.show()
+        window.focus()
+        // Another window that takes the focus means that the user left the pick.
+        window.once('blur', () => finish(null))
+      })
+      defineInvokeHandler(context, electronNatsumeColorPickerDone, payload => finish(payload?.at ?? null))
+
+      load(window, withHashRoute(baseUrl(getRendererRoot()), '/natsume-color-picker', {
+        query: { 'stage-runtime': 'minimal', 'synced-leader': 'false' },
+      })).catch((error) => {
+        clearTimeout(timer)
+        reject(error)
+      })
+    })
+  }
+  finally {
+    if (!window.isDestroyed())
+      window.destroy()
+  }
+}
+
+/** The screen and window boundary of the color picker. */
+export function colorPickIO(params: { serverChannel: ServerChannel, i18n: I18n }): ColorPickIO<DisplayFrame> {
+  return {
+    capture,
+    allowed: () => !isMacOS || systemPreferences.getMediaAccessStatus('screen') === 'granted',
+    select: (frame, signal) => select(params, frame, signal),
+  }
+}

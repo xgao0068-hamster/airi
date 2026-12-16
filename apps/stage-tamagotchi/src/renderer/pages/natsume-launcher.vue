@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BrowserName, BrowserTab, WebEntry } from '../../shared/natsume-launcher/browser'
+import type { ColorNotice } from '../../shared/natsume-launcher/color'
 import type { RateState } from '../../shared/natsume-launcher/currency'
 import type { PlayerCommand, PlayerError, PlayerView } from '../../shared/natsume-launcher/player'
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
@@ -80,6 +81,7 @@ const tabs = shallowRef<BrowserTab[]>([])
 const webEntries = shallowRef<WebEntry[]>([])
 const deniedBrowsers = shallowRef<BrowserName[]>([])
 const tabsPending = shallowRef(false)
+const colorNotice = shallowRef<ColorNotice>()
 
 let kept: { text: string, at: number } | undefined
 // The rates load once for each time the window opens, and only for an input with a conversion.
@@ -99,6 +101,8 @@ let measureMemory = false
 let measureFiles = false
 
 const parsed = computed(() => parseQuery(query.value))
+// The screens with keys of their own have a hint of their own.
+const hint = computed(() => ['processes', 'player', 'tabs', 'color'].includes(parsed.value.mode) ? parsed.value.mode : 'main')
 const rows = computed(() => buildRows({
   query: query.value,
   index: index.value,
@@ -111,6 +115,7 @@ const rows = computed(() => buildRows({
   rates: { state: rates.value, pending: ratesPending.value },
   player: { view: playerView.value, pending: playerPending.value, error: playerError.value },
   browser: { tabs: tabs.value, entries: webEntries.value, denied: deniedBrowsers.value, pending: tabsPending.value },
+  colorNotice: colorNotice.value,
 }))
 
 const { start: startDisarm, stop: stopDisarm } = useTimeoutFn(() => armed.value = undefined, 3 * millisecondsInSecond, { immediate: false })
@@ -298,7 +303,8 @@ context.value.on(electronNatsumeLauncherClosed, (event) => {
 context.value.on(electronNatsumeLauncherOpened, (event) => {
   const openId = event.body?.openId ?? 0
   now.value = Date.now()
-  const restored = restoredText(kept, now.value)
+  const restored = event.body?.query ?? restoredText(kept, now.value)
+  colorNotice.value = event.body?.colorNotice
   const unchanged = restored === query.value
   query.value = restored
   rowsQuery = undefined
@@ -396,6 +402,10 @@ function handleKeydown(event: KeyboardEvent) {
     if (text)
       void execute({ action: { type: 'copy', text }, requestedAt: Date.now() })
   }
+  else if (intent.type === 'pick-color') {
+    if (parsed.value.mode === 'color')
+      void execute({ action: { type: 'pickColor' }, requestedAt: Date.now() })
+  }
   else if (intent.type === 'close') {
     disarm()
     void close()
@@ -486,7 +496,8 @@ function segments(row: LauncherRow) {
           @mousedown.prevent
           @click="handleClick(row, $event)"
         >
-          <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' ? 'font-mono' : '']">
+          <span v-if="row.swatch" :class="['size-4 shrink-0 rounded', 'border border-neutral-500/40']" :style="{ backgroundColor: row.swatch }" />
+          <span :class="['min-w-0 flex-1 truncate', row.kind === 'calc' || row.kind === 'color' ? 'font-mono' : '']">
             <template v-if="armed === row.key">
               {{ t('tamagotchi.natsumeLauncher.confirmAgain', { title: row.title }) }}
             </template>
@@ -501,7 +512,7 @@ function segments(row: LauncherRow) {
         </div>
       </div>
       <div :class="['h-8 shrink-0 px-5', 'flex items-center', 'text-xs text-neutral-400 dark:text-neutral-500']">
-        {{ t(`tamagotchi.natsumeLauncher.hints.${parsed.mode === 'processes' || parsed.mode === 'player' || parsed.mode === 'tabs' ? parsed.mode : 'main'}`) }}
+        {{ t(`tamagotchi.natsumeLauncher.hints.${hint}`) }}
       </div>
     </div>
   </main>

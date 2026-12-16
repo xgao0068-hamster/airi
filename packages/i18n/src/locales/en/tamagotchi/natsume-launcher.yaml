@@ -9,6 +9,7 @@ hints:
   processes: Return to quit · Option Command Return to force quit · Esc to go back
   player: Return to run · Esc to go back
   tabs: Return to switch or open · Command C to copy · Esc to go back
+  color: Return to copy · Command R to pick · Esc to go back
 errors:
   shortcutFailed: The launcher shortcut did not register.
   actionFailed: The launcher action failed.
@@ -36,6 +37,7 @@ kinds:
   process: Running app
   clipboard: Clipboard
   currency: Currency
+  color: Color
   tab: Tab
   bookmark: Bookmark
   history: History
@@ -65,6 +67,12 @@ player:
 tabs:
   reading: Reading the tabs…
   none: No open tabs
+color:
+  pick: Pick a color on the screen
+  invalid: Not a color. Type #9fb8a4 or 159 184 164
+  cancelled: Color pick cancelled
+  denied: Allow NatsumeAIRI in System Settings, Screen Recording, then pick again
+  failed: The screen picture is not available
 commands:
   lock: Lock screen
   sleep: Sleep
@@ -89,6 +97,7 @@ commands:
   mute: Mute or unmute
   player: Player
   tabs: Tabs, bookmarks, and history
+  color: Pick a color
 panes:
   bluetooth: Bluetooth
   wifi: Wi-Fi

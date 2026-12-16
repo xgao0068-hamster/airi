@@ -20,6 +20,10 @@ export interface ExecuteOps {
   player: (command: PlayerCommand, volume?: number) => Promise<PlayerError | undefined>
   /** Resolves to the problem of the switch, if it has one. */
   switchTab: (target: TabTarget) => Promise<TabProblem | undefined>
+  /** Lets the user pick a color on the screen, and shows the launcher again with it. */
+  pickColor: () => Promise<void>
+  /** Keeps a color in the recent list. */
+  rememberColor: (hex: string) => void
 }
 
 /** A failed action with a message of its own. It holds no address and no title, so it can go to the log. */
@@ -115,6 +119,13 @@ export async function executeAction(action: LauncherAction, ops: ExecuteOps): Pr
         await quitApp(ops, action.path)
       return
     }
+    case 'pickColor':
+      await ops.pickColor()
+      return
+    case 'copyColor':
+      ops.copy(action.text)
+      ops.rememberColor(action.hex)
+      return
     case 'openInBrowser': {
       if (!['http:', 'https:'].includes(new URL(action.url).protocol))
         throw new Error('The URL protocol is not allowed')

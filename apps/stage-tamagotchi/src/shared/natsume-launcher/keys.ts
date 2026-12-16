@@ -8,6 +8,8 @@ export type KeyIntent
     /** Command and a digit: the nth row that is on screen, from 0. */
     | { type: 'pick', offset: number }
     | { type: 'copy' }
+    /** Command and R: pick a color on the screen. */
+    | { type: 'pick-color' }
     | { type: 'escape' }
     | { type: 'close' }
     | { type: 'ignore' }
@@ -39,6 +41,9 @@ export function keyIntent(event: KeyInput): KeyIntent | null {
     return event.repeat ? { type: 'ignore' } : { type: 'pick', offset: Number(event.key) - 1 }
   if (event.metaKey && event.key.toLowerCase() === 'c')
     return { type: 'copy' }
+  // The page takes this key on every screen, so that it never reloads the window.
+  if (event.metaKey && event.key.toLowerCase() === 'r')
+    return event.repeat ? { type: 'ignore' } : { type: 'pick-color' }
   // The panel does not make this app active, so an unhandled quit or close key could reach another app.
   if (event.metaKey && ['q', 'w'].includes(event.key.toLowerCase()))
     return { type: 'close' }

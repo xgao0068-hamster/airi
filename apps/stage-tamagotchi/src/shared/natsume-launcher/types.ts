@@ -1,6 +1,8 @@
 import type { InferOutput } from 'valibot'
 
-import { array, boolean, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, picklist, pipe, string, variant } from 'valibot'
+import type { RecentColor } from './color'
+
+import { array, boolean, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, picklist, pipe, regex, string, variant } from 'valibot'
 
 import { browserNameSchema } from './browser'
 import { playerCommandSchema } from './player'
@@ -81,6 +83,8 @@ export const launcherActionSchema = variant('type', [
   object({ type: literal('copy'), text: pipe(string(), maxLength(100_000)) }),
   object({ type: literal('copyClipboard'), id: text }),
   object({ type: literal('quitProcess'), pid: pipe(number(), integer()), path: text, force: boolean() }),
+  object({ type: literal('pickColor') }),
+  object({ type: literal('copyColor'), text, hex: pipe(string(), regex(/^#[0-9A-F]{6}$/)) }),
   object({ type: literal('openInBrowser'), url: text, browser: browserNameSchema }),
   // A tab address can be longer than the limit of the other fields, for example a `data:` page.
   object({ type: literal('switchTab'), browser: browserNameSchema, windowId: text, index: pipe(number(), integer(), minValue(1)), tabId: optional(string()), url: string() }),
@@ -108,6 +112,8 @@ export interface LauncherIndex {
   shortcuts: string[]
   /** Currencies that an amount without a target converts to. */
   currencyTargets?: string[]
+  /** Picked and copied colors, the newest first. */
+  colors?: RecentColor[]
 }
 
 /** Why the launcher window closed. Only `escape` and `shortcut` give the focus back. */

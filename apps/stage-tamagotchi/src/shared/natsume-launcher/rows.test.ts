@@ -137,6 +137,21 @@ describe('launcher results', () => {
     expect(rows('t ', { browser: { tabs: [], entries: [], ...state } })).toMatchObject([{ kind: 'status', title }])
   })
 
+  it('offers a pick and the recent colors, and writes a typed color in four ways', () => {
+    const index = { apps: [], usage: {}, quickCommands: [], shortcuts: [], colors: [{ hex: '#9FB8A4', at: 1 }] }
+
+    expect(rows('color ', { index }).map(row => row.action?.type)).toEqual(['pickColor', 'copyColor'])
+    expect(rows('color #9fb8a4').map(row => row.detail)).toEqual(['HEX', 'RGB', 'OKLCH', 'SWIFT'])
+    expect(rows('color sea')).toMatchObject([{ kind: 'status', title: 'tamagotchi.natsumeLauncher.color.invalid' }])
+  })
+
+  it.each(['cancelled', 'denied', 'failed'] as const)('tells that a pick was %s and can pick again', (colorNotice) => {
+    const [notice, pick] = rows('color ', { colorNotice })
+
+    expect(notice).toEqual({ key: 'color:notice', kind: 'status', title: `tamagotchi.natsumeLauncher.color.${colorNotice}` })
+    expect(pick.action).toEqual({ type: 'pickColor' })
+  })
+
   it('does not search the clipboard from the main list', () => {
     const clipboard = [{ id: '1', text: 'secret words', files: [] }]
 

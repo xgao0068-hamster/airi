@@ -1,5 +1,6 @@
 import type { FSWatcher } from 'node:fs'
 
+import type { ColorNotice } from '../../../../shared/natsume-launcher/color'
 import type { LauncherHideReason, LauncherIndex, LauncherUsage } from '../../../../shared/natsume-launcher/types'
 import type { I18n } from '../../../libs/i18n'
 import type { SpotlightWindowManager } from '../../../windows/spotlight'
@@ -45,6 +46,7 @@ import {
   electronNatsumeLauncherWeb,
 } from '../../../../shared/eventa/natsume-launcher'
 import { browserNameSchema } from '../../../../shared/natsume-launcher/browser'
+import { addRecentColor } from '../../../../shared/natsume-launcher/color'
 import { playerTargetSchema } from '../../../../shared/natsume-launcher/player'
 import { launcherActionSchema } from '../../../../shared/natsume-launcher/types'
 import { bumpUsage } from '../../../../shared/natsume-launcher/usage'
@@ -55,6 +57,8 @@ import { createConfig } from '../../../libs/electron/persistence'
 import { createAppScanner } from './apps'
 import { createBrowserSource } from './browser'
 import { parseClipboardHistory } from './clipboard'
+import { createColorPicker } from './color-picker'
+import { colorPickIO } from './color-window'
 import { createLauncherConfig } from './config'
 import { executeAction, LauncherActionError } from './execute'
 import { createFileSearch } from './files'
@@ -73,6 +77,9 @@ const DOWNLOAD_LIMIT = 50
 const usageSchema = record(string(), object({ count: number(), at: number() }))
 const playerSchema = object({ last: optional(playerTargetSchema) })
 const browserSchema = object({ granted: array(browserNameSchema) })
+const colorsSchema = array(object({ hex: string(), at: number() }))
+// The launcher window must leave the screen before the picture of the screen is taken.
+const HIDE_BEFORE_PICK_MS = 150
 
 type Runtime = Awaited<ReturnType<typeof createLauncherWindow>> & { ready: Promise<void> }
 
@@ -132,6 +139,13 @@ export function setupNatsumeLauncher(params: {
     grant: granted => browserMemory.update({ granted }),
     now: Date.now,
   })
+  const colors = createConfig('natsume-launcher', 'colors.json', colorsSchema, { default: [] })
+  colors.setup()
+  index.colors = colors.get() ?? []
+  const colorPicker = createColorPicker(colorPickIO(params))
+  let picking = false
+  // What the next open shows instead of the earlier text.
+  let nextOpen: { query: string, colorNotice?: ColorNotice } | undefined
 
   let runtime: Promise<Runtime> | undefined
   let watchers: FSWatcher[] = []
@@ -191,7 +205,8 @@ export function setupNatsumeLauncher(params: {
     current.window.setBounds(launcherBounds())
     if (focusWindow(current.window))
       current.window.webContents.focus()
-    current.context.emit(electronNatsumeLauncherOpened, { openId })
+    current.context.emit(electronNatsumeLauncherOpened, { openId, ...nextOpen })
+    nextOpen = undefined
     background(refreshShortcuts())
   }
 
@@ -208,7 +223,11 @@ export function setupNatsumeLauncher(params: {
   const shortcut = new LauncherShortcut(globalShortcut, {
     spotlight: () => params.spotlightWindow.getShortcutAccelerator(),
     isMacOS,
-    onPress: () => focus.toggle(),
+    // The color picker covers the screen, so a launcher on top of it would be part of the pick.
+    onPress: () => {
+      if (!picking)
+        focus.toggle()
+    },
   })
 
   const clipboardEntries = async () => parseClipboardHistory(await readText(
@@ -221,6 +240,36 @@ export function setupNatsumeLauncher(params: {
     if (awake !== undefined)
       powerSaveBlocker.stop(awake)
     awake = on ? powerSaveBlocker.start('prevent-display-sleep') : undefined
+  }
+
+  function rememberColor(hex: string) {
+    index.colors = addRecentColor(index.colors ?? [], hex, Date.now())
+    colors.update(index.colors)
+    background(publish())
+  }
+
+  async function pickColor() {
+    if (picking)
+      return
+    picking = true
+    try {
+      await sleep(HIDE_BEFORE_PICK_MS)
+      const result = await colorPicker.pick()
+      // The launcher can be off by now.
+      if (!runtime)
+        return
+      if (result.state === 'picked') {
+        rememberColor(result.hex)
+        nextOpen = { query: `color ${result.hex}` }
+      }
+      else {
+        nextOpen = { query: 'color ', colorNotice: result.state }
+      }
+      focus.show()
+    }
+    finally {
+      picking = false
+    }
   }
 
   const executeOps: ExecuteOps = {
@@ -240,6 +289,8 @@ export function setupNatsumeLauncher(params: {
     keepAwake,
     player: player.control,
     switchTab: browser.switchTab,
+    pickColor,
+    rememberColor,
   }
 
   async function createRuntime(): Promise<Runtime> {
@@ -329,6 +380,7 @@ export function setupNatsumeLauncher(params: {
   function stop() {
     focus.hide('blur')
     fileSearch.cancel()
+    colorPicker.cancel()
     watchers.forEach(watcher => watcher.close())
     watchers = []
     keepAwake(false)

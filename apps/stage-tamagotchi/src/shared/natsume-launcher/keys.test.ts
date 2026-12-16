@@ -21,6 +21,11 @@ describe('launcher keys', () => {
     expect(press(key, { metaKey: true })).toEqual({ type: 'close' })
   })
 
+  it('takes Command R, so that it never reloads the window', () => {
+    expect(press('r', { metaKey: true })).toEqual({ type: 'pick-color' })
+    expect(press('r', { metaKey: true, repeat: true })).toEqual({ type: 'ignore' })
+  })
+
   it('leaves every key to the input method while it composes', () => {
     expect(press('Enter', { isComposing: true })).toBeNull()
   })
