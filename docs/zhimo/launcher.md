@@ -84,6 +84,8 @@ Lock screen and Hide other apps need Accessibility.
 ## Currency
 
 - `100 usd`, `100 usd to cny`, and `100 美元换人民币` show a result. Return copies the number.
+- An unknown code gets a message only when the other side is a known currency. `3 min` shows no row.
+- A result that arrives late takes the selection, unless you moved it with a key or the mouse.
 - Rates come from the European Central Bank through frankfurter.dev. open.er-api.com adds other currencies.
 - The app fetches the table when the cached one is 20 hours old. The request holds no amount.
 - Without a network, the row shows the cached rate and says so. With no table, it says that there are no rates.

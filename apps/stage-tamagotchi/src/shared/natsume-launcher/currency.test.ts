@@ -44,8 +44,18 @@ describe('launcher currency', () => {
     expect(convertQuery('10 cny', table, ['CNY'])).toBeNull()
   })
 
-  it.each(['100 xyz', '100 usd to xyz'])('names the unknown currency of %s', (query) => {
+  it.each(['100 usd to xyz', '100 xyz to cny'])('names the unknown currency of %s', (query) => {
     expect(convertQuery(query, table, ['CNY'])).toEqual({ state: 'unknown', code: 'XYZ' })
+  })
+
+  // https://linear.app/issue/PRO-856
+  // ROOT CAUSE:
+  //
+  // Any number with a word of three letters has the form of a conversion. With a rate table, the
+  // word that the table lacked was reported as an unknown currency.
+  // We fixed this by reporting it only when the other side is a known currency.
+  it.each(['3 min', '2 pdf', '100 xyz', 'xyz 100', '100 xyz to min'])('gives nothing for %s with a rate table (PRO-856)', (query) => {
+    expect(convertQuery(query, table, ['CNY'])).toBeNull()
   })
 
   it('tells that there are no rates, only for a known currency word', () => {

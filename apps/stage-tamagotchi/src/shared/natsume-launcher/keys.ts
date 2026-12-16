@@ -68,6 +68,7 @@ export function clickIntent(event: { detail: number, metaKey: boolean }): 'defau
 /** The part of a row that decides if it can be selected. */
 interface SelectableRow {
   key: string
+  kind?: string
   action?: unknown
   fill?: string
 }
@@ -98,6 +99,17 @@ export function keptSelection(rows: SelectableRow[], key: string | undefined, fa
     return at
   const bounded = Math.max(0, Math.min(fallback, rows.length - 1))
   return selectable(rows[bounded]) ? bounded : firstSelectable(rows)
+}
+
+/**
+ * The selection after new rows for the same input. Conversions that arrive late take it, as they
+ * would be first with a cached rate table. Other late rows, and a selection that the user moved, stay.
+ */
+export function lateSelection(previous: SelectableRow[], next: SelectableRow[], selected: number, moved: boolean): number {
+  const converted = (rows: SelectableRow[]) => rows.some(row => row.kind === 'currency')
+  if (!moved && !converted(previous) && converted(next))
+    return firstSelectable(next)
+  return keptSelection(next, previous[selected]?.key, selected)
 }
 
 /** Esc goes back one step: leave a list, then clear the text, then close. */

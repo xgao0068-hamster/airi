@@ -1,7 +1,9 @@
 import type { ExecuteOps } from './execute'
 
+import { safeParse } from 'valibot'
 import { describe, expect, it, vi } from 'vitest'
 
+import { launcherActionSchema } from '../../../../shared/natsume-launcher/types'
 import { executeAction } from './execute'
 
 function fakeOps() {
@@ -40,6 +42,18 @@ describe('launcher actions', () => {
     ops.run.mockRejectedValue(new Error(`Command failed: open ${action.url}`))
     await expect(executeAction(action, ops)).rejects.not.toThrow('example.com')
     await expect(executeAction({ ...action, url: 'file:///etc/hosts' }, ops)).rejects.toThrow()
+  })
+
+  // https://linear.app/issue/PRO-856
+  // ROOT CAUSE:
+  //
+  // The address had the limit of 4096 characters of the other fields, so Return on a longer page of
+  // the history did nothing.
+  // We fixed this by taking the limit off the address.
+  it('accepts a long address of a page (PRO-856)', () => {
+    const url = `https://example.com/${'a'.repeat(5000)}`
+
+    expect(safeParse(launcherActionSchema, { type: 'openInBrowser', url, browser: 'Dia' }).success).toBe(true)
   })
 
   it('copies a color and keeps it in the recent list', async () => {

@@ -34,7 +34,7 @@ import {
   electronNatsumeLauncherWeb,
 } from '../../shared/eventa/natsume-launcher'
 import { parseConversion } from '../../shared/natsume-launcher/currency'
-import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, moveSelection, restoredText } from '../../shared/natsume-launcher/keys'
+import { clickIntent, escapeStep, firstSelectable, keyIntent, lateSelection, moveSelection, restoredText } from '../../shared/natsume-launcher/keys'
 import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
 
 const ROW_HEIGHT = 40
@@ -93,6 +93,8 @@ let webVersion = 0
 let openCount = 0
 // The input that the rows belong to. New rows for the same input keep the selection.
 let rowsQuery: string | undefined
+// Whether the user moved the selection for this input.
+let moved = false
 let searchSeq = 0
 let pointer: { x: number, y: number } | undefined
 // One sample of each kind for each time the window opens.
@@ -267,10 +269,11 @@ watch(query, () => {
 watch(rows, (next, previous) => {
   if (rowsQuery !== query.value) {
     rowsQuery = query.value
+    moved = false
     selected.value = firstSelectable(next)
     return
   }
-  selected.value = keptSelection(next, previous[selected.value]?.key, selected.value)
+  selected.value = lateSelection(previous, next, selected.value, moved)
 })
 
 watch(selected, () => void nextTick(() => listRef.value?.children[selected.value]?.scrollIntoView({ block: 'nearest' })))
@@ -386,6 +389,7 @@ function handleKeydown(event: KeyboardEvent) {
   event.preventDefault()
 
   if (intent.type === 'move') {
+    moved = true
     selected.value = moveSelection(rows.value, selected.value, intent.delta)
     disarm()
   }
@@ -423,10 +427,12 @@ function handleKeydown(event: KeyboardEvent) {
 
 // The window can appear below a pointer that does not move, so the first event only records the place.
 function handlePointer(event: MouseEvent, position: number) {
-  const moved = pointer && (pointer.x !== event.screenX || pointer.y !== event.screenY)
+  const travelled = pointer && (pointer.x !== event.screenX || pointer.y !== event.screenY)
   pointer = { x: event.screenX, y: event.screenY }
-  if (moved)
+  if (travelled) {
+    moved = true
     selected.value = position
+  }
 }
 
 function segments(row: LauncherRow) {

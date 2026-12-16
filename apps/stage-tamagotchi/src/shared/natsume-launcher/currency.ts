@@ -138,9 +138,11 @@ export function convertQuery(query: string, table: RateTable | null, targets: st
     return parsed.named ? { state: 'unavailable' } : null
 
   const known = (code: string) => table.sources.some(source => rateOf(source, code) !== undefined)
-  const unknown = [parsed.from, parsed.to].find(code => code !== undefined && !known(code))
+  const codes = parsed.to ? [parsed.from, parsed.to] : [parsed.from]
+  const unknown = codes.find(code => !known(code))
+  // Without a known currency on the other side, the word is no currency, as in `3 min`.
   if (unknown)
-    return { state: 'unknown', code: unknown }
+    return codes.some(known) ? { state: 'unknown', code: unknown } : null
 
   const conversions = (parsed.to ? [parsed.to] : targets)
     .filter(to => to !== parsed.from)

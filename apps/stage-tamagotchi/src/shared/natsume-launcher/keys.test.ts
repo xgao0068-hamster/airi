@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, moveSelection, restoredText } from './keys'
+import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, lateSelection, moveSelection, restoredText } from './keys'
 
 function press(key: string, patch: Partial<Parameters<typeof keyIntent>[0]> = {}) {
   return keyIntent({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, repeat: false, ...patch })
@@ -61,6 +61,23 @@ describe('launcher keys', () => {
     expect(keptSelection(rows, 'web', 1)).toBe(2)
     expect(keptSelection(rows, 'gone', 1)).toBe(1)
     expect(keptSelection([{ key: 'status' }, { key: 'a', action: {} }], 'gone', 0)).toBe(1)
+  })
+
+  // https://linear.app/issue/PRO-856
+  // ROOT CAUSE:
+  //
+  // The rate table is read after the input, so the web search was the only row to select. The
+  // selection stayed on it, and Return opened the web when the conversions were there.
+  // We fixed this by giving late conversions the selection until the user moves it.
+  it('selects a conversion that arrives late, unless the user moved (PRO-856)', () => {
+    const before = [{ key: 'currency:status', kind: 'status' }, { key: 'web', kind: 'web', action: {} }]
+    const after = [{ key: 'currency:CNY', kind: 'currency', action: {} }, { key: 'web', kind: 'web', action: {} }]
+
+    expect(lateSelection(before, after, 1, false)).toBe(0)
+    expect(lateSelection(before, after, 1, true)).toBe(1)
+    // A newer table changes the values only, and tabs never take the selection.
+    expect(lateSelection(after, after, 1, false)).toBe(1)
+    expect(lateSelection(before, [{ key: 'tab', kind: 'tab', action: {} }, ...before], 1, false)).toBe(2)
   })
 
   // https://linear.app/issue/PRO-856
