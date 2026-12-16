@@ -155,6 +155,11 @@ it('那条路出错：带「关掉桥接」按钮，点了只发 airiOff；别�
     error: { title: '连不上 NatsumeAIRI。', why: '打开它再回车重试。', button: '关掉桥接' } }));
   has(P.view.innerHTML, '>关掉桥接</button>');
   has(P.ftw.innerHTML, '重试');
+  P.ask.render(S({ phase: 'done', turns: [{ q: '问', text: '答' }], by: 'NATSUMEAIRI', time: '1.2s' }));
+  has(P.ftw.innerHTML, 'NATSUMEAIRI'); has(P.ftw.innerHTML, '1.2s');
+  ok(!P.ftw.innerHTML.includes('DEEPSEEK'), '页脚不写错来源');
+  P.ask.render(S({ phase: 'error', app: 'NatsumeAIRI', turns: [{ q: '问', text: '' }],
+    error: { title: '连不上 NatsumeAIRI。', why: '打开它再回车重试。', button: '关掉桥接' } }));
   P.click('airiOff');
   same(P.posted.filter((m) => m.type === 'airiOff'), [{ type: 'airiOff' }]);
   P.ask.render(S({ phase: 'error', turns: [{ q: '问', text: '' }], error: { title: '连不上 DeepSeek。', why: '看看网络' } }));

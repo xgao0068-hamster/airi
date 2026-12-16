@@ -157,7 +157,7 @@ body{font:var(--zm-weight-regular) var(--zm-size-body)/var(--zm-line-body) var(-
   }
 
   function footer(s) {
-    return `<div class="ft"><span class="src">${s.src ? esc(s.src) : 'DEEPSEEK'}<span class="t">${s.src ? '' : esc(s.time || '')}</span></span>`
+    return `<div class="ft"><span class="src">${s.src ? esc(s.src) : esc(s.by || 'DEEPSEEK')}<span class="t">${s.src ? '' : esc(s.time || '')}</span></span>`
       + `<span class="hk">${keys(s).map(([k, v]) => `<em><b>${esc(k)}</b>${esc(v)}</em>`).join('')}</span></div>`;
   }
 

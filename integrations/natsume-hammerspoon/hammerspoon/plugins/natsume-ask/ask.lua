@@ -465,6 +465,7 @@ local function view(c)
   local cur = c.turns[#c.turns]
   local s = {
     phase = c.phase, mode = cur.mode or c.mode or "", app = c.backend == "airi" and "NatsumeAIRI" or c.ctx.app, editable = c.ctx.editable,
+    by = c.backend == "airi" and "NATSUMEAIRI" or nil,   -- 页脚写谁答的（不给就是 DEEPSEEK）
     time = c.phase == "confirm" and "" or c.t1 and string.format("%.1fs", c.t1 - c.t0) or (c.t0 and string.format("%.1fs", now() - c.t0) or ""),
     wide = c.wide, ocrOpen = c.ocrOpen, error = c.error, turns = {}, src = c.src, items = c.items, empty = c.empty,
     draft = c.draft or "", draftSeq = c.draftSeq or 0,   -- 输入行里放什么（draftSeq 变了页面才换，不冲掉你正在改的）
@@ -860,7 +861,7 @@ local function markdown(c)
   local o = { "# " .. (first ~= "" and first or "问大模型"), "" }
   o[#o + 1] = "- 时间：" .. os.date("%Y-%m-%d %H:%M", c.savedAt or os.time())
   o[#o + 1] = "- 应用：" .. c.ctx.app .. ((c.ctx.title or "") ~= "" and ("（" .. c.ctx.title .. "）") or "")
-  o[#o + 1] = "- 模型：DeepSeek " .. A.config.model
+  o[#o + 1] = "- 模型：" .. (c.backend == "airi" and "NatsumeAIRI" or "DeepSeek " .. A.config.model)
   local function quote(title, text)
     o[#o + 1] = ""; o[#o + 1] = "## " .. title; o[#o + 1] = ""
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do o[#o + 1] = "> " .. line end

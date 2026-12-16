@@ -879,6 +879,7 @@ it("右 ⌘ 的自由提问：只发问句，回答整条进卡、只出一次�
   asks[1].reply("带一把吧。")
   local v = A.view()
   eq(v.phase, "done"); eq(v.turns[1].text, "带一把吧。"); eq(v.enter, "复制")
+  eq(v.by, "NATSUMEAIRI"); has(A.markdown(), "- 模型：NatsumeAIRI")
   eq(#said, before, "不说「好了」")
 end)
 
