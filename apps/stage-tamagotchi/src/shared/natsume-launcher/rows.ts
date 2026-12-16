@@ -97,8 +97,9 @@ export function parseQuery(query: string): { mode: LauncherMode, term: string } 
 export const baseName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
 /** A quick command for a system command keeps the second press of that command. */
-const needsConfirm = (action: LauncherAction) =>
-  action.type === 'system' && catalogCommands.some(command => command.confirm && command.system === action.command)
+function needsConfirm(action: LauncherAction) {
+  return action.type === 'system' && catalogCommands.some(command => command.confirm && command.system === action.command)
+}
 
 const better = (a: Match | null, b: Match | null) => !b || (a && a.tier * 1000 + a.bonus >= b.tier * 1000 + b.bonus) ? a : b
 
@@ -190,12 +191,14 @@ function currencyRows(input: LauncherResultsInput, query: string): LauncherRow[]
   })
 }
 
-const volumeRow = (input: LauncherResultsInput, volume: number): LauncherRow => ({
-  key: 'player:volume',
-  kind: 'command',
-  title: input.translate('tamagotchi.natsumeLauncher.player.setVolume', { value: String(volume) }),
-  action: { type: 'player', command: 'volume', volume },
-})
+function volumeRow(input: LauncherResultsInput, volume: number): LauncherRow {
+  return {
+    key: 'player:volume',
+    kind: 'command',
+    title: input.translate('tamagotchi.natsumeLauncher.player.setVolume', { value: String(volume) }),
+    action: { type: 'player', command: 'volume', volume },
+  }
+}
 
 /** The first row of the player screen: what plays. */
 function playingRow(input: LauncherResultsInput): LauncherRow {

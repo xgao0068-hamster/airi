@@ -136,7 +136,7 @@ export function rankWeb(entries: WebEntry[], query: string, open: Set<string>, n
     return []
   return prepare(entries)
     .flatMap(({ entry, address, haystack }) => {
-      if (open.has(entry.url) || !(mayMatch(haystack[0], query) || haystack[1].includes(query)))
+      if (open.has(entry.url) || (!mayMatch(haystack[0], query) && !haystack[1].includes(query)))
         return []
       const found = rank(entry, entry.title, address, query)
       return found ? [{ ...found, score: found.score + weight(entry, now) }] : []

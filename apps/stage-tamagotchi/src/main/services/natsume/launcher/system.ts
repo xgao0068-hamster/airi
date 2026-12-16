@@ -26,11 +26,13 @@ const SCRIPT_TIMEOUT_MS = 10 * millisecondsInSecond
 // A music app that hangs keeps its Apple event open.
 const NOW_PLAYING_TIMEOUT_MS = 3 * millisecondsInSecond
 
-export const nowPlaying = (signal: AbortSignal) =>
-  run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', nowPlayingScript], { signal, timeout: NOW_PLAYING_TIMEOUT_MS })
+export function nowPlaying(signal: AbortSignal) {
+  return run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', nowPlayingScript], { signal, timeout: NOW_PLAYING_TIMEOUT_MS })
+}
 
-export const appleScript = (script: string, args: string[] = []) =>
-  run('/usr/bin/osascript', ['-e', script, ...args], { timeout: SCRIPT_TIMEOUT_MS })
+export function appleScript(script: string, args: string[] = []) {
+  return run('/usr/bin/osascript', ['-e', script, ...args], { timeout: SCRIPT_TIMEOUT_MS })
+}
 
 // A media key is a system defined event (type 14, subtype 8) with the key and its up or down state in data1.
 const MEDIA_KEY_SCRIPT = `
@@ -55,8 +57,9 @@ export async function openBundle(bundleId: string): Promise<void> {
 // The first read of a browser waits for the answer to the macOS prompt.
 const TABS_TIMEOUT_MS = 2 * millisecondsInMinute
 
-export const readTabs = (browsers: BrowserName[], signal: AbortSignal) =>
-  run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', tabsScript, 'report', ...browsers], { signal, timeout: TABS_TIMEOUT_MS })
+export function readTabs(browsers: BrowserName[], signal: AbortSignal) {
+  return run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', tabsScript, 'report', ...browsers], { signal, timeout: TABS_TIMEOUT_MS })
+}
 
 const DIA_PROFILES = join(homedir(), 'Library/Application Support/Dia/User Data')
 

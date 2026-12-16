@@ -69,7 +69,7 @@ tabs:
   none: No open tabs
 color:
   pick: Pick a color on the screen
-  invalid: Not a color. Type #9fb8a4 or 159 184 164
+  invalid: 'Not a color. Type #9fb8a4 or 159 184 164'
   cancelled: Color pick cancelled
   denied: Allow NatsumeAIRI in System Settings, Screen Recording, then pick again
   failed: The screen picture is not available

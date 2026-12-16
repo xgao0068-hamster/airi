@@ -7,10 +7,12 @@ import { createRates } from './rates'
 
 const NOW = 1_800_000_000_000
 
-const cache = (fetchedAt: number) => JSON.stringify({
-  fetchedAt,
-  sources: [{ name: 'ECB', date: '2026-01-05', base: 'EUR', rates: { USD: 2 } }],
-})
+function cache(fetchedAt: number) {
+  return JSON.stringify({
+    fetchedAt,
+    sources: [{ name: 'ECB', date: '2026-01-05', base: 'EUR', rates: { USD: 2 } }],
+  })
+}
 
 function fakeIO(patch: Partial<RatesIO> = {}) {
   return {
@@ -24,7 +26,7 @@ function fakeIO(patch: Partial<RatesIO> = {}) {
   }
 }
 
-const offline = async () => {
+async function offline() {
   throw new Error('offline')
 }
 

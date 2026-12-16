@@ -69,7 +69,7 @@ describe('launcher keys', () => {
   // `millisecondsInSecond` came from the root of date-fns, which has no constants. The import was
   // `undefined`, so the time limit was `NaN` and no text came back.
   // We fixed this by importing the constants from `date-fns/constants`.
-  it('PRO-856 restores the text for 30 seconds', () => {
+  it('restores the text for 30 seconds (PRO-856)', () => {
     expect(restoredText({ text: 'abc', at: 0 }, 30_000)).toBe('abc')
     expect(restoredText({ text: 'abc', at: 0 }, 30_001)).toBe('')
   })

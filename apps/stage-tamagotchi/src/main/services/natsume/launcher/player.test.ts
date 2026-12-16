@@ -4,13 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createPlayer, playerStateFrom } from './player'
 
-const report = (patch: Record<string, unknown> = {}) => JSON.stringify({
-  mr: null,
-  music: { running: false },
-  audio: { netease: false, procs: [] },
-  netease: { running: false },
-  ...patch,
-})
+function report(patch: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    mr: null,
+    music: { running: false },
+    audio: { netease: false, procs: [] },
+    netease: { running: false },
+    ...patch,
+  })
+}
 
 const musicPlaying = report({ music: { running: true, state: 'playing', title: 'Song' } })
 const neteaseOpen = report({ netease: { running: true } })
@@ -36,7 +38,7 @@ function fakeIO(output: string, patch: Partial<PlayerIO> = {}) {
   }
 }
 
-const denied = async () => {
+async function denied(): Promise<never> {
   throw new Error('Not authorized to send Apple events. (-1743)')
 }
 

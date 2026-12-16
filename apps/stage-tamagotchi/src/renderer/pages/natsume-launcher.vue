@@ -238,7 +238,7 @@ async function loadWeb() {
 // that answered before, so it shows no macOS prompt. The tab screen reads all of them.
 function loadBrowser() {
   const { mode, term } = parsed.value
-  if (mode !== 'tabs' && !(mode === 'main' && term))
+  if (mode !== 'tabs' && (mode !== 'main' || !term))
     return
   if (!webAsked) {
     webAsked = true

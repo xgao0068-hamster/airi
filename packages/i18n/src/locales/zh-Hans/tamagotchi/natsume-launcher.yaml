@@ -69,7 +69,7 @@ tabs:
   none: 没有读到打开着的标签页
 color:
   pick: 在屏幕上取色
-  invalid: 不是色值，可以打 #9fb8a4 或 159 184 164
+  invalid: '不是色值，可以打 #9fb8a4 或 159 184 164'
   cancelled: 取色取消了
   denied: 请在系统设置的“屏幕录制”里允许 NatsumeAIRI，再取一次
   failed: 读不到屏幕画面

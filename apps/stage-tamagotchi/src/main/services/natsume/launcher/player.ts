@@ -56,13 +56,15 @@ const NETEASE_MENU: Record<Verb, [string, string][]> = {
   previous: [['Controls', 'Previous'], ['控制', '上一首']],
 }
 
-const menuScript = (statement: string) => [
-  'on run argv',
-  '  tell application "System Events" to tell (first process whose bundle identifier is "com.netease.163music")',
-  `    ${statement} menu item (item 2 of argv) of menu 1 of menu bar item (item 1 of argv) of menu bar 1`,
-  '  end tell',
-  'end run',
-].join('\n')
+function menuScript(statement: string) {
+  return [
+    'on run argv',
+    '  tell application "System Events" to tell (first process whose bundle identifier is "com.netease.163music")',
+    `    ${statement} menu item (item 2 of argv) of menu 1 of menu bar item (item 1 of argv) of menu bar 1`,
+    '  end tell',
+    'end run',
+  ].join('\n')
+}
 
 const VOLUME_STEP = 10
 const LAUNCH_TICK_MS = 500
