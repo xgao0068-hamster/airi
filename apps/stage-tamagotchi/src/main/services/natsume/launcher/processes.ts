@@ -13,9 +13,9 @@ const APP_EXECUTABLE = /^((?:\/System|\/Users\/[^/]+)?\/Applications\/(?:(?!\.ap
 export function parseProcesses(output: string, selfPid: number): ProcessEntry[] {
   const rows = output.split('\n').flatMap((line) => {
     // Some locales write the decimal point of `pcpu` as a comma.
-    const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+(?:[.,]\d+)?)\s+(.+?)\s*$/.exec(line)
+    const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+(?:[.,]\d+)?)\s+(\S.*)$/.exec(line)
     return found
-      ? [{ pid: Number(found[1]), parent: Number(found[2]), memory: Number(found[3]) * 1024, cpu: Number(found[4].replace(',', '.')), command: found[5] }]
+      ? [{ pid: Number(found[1]), parent: Number(found[2]), memory: Number(found[3]) * 1024, cpu: Number(found[4].replace(',', '.')), command: found[5].trimEnd() }]
       : []
   })
   const children = groupBy(rows, row => row.parent)

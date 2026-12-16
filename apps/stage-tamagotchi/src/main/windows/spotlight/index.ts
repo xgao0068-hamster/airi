@@ -139,6 +139,9 @@ export function setupSpotlightWindowManager(params: {
     return params.appConfig.get()?.spotlightShortcutAccelerator ?? defaultSpotlightAccelerator
   }
 
+  // The reason why the shortcut did not register. Empty when it did.
+  let shortcutError: ShortcutFailureReason | '' = ''
+
   function createShortcutBinding(accelerator = getShortcutAccelerator()): ShortcutBinding {
     return {
       id: SPOTLIGHT_SHORTCUT_ID,
@@ -185,9 +188,8 @@ export function setupSpotlightWindowManager(params: {
     onTriggered: handleShortcutTriggered,
   })
 
-  let shortcutError: ShortcutFailureReason | '' = shortcutResult.ok ? '' : shortcutResult.reason
-
   if (!shortcutResult.ok) {
+    shortcutError = shortcutResult.reason
     log.warn(`Failed to register Spotlight shortcut: ${shortcutResult.reason}`)
     notify(params.i18n.t('tamagotchi.settings.spotlight.errors.shortcutRegistrationFailed'))
   }

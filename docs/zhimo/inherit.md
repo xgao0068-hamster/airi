@@ -31,6 +31,20 @@ so an isolated app cannot open it. The tool uses the chat file import of the app
 That import replaces every chat on the device. So the tool starts from an export of the target and keeps each chat in it.
 Make the export just before the import. A chat that you write between the export and the import is lost.
 
+## Persona file
+
+The `card` command reads `persona.md` from the folder that `--prefs-dir` names.
+The persona is the `text` code block below `## persona`. Without this block, the command stops with an error.
+This example is a complete file:
+
+````markdown
+## persona
+
+```text
+You are a helper. Answer in short sentences.
+```
+````
+
 ## Steps
 
 Use a new data directory for the trial (`NATSUME_USER_DATA_PATH` of `scripts/natsume/install.sh`).

@@ -8,8 +8,8 @@ import { join } from 'node:path'
 import { createContext, defineInvoke } from '@moeru/eventa'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { electronNatsumeReplyBubble } from '../../../shared/eventa/natsume-reply-bubble'
 import { setupNatsumeReplyBubble } from '.'
+import { electronNatsumeReplyBubble } from '../../../shared/eventa/natsume-reply-bubble'
 import { boundReplyText, maxReplyCharacters, natsumeReplyBubblePaths, startNatsumeReplyBubbleServer } from './reply-bubble'
 
 let userData = ''

@@ -8,6 +8,11 @@ import { translationKeys } from './.github/scripts/x18n-translation-keys'
 const LOCALES_DIR = 'packages/i18n/src/locales'
 const SOURCE_LOCALE = 'en'
 
+/** The files whose key in the `index.ts` of the locale is not their file name. */
+const KEY_PATHS: Record<string, string> = {
+  'tamagotchi/natsume-launcher': 'tamagotchi/natsumeLauncher',
+}
+
 // NOTICE:
 // x18n does not find the YAML files in subfolders of a locale, such as `tamagotchi/settings.yaml`.
 // `compilePattern` turns `{namespaces}.yaml` into the glob `**.yaml`, which matches one path segment only.
@@ -16,10 +21,13 @@ const SOURCE_LOCALE = 'en'
 const nestedResources = globSync('*/**/*.yaml', { cwd: join(import.meta.dirname, LOCALES_DIR, SOURCE_LOCALE) })
   .map(file => file.replaceAll('\\', '/'))
   .sort()
-  .map(file => ({
-    pattern: `${LOCALES_DIR}/{locale}/${file}`,
-    namespace: file.slice(0, -'.yaml'.length).replaceAll('/', '.'),
-  }))
+  .map((file) => {
+    const name = file.slice(0, -'.yaml'.length)
+    return {
+      pattern: `${LOCALES_DIR}/{locale}/${file}`,
+      namespace: (KEY_PATHS[name] ?? name).replaceAll('/', '.'),
+    }
+  })
 
 /** The first segments of the keys, such as `settings`. Each one is a YAML file or a folder of the source locale. */
 const namespaces = readdirSync(join(import.meta.dirname, LOCALES_DIR, SOURCE_LOCALE))
@@ -36,8 +44,8 @@ export default defineConfig({
     ...nestedResources,
   ],
   usage: {
-    // The Electron main process gets the translate function as a parameter.
-    calls: [{ callee: 'params.i18n.t' }],
+    // The Electron main process and the Natsume launcher rows get the translate function as a parameter.
+    calls: [{ callee: 'params.i18n.t' }, { callee: 'input.translate' }],
     // Tests pass made-up keys to stub translate functions.
     exclude: ['**/*.test.ts', '**/*.spec.ts'],
   },
