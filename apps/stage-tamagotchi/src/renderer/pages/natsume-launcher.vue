@@ -284,7 +284,8 @@ function segments(row: LauncherRow) {
 </script>
 
 <template>
-  <main :class="['h-full w-full', 'flex items-start', 'bg-transparent']">
+  <!-- The window keeps its full height, so a click below the card closes the launcher as a click elsewhere does. -->
+  <main :class="['h-full w-full', 'flex items-start', 'bg-transparent']" @mousedown.self="close()">
     <div
       :class="[
         'w-full overflow-hidden rounded-2xl',
