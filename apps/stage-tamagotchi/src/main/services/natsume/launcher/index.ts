@@ -1,5 +1,6 @@
-import type { WebContents } from 'electron'
 import type { FSWatcher } from 'node:fs'
+
+import type { WebContents } from 'electron'
 
 import type { ColorNotice } from '../../../../shared/natsume-launcher/color'
 import type { LauncherHideReason, LauncherIndex, LauncherUsage, ManageResult } from '../../../../shared/natsume-launcher/types'

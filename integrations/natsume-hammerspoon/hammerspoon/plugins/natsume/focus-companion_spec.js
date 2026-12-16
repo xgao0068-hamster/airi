@@ -13,7 +13,9 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const dir = __dirname;
 const app = path.resolve(dir, '../../..');                 // Hammerspoon-界面设计/
@@ -28,6 +30,37 @@ const VER = '0.3.25';
 
 let pass = 0, fail = 0;
 const it = (name, fn) => { try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + e.message); } };
+
+// 在宿主入口所在的工作树里查忽略规则：素材可以在本仓库里，也可以在另一个仓库或普通目录里。
+// 返回 false 表示它不在任何 git 工作树里，没有可查的忽略规则。
+function checkHostIgnored(host) {
+  const git = (...args) => execFileSync('git', args,
+    { cwd: path.dirname(host), stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } });
+  try { git('rev-parse', '--show-toplevel'); } catch (e) {
+    if (String(e.stderr).includes('not a git repository')) return false;
+    throw e;
+  }
+  git('check-ignore', '-q', '--', path.basename(host));
+  return true;
+}
+
+console.log('宿主入口的忽略规则');
+// 旧写法固定在本仓库里查，素材在工作树外时 git 报 is outside repository。
+it('工作树外的素材：按它自己的仓库查；不在仓库里就不查；没忽略仍判失败', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-host-'));
+  try {
+    const host = dir => { fs.mkdirSync(path.join(tmp, dir), { recursive: true }); return path.join(tmp, dir, '宿主入口.local.json'); };
+    const plain = host('plain'), ignored = host('ignored'), exposed = host('exposed');
+    for (const repo of ['ignored', 'exposed']) execFileSync('git', ['init', '-q'], { cwd: path.join(tmp, repo), stdio: 'pipe' });
+    fs.writeFileSync(path.join(tmp, 'ignored/.gitignore'), '*.local.json\n');
+    fs.writeFileSync(path.join(tmp, 'exposed/.gitignore'), '!*.local.json\n');
+    assert.equal(checkHostIgnored(plain), false);
+    assert.equal(checkHostIgnored(ignored), true);
+    assert.throws(() => checkHostIgnored(exposed));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
 
 console.log('配置');
 it(`natsume.lua 的桌面包指到 ${VER}（#280 返场起）`, () => {
@@ -54,10 +87,11 @@ it('enabled.json：姿势有专注陪伴，动作有三个专注动作，「日�
 it(`三个专注动作在 natsume.lua 的 FOCUS_ONLY 里；组装后的 ${VER} 宿主由 git 忽略`, () => {
   const line = lua.match(/^local FOCUS_ONLY = \{([^\n]*)\}/m)?.[1] ?? '';
   for (const n of ACTIONS) assert(line.includes('["' + n + '"] = true'), 'FOCUS_ONLY 缺 ' + n);
+  // 本仓库里的宿主入口路径总要被忽略，和用哪份素材无关。
+  const rel = path.join('美术工作区/outputs/桌面骨骼包', VER, '宿主入口.local.json');
+  execFileSync('git', ['check-ignore', '-q', '--', rel], { cwd: app });
   const assets = process.env.NATSUME_ASSETS_ROOT;
-  if (!assets) return;
-  const host = path.join(assets, '美术工作区/outputs/桌面骨骼包', VER, '宿主入口.local.json');
-  require('node:child_process').execFileSync('git', ['check-ignore', '-q', '--', host], {cwd: app});
+  if (assets && !checkHostIgnored(path.join(assets, rel))) console.log('  外部素材不在 git 工作树里：' + assets);
 });
 it('shell.json「返场段」：专注陪伴 → 姿势.专注陪伴.返场（#280：被叫、被点、被拎起后回来不重翻沙漏）', () => {
   assert.deepEqual(shell.returnSegments, { [POSE]: RETURN });

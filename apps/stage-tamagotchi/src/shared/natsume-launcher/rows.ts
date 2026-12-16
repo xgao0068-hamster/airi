@@ -391,22 +391,24 @@ function volumeRow(input: LauncherResultsInput, volume: number): LauncherRow {
 
 /** The first row of the player screen: what plays. */
 function playingRow(input: LauncherResultsInput): LauncherRow {
-  const t = (key: string, params?: Record<string, string>) => input.translate(`tamagotchi.natsumeLauncher.player.${key}`, params)
+  // The i18n check reads a bare `t('key')` as a full key. It reads the prefix of a helper with another name.
+  const { translate: t } = input
+  const tp = (key: string, params?: Record<string, string>) => t(`tamagotchi.natsumeLauncher.player.${key}`, params)
   const view = input.player?.view
   const row = (title: string, detail: string[] = []): LauncherRow => ({ key: 'player:playing', kind: 'playing', title, detail: detail.join(' \u00B7 ') })
   if (!view)
-    return row(t(input.player?.pending === false ? 'unreadable' : 'reading'))
+    return row(tp(input.player?.pending === false ? 'unreadable' : 'reading'))
 
-  const sound = view.volume === null ? t('noVolume') : view.muted ? t('muted') : t('volume', { value: String(view.volume) })
+  const sound = view.volume === null ? tp('noVolume') : view.muted ? tp('muted') : tp('volume', { value: String(view.volume) })
   if (!view.readable)
-    return row(t('unreadable'), [sound])
+    return row(tp('unreadable'), [sound])
   if (!view.target)
-    return row(t('nothing'), [sound])
+    return row(tp('nothing'), [sound])
 
   const name = view.target === 'video'
-    ? t('video', { source: view.source ?? '' })
-    : view.target === 'other' ? view.source ?? '' : t(view.target)
-  const state = t(view.playing ? 'playing' : 'paused')
+    ? tp('video', { source: view.source ?? '' })
+    : view.target === 'other' ? view.source ?? '' : tp(view.target)
+  const state = tp(view.playing ? 'playing' : 'paused')
   return view.title
     ? row(view.title, [view.artist, view.album, state, sound].filter(part => part !== undefined))
     : row(name, [state, sound])
