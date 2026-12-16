@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
-import { millisecondsInMinute, millisecondsInSecond } from 'date-fns'
+import { millisecondsInMinute, millisecondsInSecond } from 'date-fns/constants'
 
 import tabsScript from '../../../../../../../integrations/natsume-hammerspoon/hammerspoon/plugins/launcher-browser/tabs.js?raw'
 import nowPlayingScript from '../../../../../../../integrations/natsume-hammerspoon/hammerspoon/plugins/launcher-player/nowplaying.js?raw'

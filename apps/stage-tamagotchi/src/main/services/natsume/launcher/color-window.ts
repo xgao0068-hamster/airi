@@ -6,7 +6,7 @@ import type { ServerChannel } from '../../airi/channel-server'
 import type { ColorPickIO, ScreenFrame } from './color-picker'
 
 import { defineInvokeHandler } from '@moeru/eventa'
-import { millisecondsInMinute, millisecondsInSecond } from 'date-fns'
+import { millisecondsInMinute, millisecondsInSecond } from 'date-fns/constants'
 import { BrowserWindow, desktopCapturer, screen, systemPreferences } from 'electron'
 import { isMacOS } from 'std-env'
 
