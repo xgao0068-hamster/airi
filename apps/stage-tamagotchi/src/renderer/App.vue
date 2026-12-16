@@ -44,6 +44,7 @@ import {
   electronGetServerChannelConfig,
   electronGodotStageGetStatus,
   electronGodotStageStatusChanged,
+  electronNatsumeReplyBubble,
   electronSettingsNavigate,
   i18nGetLocale,
   i18nSetLocale,
@@ -69,6 +70,7 @@ import {
 import { electronPluginToolsChanged } from '../shared/eventa/plugin/tools'
 import { initializeElectronAuthCallbackBridge } from './bridges/electron-auth-callback'
 import { initializeIOTraceHubBridge } from './bridges/io-trace-hub'
+import { initializeNatsumeReplyBubble } from './bridges/natsume-reply-bubble'
 import { initializeStageThreeRuntimeTraceBridge } from './bridges/stage-three-runtime-trace'
 import { useDevicePermissions } from './composables/use-device-permissions'
 import { useLanguage } from './composables/use-language'
@@ -237,6 +239,11 @@ function createFullStageRuntime() {
       settingsStore.restoreBuiltInStageModelRenderer()
   }
 
+  const stopNatsumeReplyBubble = initializeNatsumeReplyBubble({
+    chat: chatStore,
+    send: useElectronEventaInvoke(electronNatsumeReplyBubble),
+  })
+
   usePerfTracerBridgeStore()
   initializeStageThreeRuntimeTraceBridge()
   // The main process returns the callback only to the renderer that started
@@ -368,6 +375,7 @@ function createFullStageRuntime() {
       stopLoggedOutSetup?.()
       characterOrchestratorStore.dispose()
       contextBridgeStore.dispose()
+      stopNatsumeReplyBubble()
     },
   }
 }

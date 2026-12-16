@@ -22,6 +22,38 @@ To return to the earlier setup, run `switch.sh --rollback --to-old`.
 If the saved revision already has the old code removed, pass the old main SHA after `--to-old`.
 The rollback keeps copies of the newer settings in the switch history directory.
 
+## NatsumeAIRI reply bubble
+
+The `natsume-airi` plugin shows the final reply of a message that you send in NatsumeAIRI on the Natsume bubble.
+The mouth moves and no voice plays. The reply is cut to 200 characters. It is off until you turn on both sides.
+A reply that arrives while Natsume is hidden is dropped, and it does not show later.
+
+The app user data directory of NatsumeAIRI is `$APP_USER_DATA_PATH` when you set it.
+Without it, look under `~/Library/Application Support` for the directory of the app.
+
+Turn it on:
+
+1. Create the switch file, then restart NatsumeAIRI.
+
+   ```sh
+   mkdir -p "<user data>/natsume-bubble" && touch "<user data>/natsume-bubble/enabled"
+   ```
+
+2. Give Hammerspoon the socket path and reload the plugin.
+
+   ```sh
+   hs -c 'hs.settings.set("zhimo.natsume-airi.socket", "<user data>/natsume-bubble/reply.sock"); core.reload("natsume-airi")'
+   ```
+
+Turn it off:
+
+```sh
+hs -c 'hs.settings.clear("zhimo.natsume-airi.socket"); core.reload("natsume-airi")'
+rm "<user data>/natsume-bubble/enabled"
+```
+
+Restart NatsumeAIRI after you delete the file. Each side also works alone when the other side is off or closed.
+
 ## Release
 
 From a Mac, run `release.sh --dry-run <commit>` after the manual Natsume CI run passes on that dev commit.
