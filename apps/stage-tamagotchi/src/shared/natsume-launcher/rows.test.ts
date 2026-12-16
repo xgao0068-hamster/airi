@@ -1,0 +1,80 @@
+import type { LauncherResultsInput } from './rows'
+import type { LauncherApp } from './types'
+
+import { describe, expect, it } from 'vitest'
+
+import { buildRows } from './rows'
+
+const app = (name: string): LauncherApp => ({ path: `/Applications/${name}.app`, name, names: [], aliases: [] })
+
+function rows(query: string, patch: Partial<LauncherResultsInput> = {}) {
+  return buildRows({
+    query,
+    index: { apps: [app('Notes'), app('Sticky Notes')], usage: {}, quickCommands: [], shortcuts: [] },
+    files: [],
+    pending: false,
+    processes: [],
+    clipboard: [],
+    translate: (key, params) => params ? `${key} ${Object.values(params).join(' ')}` : key,
+    now: 1_000_000,
+    ...patch,
+  })
+}
+
+describe('launcher results', () => {
+  it('puts a prefix match before a word start and ends with the web search', () => {
+    const result = rows('note')
+
+    expect(result.map(row => row.title).slice(0, 2)).toEqual(['Notes', 'Sticky Notes'])
+    expect(result.at(-1)?.kind).toBe('web')
+  })
+
+  it('lets usage order two matches of one tier', () => {
+    const apps = [app('Sample One'), app('Sample Two')]
+    const usage = { '/Applications/Sample Two.app': { count: 5, at: 1_000_000 } }
+
+    const result = rows('sample', { index: { apps, usage, quickCommands: [], shortcuts: [] } })
+
+    expect(result[0].title).toBe('Sample Two')
+  })
+
+  it('finds a running app by the name in the application index', () => {
+    const index = { apps: [{ ...app('TextEdit'), name: 'TextEdit \u6587\u672C\u7F16\u8F91' }], usage: {}, quickCommands: [], shortcuts: [] }
+    const processes = [{ pid: 7, name: 'TextEdit', path: '/Applications/TextEdit.app', memory: 1024 }]
+
+    const result = rows('k \u6587\u672C', { index, processes })
+
+    expect(result[0]).toMatchObject({ title: 'TextEdit \u6587\u672C\u7F16\u8F91', reveal: { type: 'reveal', path: '/Applications/TextEdit.app' } })
+  })
+
+  it('puts a quick command before every other result', () => {
+    const index = {
+      apps: [app('Notes')],
+      usage: {},
+      quickCommands: [{ phrase: 'notes', action: { type: 'openUrl' as const, url: 'https://example.com' } }],
+      shortcuts: [],
+    }
+
+    expect(rows('Notes', { index })[0]).toMatchObject({ kind: 'quick', action: { url: 'https://example.com' } })
+  })
+
+  it('calculates an expression and copies the result', () => {
+    expect(rows('2*(3+4)')[0]).toMatchObject({ kind: 'calc', action: { type: 'copy', text: '14' } })
+  })
+
+  it('asks for a second Return before it empties the Trash', () => {
+    expect(rows('empty trash').find(row => row.kind === 'command')).toMatchObject({ confirm: true })
+  })
+
+  it('shows the state of a file search until a hit arrives', () => {
+    expect(rows('f report', { pending: true })).toEqual([{ key: 'status', kind: 'status', title: 'tamagotchi.natsumeLauncher.searching' }])
+    expect(rows('f report')).toEqual([{ key: 'status', kind: 'status', title: 'tamagotchi.natsumeLauncher.noMatch' }])
+  })
+
+  it('does not search the clipboard from the main list', () => {
+    const clipboard = [{ id: '1', text: 'secret words', files: [] }]
+
+    expect(rows('secret', { clipboard }).some(row => row.kind === 'clipboard')).toBe(false)
+    expect(rows('c secret', { clipboard })[0]).toMatchObject({ kind: 'clipboard', action: { type: 'copyClipboard', id: '1' } })
+  })
+})

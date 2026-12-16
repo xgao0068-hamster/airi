@@ -109,8 +109,8 @@ If a budget fails, record the kind, the samples, and the Mac. Then keep ⌘Space
 | Pinyin and English localization names of apps | | Gap |
 | System Settings pages | `catalog.ts` | Done |
 | Match order and usage weight | `match.ts`, `usage.ts` | Done. The history starts empty. |
-| Recent apps on an empty input | `results.ts` | Partial. It does not add the running apps. |
-| Web search row, address row, calculator | `results.ts` | Done |
+| Recent apps on an empty input | `rows.ts` | Partial. It does not add the running apps. |
+| Web search row, address row, calculator | `rows.ts` | Done |
 | Text comes back within 30 seconds | `keys.ts` | Partial. It keeps the text, not an Esc-cleared text. |
 | File search (`f `) | `files.ts` | Done |
 | Open a terminal at a file (⌥Return) and "open a terminal here" | | Gap |

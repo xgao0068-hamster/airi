@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LauncherRow } from '../../shared/natsume-launcher/results'
+import type { LauncherRow } from '../../shared/natsume-launcher/rows'
 import type { ClipboardEntry, FileHit, LauncherIndex, ProcessEntry } from '../../shared/natsume-launcher/types'
 
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
@@ -25,7 +25,7 @@ import {
   electronNatsumeLauncherTiming,
 } from '../../shared/eventa/natsume-launcher'
 import { escapeStep, keyIntent, restoredText } from '../../shared/natsume-launcher/keys'
-import { buildRows, parseQuery } from '../../shared/natsume-launcher/results'
+import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
 
 const ROW_HEIGHT = 40
 const MIN_FILE_TERM = 2

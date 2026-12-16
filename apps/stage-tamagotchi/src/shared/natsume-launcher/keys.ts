@@ -1,6 +1,6 @@
 import { differenceInMilliseconds, millisecondsInSecond } from 'date-fns'
 
-import { parseQuery } from './results'
+import { parseQuery } from './rows'
 
 export type KeyIntent
   = { type: 'move', delta: 1 | -1 }
