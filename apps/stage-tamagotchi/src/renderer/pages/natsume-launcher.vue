@@ -4,7 +4,7 @@ import type { ClipboardEntry, FileHit, LauncherIndex, ProcessEntry } from '../..
 
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useDebounceFn, useTimeoutFn } from '@vueuse/core'
-import { millisecondsInSecond } from 'date-fns'
+import { millisecondsInSecond } from 'date-fns/constants'
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
