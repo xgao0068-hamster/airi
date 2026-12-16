@@ -43,6 +43,9 @@ jobs:
       - name: Voice loopback tests
         run: python3 -I -B scripts/natsume/voice-loopback_spec.py
 
+      - name: Settings and history inheritance tests
+        run: python3 -I -B scripts/natsume/inherit_spec.py
+
       - name: Voice adapter tests
         run: python3 -I -B scripts/natsume/voice-adapter_spec.py
 
