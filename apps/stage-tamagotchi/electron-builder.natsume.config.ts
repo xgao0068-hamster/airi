@@ -43,8 +43,8 @@ export default {
     // that are signed by a different identity.
     hardenedRuntime: false,
     notarize: false,
-    // The Apple timestamp server is for certificates from Apple. With a self-signed certificate, `codesign` stops
-    // with "The timestamp service is not available".
+    // A local self-signed build needs no trusted timestamp. The default makes `codesign` call a network server,
+    // and the build stops when that call fails.
     timestamp: 'none',
     // electron-builder names the `.app` directory and its main binary from this field, not from `productName`.
     // `build.sh` and `install.sh` expect `NatsumeAIRI.app`.

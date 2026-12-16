@@ -25,7 +25,7 @@ The certificate and its password stay in the keychain of the Mac. They never ent
 
 ## No update, no notarization, no timestamp
 
-The Natsume config sets `publish` to `null`, `notarize` to `false`, and `hardenedRuntime` to `false`. The app has no update feed. It sets `timestamp` to `none`, because the Apple timestamp server does not serve a self-signed certificate. `mac.executableName` gives the app its directory name, `NatsumeAIRI.app`.
+The Natsume config sets `publish` to `null`, `notarize` to `false`, and `hardenedRuntime` to `false`. The app has no update feed. It sets `timestamp` to `none`, because a local self-signed build needs no trusted timestamp from a network server. `mac.executableName` gives the app its directory name, `NatsumeAIRI.app`.
 
 ## Tests
 
