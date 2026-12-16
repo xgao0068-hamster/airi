@@ -58,6 +58,7 @@
     "@xsai-apple-vision/vision-native-darwin-arm64": "catalog:"
   },
   "devDependencies": {
+    "@date-fns/tz": "catalog:",
     "@date-fns/utc": "catalog:",
     "@electron-toolkit/preload": "catalog:",
     "@electron-toolkit/tsconfig": "catalog:",

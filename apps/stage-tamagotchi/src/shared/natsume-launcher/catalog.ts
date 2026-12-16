@@ -1,5 +1,4 @@
-import type { PlayerCommand } from './player'
-import type { SystemCommand } from './types'
+import type { LauncherAction, SystemCommand } from './types'
 
 import { playerCommands } from './player'
 
@@ -11,7 +10,8 @@ export interface CatalogCommand {
   /** The command changes something that cannot come back, so it needs a second Return. */
   confirm?: boolean
   system?: SystemCommand
-  player?: PlayerCommand
+  /** An action that is not a system command. */
+  action?: LauncherAction
   /** Text that the command puts in the input, to open a list. */
   fill?: string
 }
@@ -33,7 +33,14 @@ export const catalogCommands: CatalogCommand[] = [
   { id: 'files', titleKey: 'tamagotchi.natsumeLauncher.commands.files', aliases: 'f file 搜文件 找文件 wenjian', fill: 'f ' },
   { id: 'procs', titleKey: 'tamagotchi.natsumeLauncher.commands.procs', aliases: 'k kill 结束进程 jieshu jincheng', fill: 'k ' },
   { id: 'clipboard', titleKey: 'tamagotchi.natsumeLauncher.commands.clipboard', aliases: 'c clipboard 剪贴板 jiantieban', fill: 'c ' },
-  ...playerCommands.map(({ command, titleKey, aliases }) => ({ id: command, titleKey, aliases, player: command })),
+  { id: 'ocr', titleKey: 'tamagotchi.natsumeLauncher.commands.ocr', aliases: 'jprz ocr 截屏认字 认字 识别文字 jieping renzi', action: { type: 'ocr' } },
+  { id: 'terminalHere', titleKey: 'tamagotchi.natsumeLauncher.commands.terminalHere', aliases: 'terminal shell cd mingling zhongduan 在这里开命令行 命令行 zaizhelikai', action: { type: 'terminalHere' } },
+  { id: 'screenshots', titleKey: 'tamagotchi.natsumeLauncher.commands.screenshots', aliases: 'zjjt screenshots 最近截图 截屏 jietu', fill: 'ss ' },
+  { id: 'calendar', titleKey: 'tamagotchi.natsumeLauncher.commands.calendar', aliases: 'rc richeng calendar schedule 日程 课表 会议 日历 huiyi rili', fill: 'cal ' },
+  { id: 'osu', titleKey: 'tamagotchi.natsumeLauncher.commands.osu', aliases: 'osu jilu 记录 osujl 音游 yinyou', fill: 'osu! ' },
+  { id: 'voice', titleKey: 'tamagotchi.natsumeLauncher.commands.voice', aliases: 'vc voice 语音命令 夏目 yuyin mingling', fill: 'vc ' },
+  { id: 'help', titleKey: 'tamagotchi.natsumeLauncher.commands.help', aliases: 'sucha help 速查 帮助 bangzhu 快捷键 kuaijiejian', fill: '?' },
+  ...playerCommands.map(({ command, titleKey, aliases }) => ({ id: command, titleKey, aliases, action: { type: 'player' as const, command } })),
   { id: 'color', titleKey: 'tamagotchi.natsumeLauncher.commands.color', aliases: 'pick color 颜色 吸管 取色 quse', fill: 'color ' },
   { id: 'tabs', titleKey: 'tamagotchi.natsumeLauncher.commands.tabs', aliases: 't tabs bookmarks history 标签页 书签 历史 biaoqian shuqian lishi', fill: 't ' },
   { id: 'player', titleKey: 'tamagotchi.natsumeLauncher.commands.player', aliases: 'm player music 播放器 音乐 网易云音乐 控制 yl 音量 volume bofangqi', fill: 'm ' },

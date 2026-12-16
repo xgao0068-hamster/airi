@@ -2,8 +2,11 @@ import type { WebContents } from 'electron'
 
 import type { NatsumeAskRunner } from './ask-bridge'
 
+import { randomUUID } from 'node:crypto'
+
 import { useLogg } from '@guiiai/logg'
 import { defineInvoke } from '@moeru/eventa'
+import { minutesToMilliseconds, secondsToMilliseconds } from 'date-fns'
 import { BrowserWindow } from 'electron'
 
 import { electronNatsumeAskPrepare, electronNatsumeAskRun } from '../../../shared/eventa/natsume-ask'
@@ -36,6 +39,20 @@ function windowRunner(getRuntime: () => WebContents | undefined): NatsumeAskRunn
       context => defineInvoke(context, electronNatsumeAskRun)(request, { signal }),
     ),
   }
+}
+
+/**
+ * Sends one typed question to the chat of the stage window, as the ask socket does for a spoken one. The
+ * chat shows and speaks the reply. It rejects with the refusal or failure code.
+ */
+export async function askInStageWindow(getRuntime: () => WebContents | undefined, text: string): Promise<void> {
+  const runner = windowRunner(getRuntime)
+  const prepared = await runner.prepare({}, AbortSignal.timeout(secondsToMilliseconds(5)))
+  if (!prepared.ok)
+    throw new Error(prepared.code)
+  const result = await runner.run({ requestId: randomUUID(), sessionId: prepared.sessionId, text }, AbortSignal.timeout(minutesToMilliseconds(2)))
+  if (!result.ok)
+    throw new Error(result.code)
 }
 
 /** Connects the ask socket to the stage window. Without the switch file, nothing starts. */

@@ -12,15 +12,23 @@ function fakeOps() {
     reveal: vi.fn<ExecuteOps['reveal']>(),
     openUrl: vi.fn<ExecuteOps['openUrl']>(async () => {}),
     copy: vi.fn<ExecuteOps['copy']>(),
-    copyClipboard: vi.fn<ExecuteOps['copyClipboard']>(async () => {}),
+    clipboard: vi.fn<ExecuteOps['clipboard']>(async () => {}),
     run: vi.fn<ExecuteOps['run']>(async () => ''),
-    processes: vi.fn<ExecuteOps['processes']>(async () => [{ pid: 7, name: 'Sample', path: '/Applications/Sample.app', memory: 1 }]),
+    processes: vi.fn<ExecuteOps['processes']>(async () => [{ pid: 7, name: 'Sample', path: '/Applications/Sample.app', memory: 1, cpu: 0 }]),
     kill: vi.fn<ExecuteOps['kill']>(),
     keepAwake: vi.fn<ExecuteOps['keepAwake']>(),
     player: vi.fn<ExecuteOps['player']>(async () => undefined),
     switchTab: vi.fn<ExecuteOps['switchTab']>(async () => undefined),
     pickColor: vi.fn<ExecuteOps['pickColor']>(async () => {}),
     rememberColor: vi.fn<ExecuteOps['rememberColor']>(),
+    stopAwake: vi.fn<ExecuteOps['stopAwake']>(),
+    startTimer: vi.fn<ExecuteOps['startTimer']>(async () => {}),
+    ocr: vi.fn<ExecuteOps['ocr']>(async () => {}),
+    voiceCommand: vi.fn<ExecuteOps['voiceCommand']>(async () => {}),
+    ask: vi.fn<ExecuteOps['ask']>(async () => {}),
+    isDirectory: vi.fn<ExecuteOps['isDirectory']>(async path => !path.endsWith('.txt')),
+    home: '/home/user',
+    finderDenied: vi.fn<ExecuteOps['finderDenied']>(),
   }
 }
 
@@ -87,5 +95,33 @@ describe('launcher actions', () => {
     await executeAction({ type: 'quitProcess', pid: 7, path: '/Applications/Other.app', force: true }, ops)
 
     expect(ops.kill).not.toHaveBeenCalled()
+  })
+
+  it('opens a terminal in the folder of a file', async () => {
+    const ops = fakeOps()
+
+    await executeAction({ type: 'terminal', path: '/home/user/My Files/a.txt' }, ops)
+
+    expect(ops.openUrl).toHaveBeenCalledWith('warp://action/new_tab?path=/home/user/My%20Files')
+  })
+
+  it('opens the home folder and says why when Finder access is denied', async () => {
+    const ops = fakeOps()
+    ops.run.mockRejectedValue(new Error('execution error: not authorized (-1743)'))
+
+    await executeAction({ type: 'terminalHere' }, ops)
+
+    expect(ops.finderDenied).toHaveBeenCalled()
+    expect(ops.openUrl).toHaveBeenCalledWith('warp://action/new_tab?path=/home/user')
+  })
+
+  it('counts an alarm from the time of the Return', async () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    const ops = fakeOps()
+
+    await executeAction({ type: 'alarm', at: 1_090_000, label: 'tea' }, ops)
+
+    expect(ops.startTimer).toHaveBeenCalledWith(90, 'tea')
+    vi.useRealTimers()
   })
 })

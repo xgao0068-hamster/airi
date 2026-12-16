@@ -1,7 +1,8 @@
+import type { WebContents } from 'electron'
 import type { FSWatcher } from 'node:fs'
 
 import type { ColorNotice } from '../../../../shared/natsume-launcher/color'
-import type { LauncherHideReason, LauncherIndex, LauncherUsage } from '../../../../shared/natsume-launcher/types'
+import type { LauncherHideReason, LauncherIndex, LauncherUsage, ManageResult } from '../../../../shared/natsume-launcher/types'
 import type { I18n } from '../../../libs/i18n'
 import type { SpotlightWindowManager } from '../../../windows/spotlight'
 import type { ServerChannel } from '../../airi/channel-server'
@@ -18,8 +19,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
-import { differenceInMilliseconds } from 'date-fns'
-import { app, BrowserWindow, clipboard, globalShortcut, powerSaveBlocker, shell, systemPreferences } from 'electron'
+import { differenceInMilliseconds, secondsToMilliseconds } from 'date-fns'
+import { app, BrowserWindow, clipboard, globalShortcut, nativeImage, powerSaveBlocker, shell, systemPreferences } from 'electron'
 import { debounce } from 'es-toolkit'
 import { isMacOS } from 'std-env'
 import { array, number, object, optional, record, safeParse, string } from 'valibot'
@@ -30,16 +31,22 @@ import {
   electronNatsumeLauncherClose,
   electronNatsumeLauncherClosed,
   electronNatsumeLauncherDownloads,
+  electronNatsumeLauncherEvents,
   electronNatsumeLauncherExecute,
   electronNatsumeLauncherFiles,
   electronNatsumeLauncherGetIndex,
   electronNatsumeLauncherIndexChanged,
   electronNatsumeLauncherInputReady,
+  electronNatsumeLauncherLive,
+  electronNatsumeLauncherManage,
   electronNatsumeLauncherOpened,
+  electronNatsumeLauncherOsu,
   electronNatsumeLauncherPlayerControl,
   electronNatsumeLauncherPlayerState,
+  electronNatsumeLauncherPreview,
   electronNatsumeLauncherProcesses,
   electronNatsumeLauncherRates,
+  electronNatsumeLauncherScreenshots,
   electronNatsumeLauncherSearchFiles,
   electronNatsumeLauncherTabs,
   electronNatsumeLauncherTiming,
@@ -48,31 +55,39 @@ import {
 import { browserNameSchema } from '../../../../shared/natsume-launcher/browser'
 import { addRecentColor } from '../../../../shared/natsume-launcher/color'
 import { playerTargetSchema } from '../../../../shared/natsume-launcher/player'
-import { launcherActionSchema } from '../../../../shared/natsume-launcher/types'
+import { launcherActionSchema, manageActionSchema } from '../../../../shared/natsume-launcher/types'
 import { bumpUsage } from '../../../../shared/natsume-launcher/usage'
 import { onAppBeforeQuit } from '../../../libs/bootkit/lifecycle'
 import { focusWindow } from '../../../libs/electron/focus'
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
+import { askInStageWindow } from '../ask-window'
 import { createAppScanner } from './apps'
+import { createKeepAwake } from './awake'
 import { createBrowserSource } from './browser'
-import { parseClipboardHistory } from './clipboard'
+import { clipboardImagePath, parseClipboardHistory } from './clipboard'
 import { createColorPicker } from './color-picker'
 import { colorPickIO } from './color-window'
 import { createLauncherConfig } from './config'
 import { executeAction, LauncherActionError } from './execute'
 import { createFileSearch } from './files'
 import { LauncherFocus } from './focus'
+import { createHammerspoon, HammerspoonError } from './hammerspoon'
 import { createPlayer } from './player'
 import { parseProcesses, PS_ARGS } from './processes'
 import { createRates } from './rates'
+import { listScreenshots } from './screenshots'
 import { LauncherShortcut } from './shortcut'
-import { appleScript, appScanIO, diaHistory, diaProfiles, fetchJson, fileSearchIO, listDownloads, listShortcuts, mediaKey, nowPlaying, openBundle, readTabs, readText, replaceText, run } from './system'
+import { appleScript, appScanIO, diaHistory, diaProfiles, fetchJson, fileSearchIO, isDirectory, listDownloads, listShortcuts, mediaKey, nowPlaying, openBundle, readTabs, readText, replaceText, run, screenshotIO } from './system'
 import { createLauncherWindow, launcherBounds } from './window'
 
 const APP_DIRS = ['/Applications', '/System/Applications', join(homedir(), 'Applications')]
 const EXTRA_APPS = ['/System/Library/CoreServices/Finder.app']
 const DOWNLOAD_LIMIT = 50
+const SCREENSHOT_LIMIT = 50
+const PREVIEW_PIXELS = 600
+const PREVIEW_CHARACTERS = 20_000
+const HAMMERSPOON_TIMEOUT_MS = secondsToMilliseconds(5)
 
 const usageSchema = record(string(), object({ count: number(), at: number() }))
 const playerSchema = object({ last: optional(playerTargetSchema) })
@@ -93,6 +108,8 @@ export function setupNatsumeLauncher(params: {
   serverChannel: ServerChannel
   i18n: I18n
   spotlightWindow: Pick<SpotlightWindowManager, 'getShortcutAccelerator'>
+  /** The window that runs a typed question, as for the ask socket. */
+  getStageContents: () => WebContents | undefined
 }): { dispose: () => void } {
   const log = useLogg('natsume-launcher').useGlobalConfig()
   const userData = app.getPath('userData')
@@ -151,7 +168,15 @@ export function setupNatsumeLauncher(params: {
   let watchers: FSWatcher[] = []
   // A destroyed window can report `closed` after the next runtime started.
   let generation = 0
-  let awake: number | undefined
+  const awake = createKeepAwake(powerSaveBlocker)
+  const hammerspoon = createHammerspoon({
+    run: (file, args) => run(file, args, { timeout: HAMMERSPOON_TIMEOUT_MS }),
+    exists: existsSync,
+    home: homedir(),
+  })
+  // The input source that was active before the launcher opened. The calls run one after the other, so a
+  // quick close cannot restore before the open has switched.
+  let inputSource: Promise<string | undefined> = Promise.resolve(undefined)
   let openId = 0
   let openedAt = 0
   let lastStatus = ''
@@ -162,7 +187,7 @@ export function setupNatsumeLauncher(params: {
       .catch(error => log.withError(error).warn('Failed to write a timing sample'))
   }
 
-  function notify(key: 'shortcutFailed' | 'actionFailed' | LauncherActionError['key']) {
+  function notify(key: 'shortcutFailed' | 'actionFailed' | 'hammerspoonFailed' | 'finderDenied' | LauncherActionError['key']) {
     showNotification({ title: 'AIRI', body: params.i18n.t(`tamagotchi.natsumeLauncher.errors.${key}`) })
   }
 
@@ -182,6 +207,19 @@ export function setupNatsumeLauncher(params: {
   }
 
   const background = (task: Promise<void>) => void task.catch(error => log.withError(error).warn('A launcher task failed'))
+
+  /** Latin input, so the first keys do not go to a Chinese input method. */
+  function useLatinInput() {
+    inputSource = inputSource.then(() => hammerspoon.selectInputSource().catch(() => undefined))
+  }
+
+  function restoreInput() {
+    inputSource = inputSource.then(async (previous) => {
+      if (previous && previous !== hammerspoon.abcSource)
+        await hammerspoon.selectInputSource(previous).catch(error => log.withError(error).warn('Failed to restore the input source'))
+      return undefined
+    })
+  }
 
   const focus = new LauncherFocus<BrowserWindow>({
     current: () => BrowserWindow.getFocusedWindow(),
@@ -207,10 +245,12 @@ export function setupNatsumeLauncher(params: {
       current.window.webContents.focus()
     current.context.emit(electronNatsumeLauncherOpened, { openId, ...nextOpen })
     nextOpen = undefined
+    useLatinInput()
     background(refreshShortcuts())
   }
 
   async function closeWindow(reason: LauncherHideReason) {
+    restoreInput()
     const current = await runtime
     if (!current || current.window.isDestroyed())
       return
@@ -230,16 +270,68 @@ export function setupNatsumeLauncher(params: {
     },
   })
 
-  const clipboardEntries = async () => parseClipboardHistory(await readText(
-    config.get()?.clipboardHistoryPath ?? join(homedir(), '.local/state/natsume/clipboard/history.json'),
-  ))
+  const historyPath = () => config.get()?.clipboardHistoryPath ?? join(homedir(), '.local/state/natsume/clipboard/history.json')
+  const clipboardEntries = async () => parseClipboardHistory(await readText(historyPath()))
+  const clipboardEntry = async (id: string) => (await clipboardEntries()).find(item => item.id === id)
 
   const processes = async () => parseProcesses(await run('/bin/ps', PS_ARGS), process.pid)
 
-  function keepAwake(on: boolean) {
-    if (awake !== undefined)
-      powerSaveBlocker.stop(awake)
-    awake = on ? powerSaveBlocker.start('prevent-display-sleep') : undefined
+  async function useClipboard(id: string, op: 'paste' | 'copy') {
+    try {
+      await hammerspoon.putClipboard(id, op === 'paste')
+    }
+    catch (error) {
+      // Only Hammerspoon can paste. A copy works without it, so a failed paste still leaves the entry ready.
+      const entry = await clipboardEntry(id)
+      if (!entry)
+        throw error
+      if (entry.kind === 'image')
+        clipboard.writeImage(nativeImage.createFromPath(clipboardImagePath(historyPath(), id)))
+      else
+        clipboard.writeText(entry.files.length ? entry.files.join('\n') : entry.fullText)
+      if (op === 'paste')
+        throw error
+    }
+  }
+
+  async function previewClipboard(id: string) {
+    const entry = await clipboardEntry(id)
+    if (!entry)
+      return null
+    if (entry.kind !== 'image')
+      return { text: entry.fullText.slice(0, PREVIEW_CHARACTERS) }
+    const image = nativeImage.createFromPath(clipboardImagePath(historyPath(), id))
+    if (image.isEmpty())
+      return { text: '' }
+    const { width, height } = image.getSize()
+    const scale = Math.min(1, PREVIEW_PIXELS / Math.max(width, height))
+    return { text: '', image: image.resize({ width: Math.round(width * scale) }).toDataURL() }
+  }
+
+  async function liveState() {
+    const [state, running] = await Promise.all([
+      hammerspoon.openState().catch((error) => {
+        log.withError(error).warn('Hammerspoon did not answer')
+        return undefined
+      }),
+      processes().catch(() => []),
+    ])
+    return {
+      timers: state?.timers ?? [],
+      events: state?.events ?? [],
+      voiceCommands: state?.voiceCommands ?? [],
+      running: running.map(entry => entry.path),
+      awakeUntil: awake.until(),
+      hammerspoon: state !== undefined,
+    }
+  }
+
+  function actionFailed(type: string, error: unknown) {
+    log.withError(error).warn(`A launcher action failed: ${type}`)
+    if (error instanceof LauncherActionError)
+      notify(error.key)
+    else
+      notify(error instanceof HammerspoonError ? 'hammerspoonFailed' : 'actionFailed')
   }
 
   function rememberColor(hex: string) {
@@ -277,16 +369,21 @@ export function setupNatsumeLauncher(params: {
     reveal: path => shell.showItemInFolder(path),
     openUrl: url => shell.openExternal(url),
     copy: text => clipboard.writeText(text),
-    copyClipboard: async (id) => {
-      const entry = (await clipboardEntries()).find(item => item.id === id)
-      if (!entry)
-        throw new Error('The clipboard entry is gone')
-      clipboard.writeText(entry.files.length ? entry.files.join('\n') : entry.fullText)
-    },
+    clipboard: useClipboard,
     run,
     processes,
     kill: pid => process.kill(pid, 'SIGKILL'),
-    keepAwake,
+    keepAwake: awake.on,
+    stopAwake: awake.off,
+    startTimer: async (seconds, label) => {
+      await hammerspoon.startTimer(seconds, label)
+    },
+    ocr: hammerspoon.ocr,
+    voiceCommand: hammerspoon.runVoiceCommand,
+    ask: text => askInStageWindow(params.getStageContents, text),
+    isDirectory,
+    home: homedir(),
+    finderDenied: () => notify('finderDenied'),
     player: player.control,
     switchTab: browser.switchTab,
     pickColor,
@@ -338,13 +435,41 @@ export function setupNatsumeLauncher(params: {
     defineInvokeHandler(context, electronNatsumeLauncherDownloads, () => listDownloads(DOWNLOAD_LIMIT))
     defineInvokeHandler(context, electronNatsumeLauncherProcesses, () => processes())
     defineInvokeHandler(context, electronNatsumeLauncherClipboard, async () => (await clipboardEntries())
-      .map(({ id, text, files }) => ({ id, text, files })))
+      .map(({ fullText: _, ...entry }) => entry))
+    defineInvokeHandler(context, electronNatsumeLauncherLive, () => liveState())
+    defineInvokeHandler(context, electronNatsumeLauncherEvents, () => hammerspoon.events()
+      .catch(() => ({ state: 'unavailable' as const, events: [] })))
+    defineInvokeHandler(context, electronNatsumeLauncherOsu, () => hammerspoon.osuRecords()
+      .catch(() => ({ state: 'unavailable' as const })))
+    defineInvokeHandler(context, electronNatsumeLauncherScreenshots, () => listScreenshots(screenshotIO, SCREENSHOT_LIMIT))
+    defineInvokeHandler(context, electronNatsumeLauncherPreview, payload => payload ? previewClipboard(payload.id) : null)
+    defineInvokeHandler(context, electronNatsumeLauncherManage, async (payload): Promise<ManageResult> => {
+      const parsed = safeParse(manageActionSchema, payload?.action)
+      if (!parsed.success)
+        return { ok: false }
+      const action = parsed.output
+      try {
+        if (action.type === 'deleteClipboard') {
+          await hammerspoon.removeClipboard(action.id)
+          return { ok: true }
+        }
+        const timers = action.type === 'cancelTimer'
+          ? await hammerspoon.cancelTimer(action.id)
+          : await hammerspoon.extendTimer(action.id, action.seconds)
+        return { ok: true, timers }
+      }
+      catch (error) {
+        actionFailed(action.type, error)
+        return { ok: false }
+      }
+    })
     defineInvokeHandler(context, electronNatsumeLauncherExecute, async (payload) => {
       const parsed = safeParse(launcherActionSchema, payload?.action)
       if (!payload || !parsed.success)
         return
       const action = parsed.output
-      focus.hide('execute')
+      // A paste goes to the app that was in front, so it gives the focus back.
+      focus.hide(action.type === 'clipboard' && action.op === 'paste' ? 'paste' : 'execute')
       timing('execute', differenceInMilliseconds(Date.now(), payload.requestedAt))
       if (action.type === 'openApp') {
         index.usage = bumpUsage(index.usage, action.path, Date.now())
@@ -355,8 +480,7 @@ export function setupNatsumeLauncher(params: {
         await executeAction(action, executeOps)
       }
       catch (error) {
-        log.withError(error).warn(`A launcher action failed: ${action.type}`)
-        notify(error instanceof LauncherActionError ? error.key : 'actionFailed')
+        actionFailed(action.type, error)
       }
     })
 
@@ -383,7 +507,7 @@ export function setupNatsumeLauncher(params: {
     colorPicker.cancel()
     watchers.forEach(watcher => watcher.close())
     watchers = []
-    keepAwake(false)
+    awake.off()
     const current = runtime
     runtime = undefined
     generation += 1

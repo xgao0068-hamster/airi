@@ -20,6 +20,7 @@ Put `natsume-launcher-config.json` in the NatsumeAIRI data directory. The app re
 - `shortcut` defaults to the test keys Ctrl+Alt+Shift+L. It needs Command, Control, Alt, or Super.
 - `quickCommands` maps your phrase to one local action: `openPath`, `openUrl`, `runShortcut`, or `system`.
   A phrase that equals the input is the first row. No model sees it.
+  `{ "type": "voiceCommand", "id": "hide" }` runs one command of the voice command screen.
 - `clipboardHistoryPath` is optional. It replaces the default path of the Hammerspoon clipboard history.
 - `currencyTargets` lists the currencies of a conversion with no target. It defaults to `["CNY", "AUD"]`.
 
@@ -38,21 +39,59 @@ Limits:
 | --- | --- |
 | ↑ ↓, Control P, Control N | Move the selection. |
 | Return | Run the row. A row that cannot be undone needs a second Return. |
-| ⌘Return | Show a file or app in Finder. |
+| ⌘Return | Show a file or app in Finder. On an event, open Calendar. On the Ask row, open Claude in the browser. |
+| ⌥Return | Open the folder of a file in Warp. |
 | ⌘1 to ⌘9 | Run that row of the screen. |
-| ⌘C | Copy the path, address, or result. |
+| ⌘C | Copy the path, address, result, or clipboard entry. |
+| ⌘⌫ | Remove a clipboard entry or a timer. It needs a second press. |
+| ⌫ | With an empty input, on a timer: remove it. It needs a second press. |
+| ⌘/ or `?` | Open the help screen. |
 | ⌘R | On the color screen, pick a color on the screen. |
 | Esc | Clear the input. Press it again to close and give the focus back. |
 | ⌘Q, ⌘W | Close the launcher. They do not quit an app. |
 
 A held key and a double click run no second time, so they cannot confirm a row.
 A quick command for a system command that needs a second Return also needs it.
+The text of a launcher that closed without an action comes back for 30 seconds, also after Esc cleared it.
 
-Start the input with `f ` for files, `k ` for running apps, `c ` for the clipboard, or `dl ` for downloads.
-Start it with `t ` for tabs, `m ` for the player, or `color ` for colors.
+| Start the input with | List |
+| --- | --- |
+| `f ` | Files |
+| `k ` | Running apps, with memory and processor use |
+| `c ` | Clipboard history. Return pastes. The pane on the right shows the text or the image. |
+| `dl ` | Latest downloads |
+| `ss ` | Recent screenshots |
+| `cal ` | Events of today and tomorrow |
+| `osu! ` | osu! records of today and this week |
+| `vc ` | Voice commands, which include the actions of the character |
+| `t ` | Tabs, bookmarks, and history |
+| `m ` | The player |
+| `color ` | Colors |
 
-macOS can ask for permission on the first use of a command: Automation, Accessibility, Screen Recording, or folder access.
-Lock screen and Hide other apps need Accessibility.
+In the main list you can also type:
+
+- A timer (`25m tea`), an alarm (`alarm 7:30`), or a time to stay awake (`awake 2h`).
+- A time zone query (`Tokyo now`, `Tokyo 3pm`).
+
+The **Ask Natsume** row sends the text to the chat of the character. Nothing goes to a model before you run that row.
+
+## What needs Hammerspoon
+
+Hammerspoon stays on the Mac for the voice keys, and it owns some data. A second owner in this app would lose changes.
+So the launcher asks Hammerspoon through the `hs` tool. `init.lua` loads `hs.ipc` for it.
+
+| Feature | Owner in Hammerspoon |
+| --- | --- |
+| Timers and alarms | `launcher-daily`, the same table as the voice alarm |
+| Paste, image copy, and delete of a clipboard entry | `launcher-clipboard` |
+| Screen text recognition | `launcher-daily`. The character tells the result. |
+| Calendar events | `natsume-reminders` |
+| osu! records | `natsume-desktop` |
+| Voice commands | `natsume-listen` |
+| Latin input while the launcher is open | `hs.keycodes` |
+
+If Hammerspoon does not answer, these rows say so, or a notification appears. A copy of clipboard text still works.
+The launcher sends data to `hs` as base64, so no text that you type becomes Lua code.
 
 ## Web pages
 
@@ -111,6 +150,9 @@ Use a new data directory, so your settings and the Hammerspoon launcher stay as 
 
 3. After the test, quit this instance and delete `$dir`.
 
+The test instance talks to the Hammerspoon of this Mac, so it changes real timers and the real clipboard history.
+Use a label such as `test` for a timer, and remove only entries that you copied for the test.
+
 ## Speed
 
 The app writes one line for each sample to `natsume-launcher-timing.log`. A line has a kind and milliseconds, and no input text.
@@ -143,39 +185,42 @@ If a budget fails, record the kind, the samples, and the Mac. Then keep ⌘Space
 
 ## Parity with the Hammerspoon launcher
 
-"Done" means that the code exists. It does not mean that a Mac test passed.
+"Code" means that the code exists. Nobody has run it on a Mac, so no row is a passed test.
+Paths of tests are in `apps/stage-tamagotchi/src`. `main/` stands for `main/services/natsume/launcher/`,
+and `shared/` for `shared/natsume-launcher/`.
 
-| Behavior of the old launcher | NatsumeAIRI | State |
-| --- | --- | --- |
-| Apps, file names and Chinese names, hidden uninstallers | `apps.ts` | Done |
-| Pinyin and English localization names of apps | | Gap |
-| System Settings pages | `catalog.ts` | Done |
-| Match order and usage weight | `match.ts`, `usage.ts` | Done. The history starts empty. |
-| Recent apps on an empty input | `rows.ts` | Partial. It does not add the running apps. |
-| Web search row, address row, calculator | `rows.ts` | Done |
-| Text comes back within 30 seconds | `keys.ts` | Partial. It keeps the text, not an Esc-cleared text. |
-| File search (`f `) | `files.ts` | Done |
-| Open a terminal at a file (⌥Return) and "open a terminal here" | | Gap |
-| Clipboard history (`c `) | `clipboard.ts` | Partial. It copies text and file paths from the Hammerspoon history. No paste, images, preview, or delete. |
-| Quit a running app (`k `) | `processes.ts`, `execute.ts` | Partial. Apps in the Applications folders, memory only. |
-| Lock, sleep, display off, Trash, eject, hide and quit apps | `execute.ts` | Done |
-| Keep awake | `execute.ts` | Partial. No duration. |
-| Latest downloads | `system.ts` | Done |
-| Recent screenshots | | Gap |
-| macOS Shortcuts | `system.ts`, `execute.ts` | Done |
-| Local phrases before the model | `quickCommands` | Partial. No voice phrases and no character actions. |
-| Browser tabs, bookmarks, and history (`t `) | `browser.ts` | Done. No setting for the history count. |
-| Player control (`m ` and the commands) | `player.ts` | Partial. A web video shows the browser name, not the site. No volume bar. |
-| Color picker | `color-picker.ts`, `color-window.ts` | Partial. The lens works on a still picture, not on the live screen. |
-| Currency conversion | `rates.ts`, `currency.ts` | Partial. No setting turns it off. |
-| Timers and alarms | | Gap |
-| Time zone conversion | | Gap |
-| Screen text recognition | | Gap |
-| Calendar events | | Gap |
-| osu! records and the daily summary | | Gap |
-| "Ask DeepSeek" row | | Gap. The launcher sends nothing to a model. |
-| Help screen and voice command screen | | Gap |
-| Switch the input source to ABC | | Gap |
-| Sync config and Hammerspoon reload, console, and quit | | Stays in Hammerspoon |
+| Behavior of the old launcher | State | State owner | Second press | Test | Check on a Mac |
+| --- | --- | --- | --- | --- | --- |
+| Apps, file names, Chinese names, hidden uninstallers | Code | NatsumeAIRI | No | `main/apps.test.ts` | Yes |
+| Pinyin and English localization names | Code | macOS text transform | No | `main/apps.test.ts` | The transform runs through `osascript` |
+| System Settings pages | Code | NatsumeAIRI | No | | Yes |
+| Match order and usage weight | Code. The history starts empty. | NatsumeAIRI | No | `shared/rows.test.ts` | |
+| Recent and running apps on an empty input | Code | NatsumeAIRI | No | `shared/rows.test.ts` | |
+| Web search, address, calculator | Code | NatsumeAIRI | No | `shared/rows.test.ts` | |
+| Text comes back within 30 seconds, also after Esc | Code | The page | No | `shared/keys.test.ts` | Selection and focus |
+| File search (`f `) | Code | Spotlight index | No | `main/files.test.ts` | |
+| ⌥Return and "open a terminal here" | Code | Warp, Finder | No | `main/execute.test.ts` | Automation permission for Finder |
+| Clipboard: paste, images, full text, delete | Code | Hammerspoon | Delete | `main/clipboard.test.ts`, `main/hammerspoon.test.ts` | Paste into the earlier app |
+| Quit a running app (`k `), with processor use | Code. Apps in the Applications folders. | NatsumeAIRI | No, as before | `main/processes.test.ts` | |
+| Lock, sleep, Trash, eject, hide and quit apps | Code | NatsumeAIRI | Trash, quit | `main/execute.test.ts` | |
+| Keep awake, with a duration | Code | NatsumeAIRI | No | `main/awake.test.ts` | The end does not survive a restart |
+| Latest downloads | Code | NatsumeAIRI | No | | |
+| Recent screenshots | Code | NatsumeAIRI | No | `main/screenshots.test.ts` | Folder permission |
+| macOS Shortcuts | Code | NatsumeAIRI | No | | |
+| Timers and alarms | Code | Hammerspoon | Cancel | `shared/time.test.ts`, `main/hammerspoon.test.ts` | Sound and notification |
+| Time zone conversion | Code | NatsumeAIRI | No | `shared/timezones.test.ts` | |
+| Screen text recognition | Code | Hammerspoon | No | `main/hammerspoon.test.ts` | Screen Recording permission, Esc |
+| Calendar events | Code | Hammerspoon | No | `main/hammerspoon.test.ts`, `shared/rows.test.ts` | Calendar permission |
+| osu! records and the daily summary | osu! today and week. No "today" screen. | Hammerspoon | No | `shared/rows.test.ts` | |
+| Ask a model | Code. Ask Natsume in place of DeepSeek. | Chat of the character | No | `shared/rows.test.ts` | The reply shows |
+| Help screen | Code | NatsumeAIRI | No | `shared/rows.test.ts` | |
+| Voice command screen and character actions | Code. `vc `, not by voice. | Hammerspoon | No, as before | `shared/rows.test.ts` | |
+| Local phrases before the model | Code. Quick commands and voice command names. | NatsumeAIRI, Hammerspoon | As the command | `shared/rows.test.ts` | |
+| Switch the input source to ABC | Code | Hammerspoon | No | | The earlier source comes back |
+| Browser tabs, bookmarks, and history (`t `) | Code. No setting for the history count. | The browsers | No | `shared/browser.test.ts`, `main/browser.test.ts` | Automation permission |
+| Player control (`m ` and the commands) | Code. A web video shows the browser name. No volume bar. | The players | No | `main/player.test.ts` | Automation and Accessibility permissions |
+| Color picker | Code. The lens works on a still picture of the screen. | NatsumeAIRI | No | `main/color-picker.test.ts`, `shared/color.test.ts` | Screen Recording permission |
+| Currency conversion | Code. No setting turns it off. | NatsumeAIRI | No | `main/rates.test.ts`, `shared/currency.test.ts` | Network and offline |
+| Sync config and Hammerspoon reload, console, and quit | Stays in Hammerspoon | | | | |
 
 While a gap is open, the Hammerspoon launcher stays the daily launcher.

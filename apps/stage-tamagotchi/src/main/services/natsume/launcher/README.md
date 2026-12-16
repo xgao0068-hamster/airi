@@ -2,18 +2,21 @@
 
 The native launcher window of NatsumeAIRI. It is off by default.
 
-Use it to open apps and files and to run local commands. Do not use it to talk to a model. Spotlight does that.
+Use it to open apps and files and to run local commands. It sends text to a model only when you run the Ask Natsume row.
+For a chat input, use Spotlight.
 
-[docs/zhimo/launcher.md](../../../../../../../docs/zhimo/launcher.md) tells the config, the keys, the test run, and the gaps.
+[docs/zhimo/launcher.md](../../../../../../../docs/zhimo/launcher.md) tells the config, the keys, what needs Hammerspoon, the test run, and the gaps.
 
 | File | Content |
 | --- | --- |
 | `index.ts` | Config, shortcut, window, and handlers. |
 | `shortcut.ts`, `focus.ts` | The global shortcut and the open and close state. |
-| `apps.ts`, `files.ts`, `processes.ts`, `clipboard.ts`, `browser.ts` | The providers. |
+| `apps.ts`, `files.ts`, `processes.ts`, `clipboard.ts`, `screenshots.ts`, `browser.ts` | The providers. |
 | `player.ts` | The state and the commands of the local players. |
 | `rates.ts` | The cached exchange rate table. |
 | `color-picker.ts`, `color-window.ts` | One color pick, and its screen and window boundary. |
+| `hammerspoon.ts` | The calls for the data that Hammerspoon owns. |
+| `awake.ts` | Keep awake, with a duration. |
 | `execute.ts` | The actions that the user selects. |
 | `system.ts`, `window.ts` | The macOS and Electron boundaries. |
 

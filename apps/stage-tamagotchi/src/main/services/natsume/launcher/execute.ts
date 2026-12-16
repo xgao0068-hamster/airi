@@ -2,6 +2,10 @@ import type { PlayerCommand, PlayerError } from '../../../../shared/natsume-laun
 import type { LauncherAction, ProcessEntry, SystemCommand } from '../../../../shared/natsume-launcher/types'
 import type { TabProblem, TabTarget } from './browser'
 
+import { dirname } from 'node:path'
+
+import { differenceInSeconds } from 'date-fns'
+
 import { settingsPaneScheme } from '../../../../shared/natsume-launcher/catalog'
 
 export interface ExecuteOps {
@@ -10,12 +14,22 @@ export interface ExecuteOps {
   reveal: (path: string) => void
   openUrl: (url: string) => Promise<void>
   copy: (text: string) => void
-  copyClipboard: (id: string) => Promise<void>
+  /** Puts a clipboard history entry on the clipboard, or pastes it into the app in front. */
+  clipboard: (id: string, op: 'paste' | 'copy') => Promise<void>
   /** Runs a program with an argument list. No shell reads the arguments. */
   run: (file: string, args: string[]) => Promise<string>
   processes: () => Promise<ProcessEntry[]>
   kill: (pid: number) => void
-  keepAwake: (on: boolean) => void
+  keepAwake: (seconds?: number) => void
+  stopAwake: () => void
+  startTimer: (seconds: number, label: string) => Promise<void>
+  ocr: () => Promise<void>
+  voiceCommand: (id: string) => Promise<void>
+  ask: (text: string) => Promise<void>
+  isDirectory: (path: string) => Promise<boolean>
+  home: string
+  /** macOS did not let the app read the Finder window. */
+  finderDenied: () => void
   /** Resolves to the problem of the command, if it has one. */
   player: (command: PlayerCommand, volume?: number) => Promise<PlayerError | undefined>
   /** Resolves to the problem of the switch, if it has one. */
@@ -39,7 +53,38 @@ const BROWSER_APPS = { Dia: 'Dia', Chrome: 'Google Chrome', Arc: 'Arc', Safari: 
 // The companion app of the character stays open when the user quits all apps.
 const KEPT_APPS = ['Finder', 'Hammerspoon']
 const osascript = '/usr/bin/osascript'
+const OSU_BUNDLE = 'sh.ppy.osu.lazer'
+// The folder of the front Finder window. It is empty without a window or for a window that is no folder.
+const FINDER_FOLDER = [
+  'tell application "Finder"',
+  'if (count of Finder windows) is 0 then return ""',
+  'try',
+  'return POSIX path of (target of front Finder window as alias)',
+  'on error',
+  'return ""',
+  'end try',
+  'end tell',
+]
 
+/** Opens a new Warp tab in `folder`. */
+async function openTerminal(ops: ExecuteOps, folder: string): Promise<void> {
+  // Warp does not read a plus sign as a space, so the path is percent encoded.
+  await ops.openUrl(`warp://action/new_tab?path=${encodeURIComponent(folder).replaceAll('%2F', '/')}`)
+}
+
+async function terminalHere(ops: ExecuteOps): Promise<void> {
+  let folder = ''
+  try {
+    folder = (await ops.run(osascript, FINDER_FOLDER.flatMap(line => ['-e', line]))).trim().replace(/(.)\/$/, '$1')
+  }
+  catch (error) {
+    // -1743 is the Apple event error of a denied Automation permission.
+    if (!String(error).includes('-1743'))
+      throw error
+    ops.finderDenied()
+  }
+  await openTerminal(ops, folder && await ops.isDirectory(folder) ? folder : ops.home)
+}
 async function quitApp(ops: ExecuteOps, path: string): Promise<void> {
   // The quit event lets the app ask to save. The path goes in as an argument, not as script text.
   await ops.run(osascript, ['-e', 'on run argv', '-e', 'tell application (item 1 of argv) to quit', '-e', 'end run', path])
@@ -72,8 +117,8 @@ async function runSystem(ops: ExecuteOps, command: SystemCommand): Promise<void>
     hideOthers: () => script('tell application "System Events" to set visible of (every process whose visible is true and frontmost is false) to false'),
     quitAll: () => quitApps(ops, false),
     quitOthers: () => quitApps(ops, true),
-    keepAwake: () => ops.keepAwake(true),
-    stopAwake: () => ops.keepAwake(false),
+    keepAwake: () => ops.keepAwake(),
+    stopAwake: () => ops.stopAwake(),
   }
   await commands[command]()
 }
@@ -102,8 +147,35 @@ export async function executeAction(action: LauncherAction, ops: ExecuteOps): Pr
     case 'copy':
       ops.copy(action.text)
       return
-    case 'copyClipboard':
-      await ops.copyClipboard(action.id)
+    case 'clipboard':
+      await ops.clipboard(action.id, action.op)
+      return
+    case 'timer':
+      await ops.startTimer(action.seconds, action.label)
+      return
+    case 'alarm':
+      await ops.startTimer(Math.max(1, differenceInSeconds(action.at, Date.now(), { roundingMethod: 'round' })), action.label)
+      return
+    case 'keepAwake':
+      ops.keepAwake(action.seconds)
+      return
+    case 'ocr':
+      await ops.ocr()
+      return
+    case 'terminalHere':
+      await terminalHere(ops)
+      return
+    case 'terminal':
+      await openTerminal(ops, await ops.isDirectory(action.path) ? action.path : dirname(action.path))
+      return
+    case 'openOsu':
+      await ops.run('/usr/bin/open', ['-b', OSU_BUNDLE])
+      return
+    case 'ask':
+      await ops.ask(action.text)
+      return
+    case 'voiceCommand':
+      await ops.voiceCommand(action.id)
       return
     case 'runShortcut':
       await ops.run('/usr/bin/shortcuts', ['run', action.name])

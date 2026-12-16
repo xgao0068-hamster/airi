@@ -9,6 +9,7 @@ function fakeIO(plists: Record<string, Record<string, unknown>>, apps: string[])
     readDir: vi.fn<AppScanIO['readDir']>(async dir => dir === '/Applications' ? apps.map(name => ({ name, isDirectory: true })) : []),
     readPlist: vi.fn<AppScanIO['readPlist']>(async path => plists[path]),
     modifiedAt: vi.fn<AppScanIO['modifiedAt']>(async () => 1),
+    romanize: vi.fn<AppScanIO['romanize']>(async texts => texts.map(() => 'bei wang lu')),
   }
 }
 
@@ -40,5 +41,28 @@ describe('launcher application index', () => {
     await scan(['/Applications'], [])
 
     expect(io.readPlist.mock.calls.length).toBe(reads)
+  })
+
+  it('adds pinyin and initials to a Chinese name and asks once for each name', async () => {
+    const io = fakeIO({
+      '/Applications/Notes.app/Contents/Resources/zh_CN.lproj/InfoPlist.strings': { CFBundleDisplayName: '备忘录' },
+    }, ['Notes.app'])
+    const scan = createAppScanner(io)
+
+    await scan(['/Applications'], [])
+    const [app] = await scan(['/Applications'], [])
+
+    expect(app.aliases).toEqual(['beiwanglu', 'bwl'])
+    expect(io.romanize).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds the English localization name', async () => {
+    const io = fakeIO({
+      '/Applications/Sample.app/Contents/Resources/en.lproj/InfoPlist.strings': { CFBundleDisplayName: 'Ledger' },
+    }, ['Sample.app'])
+
+    const [app] = await createAppScanner(io)(['/Applications'], [])
+
+    expect(app.names).toEqual(['Sample', 'Ledger'])
   })
 })

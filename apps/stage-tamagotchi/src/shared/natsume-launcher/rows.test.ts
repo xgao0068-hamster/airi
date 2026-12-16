@@ -15,6 +15,11 @@ function rows(query: string, patch: Partial<LauncherResultsInput> = {}) {
     pending: false,
     processes: [],
     clipboard: [],
+    live: { timers: [], events: [], voiceCommands: [], running: [], awakeUntil: null, hammerspoon: true },
+    calendar: { state: 'ok', events: [] },
+    osu: null,
+    screenshotsDenied: false,
+    localZone: 'Europe/London',
     translate: (key, params) => params ? `${key} ${Object.values(params).join(' ')}` : key,
     now: 1_000_000,
     ...patch,
@@ -40,7 +45,7 @@ describe('launcher results', () => {
 
   it('finds a running app by the name in the application index', () => {
     const index = { apps: [{ ...app('TextEdit'), name: 'TextEdit \u6587\u672C\u7F16\u8F91' }], usage: {}, quickCommands: [], shortcuts: [] }
-    const processes = [{ pid: 7, name: 'TextEdit', path: '/Applications/TextEdit.app', memory: 1024 }]
+    const processes = [{ pid: 7, name: 'TextEdit', path: '/Applications/TextEdit.app', memory: 1024, cpu: 0 }]
 
     const result = rows('k \u6587\u672C', { index, processes })
 
@@ -48,7 +53,7 @@ describe('launcher results', () => {
   })
 
   it('puts a better match of a running app before a larger app', () => {
-    const processes = ['Sticky Notes', 'Notes'].map((name, i) => ({ pid: i + 1, name, path: `/Applications/${name}.app`, memory: 9000 - i }))
+    const processes = ['Sticky Notes', 'Notes'].map((name, i) => ({ pid: i + 1, name, path: `/Applications/${name}.app`, memory: 9000 - i, cpu: 0 }))
 
     expect(rows('k note', { processes }).map(row => row.title)).toEqual(['Notes', 'Sticky Notes'])
   })
@@ -124,7 +129,7 @@ describe('launcher results', () => {
 
     const result = rows('sample', { browser: { tabs, entries, denied: [], pending: false } })
 
-    expect(result.map(row => [row.kind, row.source])).toEqual([['tab', 'Safari'], ['history', 'Dia'], ['web', undefined]])
+    expect(result.map(row => [row.kind, row.source])).toEqual([['tab', 'Safari'], ['history', 'Dia'], ['ask', undefined], ['web', undefined]])
     expect(result[0].action).toMatchObject({ type: 'switchTab', browser: 'Safari' })
     expect(result[1].action).toEqual({ type: 'openInBrowser', url: 'https://example.com/old', browser: 'Dia' })
   })
@@ -153,9 +158,71 @@ describe('launcher results', () => {
   })
 
   it('does not search the clipboard from the main list', () => {
-    const clipboard = [{ id: '1', text: 'secret words', files: [] }]
+    const clipboard = [{ id: '1', kind: 'text' as const, text: 'secret words', files: [] }]
 
     expect(rows('secret', { clipboard }).some(row => row.kind === 'clipboard')).toBe(false)
-    expect(rows('c secret', { clipboard })[0]).toMatchObject({ kind: 'clipboard', action: { type: 'copyClipboard', id: '1' } })
+    expect(rows('c secret', { clipboard })[0]).toMatchObject({ kind: 'clipboard', action: { type: 'clipboard', op: 'paste', id: '1' } })
+  })
+
+  it('asks the model only from its own row, and not for one or two letters', () => {
+    expect(rows('how are you').find(row => row.kind === 'ask')?.action).toEqual({ type: 'ask', text: 'how are you' })
+    expect(rows('no').some(row => row.kind === 'ask')).toBe(false)
+    expect(rows('example.com').some(row => row.kind === 'ask')).toBe(false)
+  })
+
+  it('starts a timer from the text and needs Hammerspoon for it', () => {
+    expect(rows('25m tea')[0]).toMatchObject({ kind: 'newTimer', action: { type: 'timer', seconds: 1500, label: 'tea' } })
+
+    const offline = rows('25m tea', { live: { timers: [], events: [], voiceCommands: [], running: [], awakeUntil: null, hammerspoon: false } })
+
+    expect(offline[0]).toMatchObject({ kind: 'newTimer' })
+    expect(offline[0].action).toBeUndefined()
+  })
+
+  it('lists running timers first and lets each be extended or removed', () => {
+    const live = { timers: [{ id: 3, label: 'tea', seconds: 60, at: 1_060_000 }], events: [], voiceCommands: [], running: [], awakeUntil: null, hammerspoon: true }
+
+    expect(rows('', { live })[0]).toMatchObject({
+      title: 'tea',
+      until: 1_060_000,
+      stay: { type: 'extendTimer', id: 3, seconds: 300 },
+      remove: { type: 'cancelTimer', id: 3 },
+    })
+  })
+
+  it('adds running apps below the recent apps', () => {
+    const live = { timers: [], events: [], voiceCommands: [], running: ['/Applications/Sticky Notes.app'], awakeUntil: null, hammerspoon: true }
+    const index = { apps: [app('Notes'), app('Sticky Notes')], usage: { '/Applications/Notes.app': { count: 1, at: 1 } }, quickCommands: [], shortcuts: [] }
+
+    expect(rows('', { index, live }).map(row => row.title)).toEqual(['Notes', 'Sticky Notes'])
+  })
+
+  it('runs a voice command that is typed in full before the other results', () => {
+    const live = { timers: [], events: [], voiceCommands: [{ id: 'hide', name: 'Hide away', alias: '' }], running: [], awakeUntil: null, hammerspoon: true }
+
+    expect(rows('hide away', { live })[0]).toMatchObject({ kind: 'voice', action: { type: 'voiceCommand', id: 'hide' } })
+  })
+
+  it('pastes a clipboard entry on Return, copies it on Command C, and removes it with a separate key', () => {
+    const clipboard = [{ id: 'a-1', kind: 'image' as const, text: '', files: [], width: 4, height: 3 }]
+
+    expect(rows('c ', { clipboard })[0]).toMatchObject({
+      action: { type: 'clipboard', op: 'paste', id: 'a-1' },
+      copyAction: { type: 'clipboard', op: 'copy', id: 'a-1' },
+      remove: { type: 'deleteClipboard', id: 'a-1' },
+      preview: 'a-1',
+    })
+  })
+
+  it.each([
+    ['cal ', 'tamagotchi.natsumeLauncher.calendar.denied', { calendar: { state: 'denied' as const, events: [] } }],
+    ['ss ', 'tamagotchi.natsumeLauncher.screenshotsDenied', { screenshotsDenied: true }],
+    ['osu! ', 'tamagotchi.natsumeLauncher.needsHammerspoon', { osu: { state: 'unavailable' as const } }],
+  ])('says why %j has no rows', (query, title, patch) => {
+    expect(rows(query, patch)).toEqual([{ key: 'status', kind: 'status', title }])
+  })
+
+  it('puts an example from the help screen in the input', () => {
+    expect(rows('?timer').find(row => row.key === 'help:timer')).toMatchObject({ fill: '25m tea' })
   })
 })

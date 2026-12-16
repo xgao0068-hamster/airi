@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, lateSelection, moveSelection, restoredText } from './keys'
+import { clickIntent, escapeStep, firstSelectable, keptSelection, keyIntent, lateSelection, moveSelection, restoredText, textToKeep } from './keys'
 
 function press(key: string, patch: Partial<Parameters<typeof keyIntent>[0]> = {}) {
   return keyIntent({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, repeat: false, ...patch })
@@ -48,7 +48,7 @@ describe('launcher keys', () => {
   })
 
   it('skips a row that only tells a state', () => {
-    const rows = [{ key: 'status' }, { key: 'a', action: {} }, { key: 'note' }, { key: 'b', fill: 'f ' }]
+    const rows = [{ key: 'status', kind: 'status' }, { key: 'a', kind: 'app' }, { key: 'playing', kind: 'playing' }, { key: 'b', kind: 'help' }]
 
     expect(firstSelectable(rows)).toBe(1)
     expect(moveSelection(rows, 1, 1)).toBe(3)
@@ -60,7 +60,7 @@ describe('launcher keys', () => {
 
     expect(keptSelection(rows, 'web', 1)).toBe(2)
     expect(keptSelection(rows, 'gone', 1)).toBe(1)
-    expect(keptSelection([{ key: 'status' }, { key: 'a', action: {} }], 'gone', 0)).toBe(1)
+    expect(keptSelection([{ key: 'status', kind: 'status' }, { key: 'a', kind: 'app' }], 'gone', 0)).toBe(1)
   })
 
   // https://linear.app/issue/PRO-856
@@ -73,11 +73,20 @@ describe('launcher keys', () => {
     const before = [{ key: 'currency:status', kind: 'status' }, { key: 'web', kind: 'web', action: {} }]
     const after = [{ key: 'currency:CNY', kind: 'currency', action: {} }, { key: 'web', kind: 'web', action: {} }]
 
-    expect(lateSelection(before, after, 1, false)).toBe(0)
-    expect(lateSelection(before, after, 1, true)).toBe(1)
+    const untouched = { moved: false, empty: false }
+    expect(lateSelection(before, after, 1, untouched)).toBe(0)
+    expect(lateSelection(before, after, 1, { moved: true, empty: false })).toBe(1)
     // A newer table changes the values only, and tabs never take the selection.
-    expect(lateSelection(after, after, 1, false)).toBe(1)
-    expect(lateSelection(before, [{ key: 'tab', kind: 'tab', action: {} }, ...before], 1, false)).toBe(2)
+    expect(lateSelection(after, after, 1, untouched)).toBe(1)
+    expect(lateSelection(before, [{ key: 'tab', kind: 'tab', action: {} }, ...before], 1, untouched)).toBe(2)
+  })
+
+  it('stays on the top of the empty list when a timer arrives, unless the user moved', () => {
+    const apps = [{ key: 'app:a', kind: 'app' }, { key: 'app:b', kind: 'app' }]
+    const withTimer = [{ key: 'timer:1', kind: 'timer' }, ...apps]
+
+    expect(lateSelection(apps, withTimer, 0, { moved: false, empty: true })).toBe(0)
+    expect(lateSelection(apps, withTimer, 1, { moved: true, empty: true })).toBe(2)
   })
 
   // https://linear.app/issue/PRO-856
@@ -89,5 +98,22 @@ describe('launcher keys', () => {
   it('restores the text for 30 seconds (PRO-856)', () => {
     expect(restoredText({ text: 'abc', at: 0 }, 30_000)).toBe('abc')
     expect(restoredText({ text: 'abc', at: 0 }, 30_001)).toBe('')
+  })
+
+  it('opens the folder of a file in a terminal with Option Return', () => {
+    expect(press('Enter', { altKey: true })).toEqual({ type: 'enter', variant: 'terminal' })
+  })
+
+  it('removes a row with Command Delete, and a held key cannot confirm it', () => {
+    expect(press('Backspace', { metaKey: true })).toEqual({ type: 'remove' })
+    expect(press('Backspace', { metaKey: true, repeat: true })).toEqual({ type: 'ignore' })
+    // Delete alone must still edit the text while it is held.
+    expect(press('Backspace', { repeat: true })).toBeNull()
+  })
+
+  it('keeps the text that Esc cleared before the close', () => {
+    expect(textToKeep('', 'f report')).toBe('f report')
+    expect(textToKeep('new', 'old')).toBe('new')
+    expect(textToKeep('', undefined)).toBe('')
   })
 })

@@ -4,7 +4,14 @@ noMatch: 没有找到
 confirmAgain: 再按一次回车：{title}
 open: 打开 {target}
 webSearch: 在网页里搜“{query}”
+removeAgain: 再按一次删除键：{title}
+ask: 问夏目：{query}
+image: 图片 {width} x {height}
+needsHammerspoon: Hammerspoon 没有回应
+screenshotsDenied: macOS 不让应用读截图文件夹
 hints:
+  clipboard: 回车粘贴 · ⌘C 复制 · ⌘⌫ 删除 · Esc 返回
+  timer: 回车加 5 分钟 · ⌫ 取消计时 · Esc 关闭
   main: 回车打开 · ⌘ 回车在访达中显示 · ⌘C 复制 · Esc 关闭
   processes: 回车退出 · ⌥⌘ 回车强制结束 · Esc 返回
   player: 回车执行 · Esc 返回
@@ -23,6 +30,8 @@ errors:
   tabAmbiguous: 有好几个一样的标签页，没切。
   tabPermission: 请在系统设置的“自动化”里允许 NatsumeAIRI 控制网页应用。
   tabFailed: 网页应用没有切过去。
+  hammerspoonFailed: Hammerspoon 没有做成，看看它是否开着。
+  finderDenied: macOS 不让应用读访达，命令行开在了主目录。
 kinds:
   quick: 快捷指令
   url: 网址
@@ -42,6 +51,16 @@ kinds:
   bookmark: 书签
   history: 历史
   playing: 正在放
+  timer: 计时器
+  newTimer: 计时器
+  alarm: 闹钟
+  awake: 命令
+  timezone: 时区
+  ask: 大模型
+  voice: 语音命令
+  event: 日程
+  osu: osu!
+  help: 速查
 currency:
   cached: 缓存汇率
   loading: 正在取汇率…
@@ -98,6 +117,13 @@ commands:
   player: 播放器
   tabs: 标签页、书签、历史
   color: 取色
+  ocr: 截屏认字
+  terminalHere: 在这里开命令行
+  screenshots: 最近截图
+  calendar: 日程
+  osu: osu! 记录
+  voice: 语音命令
+  help: 速查
 panes:
   bluetooth: 蓝牙
   wifi: Wi-Fi
@@ -120,3 +146,60 @@ panes:
   loginItems: 登录项
   users: 用户与群组
   dateTime: 日期与时间
+timer:
+  title: 计时 {duration}
+  hint: 接着打时长，例如“计时 25 分钟”
+  endsAt: '{time} 结束'
+  alarmToday: '{time} 的闹钟'
+  alarmTomorrow: 明天 {time} 的闹钟
+  alarmLabel: 闹钟 {time}
+  awake: 保持唤醒 {duration}
+calendar:
+  today: 今天
+  tomorrow: 明天
+  allDay: 全天
+  untitled: （没有标题）
+  denied: Hammerspoon 没有读日历的权限
+timezone:
+  now: '{city} {time} · {weekday}'
+  in: '= 这里 {time} · {weekday}'
+  out: '= {city} {time} · {weekday}'
+  ahead: 这里现在 {from} · {city}快 {ahead} 小时
+  behind: 这里现在 {from} · {city}慢 {ahead} 小时
+  same: 这里现在 {from} · 时间一样
+  inDetail: '{city} {from} 换成这里'
+  outDetail: 这里 {from} 换成{city}
+osu:
+  off: 夏目设置里关掉了 osu! 记录
+  today: 今天
+  week: 这周
+  summary: '{plays} 首 · 过了 {passed} 首 · {time}'
+  plays: 这周打了 {plays} 次
+help:
+  files: 搜文件
+  processes: 结束进程
+  clipboard: 剪贴板历史
+  downloads: 最新下载
+  screenshots: 最近截图
+  calendar: 日程
+  osu: osu! 记录
+  voice: 语音命令
+  tabs: 标签页、书签、历史
+  player: 播放器
+  color: 取色
+  currency: 汇率换算
+  timer: 计时
+  alarm: 闹钟
+  awake: 保持唤醒一段时间
+  timezone: 时区换算
+  calculator: 计算
+  ask: 在“问夏目”那一行回车，把问题发给她
+  move: 上下选
+  reveal: 在访达中显示
+  terminal: 在 Warp 打开文件所在文件夹
+  copy: 复制
+  pickColor: 在取色屏取色
+  remove: 删掉剪贴板记录或计时
+  pick: 执行这一屏的第几行
+  escape: 先清空，再关闭
+  help: 打开、关掉速查
