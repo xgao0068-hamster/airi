@@ -2,7 +2,7 @@ import type { BrowserName, BrowserTab, TabList, WebEntry } from '../../../../sha
 
 import { errorMessageFrom } from '@moeru/std'
 import { differenceInSeconds, secondsToMilliseconds } from 'date-fns'
-import { uniq } from 'es-toolkit'
+import { isEqual, uniq } from 'es-toolkit'
 import { array, number, object, optional, record, safeParse, string, unknown } from 'valibot'
 
 import { browserNameSchema } from '../../../../shared/natsume-launcher/browser'
@@ -223,7 +223,11 @@ export function createBrowserSource(io: BrowserIO) {
         return { tabs: [], denied: [] }
       const { tabs, read, denied } = parsed.output
       // A refused browser leaves the list, so that the main search does not ask for it again.
-      io.grant(uniq([...io.granted(), ...read]).filter(name => !denied.includes(name)))
+      const known = io.granted()
+      const next = uniq([...known, ...read]).filter(name => !denied.includes(name))
+      // The tab screen reads each second, so an equal list is not written again.
+      if (!isEqual(next, known))
+        io.grant(next)
       return {
         denied,
         tabs: tabs.map(tab => ({

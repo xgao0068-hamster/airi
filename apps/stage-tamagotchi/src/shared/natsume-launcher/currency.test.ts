@@ -17,11 +17,17 @@ describe('launcher currency', () => {
     ['100 usd', { amount: 100, from: 'USD' }],
     ['1.5k 美元 换 人民币', { amount: 1500, from: 'USD', to: 'CNY' }],
     ['usd 2万', { amount: 20000, from: 'USD' }],
+    ['100美元换成人民币', { amount: 100, from: 'USD', to: 'CNY' }],
+    ['100美元兑换人民币', { amount: 100, from: 'USD', to: 'CNY' }],
+    ['100美元转澳元', { amount: 100, from: 'USD', to: 'AUD' }],
+    ['3千日元 换 美元', { amount: 3000, from: 'JPY', to: 'USD' }],
+    ['1万元', { amount: 10000, from: 'CNY' }],
+    ['100，000 usd', { amount: 100000, from: 'USD' }],
   ])('reads %s', (query, expected) => {
     expect(parseConversion(query)).toMatchObject(expected)
   })
 
-  it.each(['100', '100 usd to', 'usd', '3 个', '100 usd to 苹果'])('reads no conversion from %s', (query) => {
+  it.each(['100', '100万', '100 usd to', 'usd', '3 个', '100 usd to 苹果'])('reads no conversion from %s', (query) => {
     expect(parseConversion(query)).toBeNull()
   })
 
