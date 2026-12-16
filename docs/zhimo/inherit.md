@@ -16,7 +16,8 @@ It never writes to the old data. Nobody has run these steps on a Mac yet.
 | Character assets and motion lists | `zhimo.assetsRoot`, `enabled.json`, `feedback-table.json` | `natsume-renderer-host-config.json` | By hand |
 | Chat rules | `chat-rules.md` | character card text | By hand |
 | Menu, actions, speech vocabulary, other `desktop.*`, `roam.*`, launcher settings | settings and plugin files | none | Not supported. The old app keeps them. |
-| Cards and reminders in chats, Japanese text, faces, send states | chat record files | none | Not supported. The report counts them. |
+| Cards and reminders in chats, Japanese text | chat record files | none | Not supported. The report counts them. |
+| Faces and send states of chat lines | chat record files | none | Not supported. The report does not count them. |
 | Keychain and provider keys | keychain | none | Excluded. Enter them again. |
 | Machine paths, size, position, drafts, caches, logs, locks | local state | none | Excluded |
 
