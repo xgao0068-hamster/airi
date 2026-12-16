@@ -35,9 +35,78 @@ Other conditions:
 
 - **Kokoro TTS**: runs inside the app and needs no key. The first use downloads a model. `kokoro-js` 1.2.1 has English voices only.
 - **OpenAI Compatible**: any server that has `/v1/audio/speech`.
-- **The original Natsume voice**: you cannot connect it by settings. It uses Fish Audio (a paid key) and a local GPT-SoVITS server (`/tts`).
-  The app has no Fish Audio provider. The GPT-SoVITS API does not have the OpenAI shape. An adapter is a separate task.
+- **The local Natsume voice**: OpenAI Compatible with `scripts/natsume/voice-adapter.py`. See the next section.
+  The original Natsume also uses Fish Audio (a paid key). The app has no Fish Audio provider.
 - The app also has paid cloud speech providers. This change turns none of them on.
+
+## Local Natsume voice
+
+`scripts/natsume/voice-adapter.py` changes the app request into the `/tts` request of a GPT-SoVITS server on this Mac.
+It listens on `127.0.0.1` and calls `127.0.0.1` only. It never starts or stops the server, and it costs nothing.
+Nobody has tried it with a real server yet.
+
+Make `~/.config/natsume-voice/config.json`. Keep it out of every repository. Then run `chmod 600` on it.
+
+```json
+{
+  "api_key": "choose-any-text",
+  "ref_audio_path": "/home/user/voice/reference.wav",
+  "prompt_text": "The words that the reference audio says",
+  "prompt_lang": "ja"
+}
+```
+
+| Field | Required | Default | Value |
+| --- | --- | --- | --- |
+| `api_key` | yes | none | Printable ASCII. Enter the same text in the app. |
+| `ref_audio_path`, `prompt_text`, `prompt_lang` | yes | none | The reference of your voice, as the GPT-SoVITS server reads it. |
+| `upstream_port` | no | 9880 | The port of the GPT-SoVITS server. |
+| `timeout` | no | 60 | Seconds for one call to the server. |
+| `gpt_weights_path`, `sovits_weights_path` | no | none | Give both or neither. |
+
+The server starts with the weights of its own config file. If they are not the Natsume weights, give both weight fields.
+The adapter then loads them before the first sentence, and again after it finds the server down.
+If you restart the server and no sentence fails, restart the adapter too.
+
+Start the server as you usually do. Then start the adapter:
+
+```sh
+python3 scripts/natsume/voice-adapter.py
+```
+
+In the app, set the speech provider to OpenAI Compatible:
+
+- URL `http://127.0.0.1:18766/v1/`, with the last `/`.
+- Key: the `api_key` from the config.
+- Model `natsume-sovits-tts`.
+- Voice `natsume-ja` for Japanese replies, or `natsume-zh` for Chinese replies. The app sends no language, so the voice sets it.
+
+The app sends one request for each part of a reply. The adapter prints one line for each, with no text:
+`speech request #1: ok natsume-ja`, or `speech request #2: error upstream_down`.
+Stop the adapter with Ctrl+C.
+
+When a request fails, the chat keeps the text. The speech test on the settings page shows the error message.
+A chat reply only logs a console warning, so also read the adapter terminal.
+
+| Code | Cause |
+| --- | --- |
+| `no_config` | The config file is missing or wrong. The adapter prints the reason when it starts. |
+| `bad_key`, `bad_voice`, `bad_host` | The app settings do not match this page. |
+| `upstream_down`, `upstream_timeout` | The server does not run, or it is too slow. |
+| `upstream_error`, `weights_failed`, `invalid_audio` | The server refused the request or the weights, or returned no WAV. |
+
+### Check both languages
+
+1. Start the server and the adapter.
+2. Start the fixed reply server with a Japanese sentence: `scripts/natsume/voice-loopback.py --reply "今日はいい天気ですね。"`.
+3. Follow "Isolated test run" below. For speech, use the adapter settings above with the voice `natsume-ja`.
+   Expected: you hear the sentence once, and the adapter prints one new `ok natsume-ja` line.
+4. Restart the fixed reply server with `--reply "今天天气很好。"`. Set the voice to `natsume-zh` and send one message.
+   Expected: you hear the sentence once, and the adapter prints one new `ok natsume-zh` line.
+
+To test the unavailable server, leave your server running. Start the adapter with `--config` and a temporary copy of the config.
+Give that copy an `upstream_port` that nothing uses.
+Expected: the chat shows the reply text, and the adapter prints `error upstream_down`.
 
 ## Failure feedback
 
