@@ -14,7 +14,7 @@ const PRESS = { type: 'down', screen: [100, 700] as [number, number], offset: [6
 
 function setup(options: { canLead?: boolean, position?: Point } = {}) {
   const state = { displays: [first, second], cursor: { x: 100, y: 700 }, changed: () => {} }
-  const sent: Record<string, any>[] = []
+  const sent: Record<string, unknown>[] = []
   const unsubscribe = vi.fn()
   const character = new NatsumeCharacter({
     screen: {
@@ -182,6 +182,21 @@ describe('natsume character', () => {
     expect(commands('say')).toEqual([{ text, hold: 2500 }])
     expect(commands('holdBubble')).toEqual([{ ms: 6300 }])
     expect(commands('mouth')).toEqual([{ text }])
+  })
+
+  it('keeps the window large until the hold of a long reply ends', async () => {
+    const { character, windows } = setup()
+
+    character.say('a'.repeat(40))
+    character.receive({ type: 'bubble', w: 340, h: 100 })
+    // The shell reports a close at the end of the `say` time, while the hold still shows the bubble.
+    await vi.advanceTimersByTimeAsync(2_500)
+    character.receive({ type: 'bubble', w: 0, h: 0 })
+    expect(windows().at(-1)).toMatchObject({ w: 340, h: 390 })
+
+    await vi.advanceTimersByTimeAsync(3_800)
+    character.receive({ type: 'bubble', w: 0, h: 0 })
+    expect(windows().at(-1)).toMatchObject({ w: 236, h: 282 })
   })
 
   it('stops its timers and its display listener', async () => {

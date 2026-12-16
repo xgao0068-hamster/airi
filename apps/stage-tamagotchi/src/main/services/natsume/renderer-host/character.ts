@@ -34,6 +34,8 @@ const LAND_EARLY_SECONDS = 0.1
 const LAND_PREDICT_SECONDS = 0.4
 const BUBBLE_HOLD_MS = 2_500
 const BUBBLE_TAIL_SECONDS = 0.3
+/** A close that comes later than this before the end of the hold is real. */
+const HOLD_EARLY_MS = 150
 
 interface Press {
   start: Point
@@ -71,6 +73,7 @@ export class NatsumeCharacter {
   /** The shell plays its airborne animation, and it needs `air` off at the end. */
   private airborne = false
   private dropTimer?: ReturnType<typeof setTimeout>
+  private holdTimer?: ReturnType<typeof setTimeout>
   private readonly unsubscribe: () => void
 
   constructor(private readonly options: {
@@ -115,6 +118,10 @@ export class NatsumeCharacter {
           this.command('react', { kind: 'touch' })
         break
       case 'bubble':
+        // While `holdBubble` runs, the shell reports a close at the end of the `say` time, but it keeps
+        // the bubble. It reports again when it closes it. `natsume.lua` ignores the first report too.
+        if (!message.w && this.holdTimer)
+          break
         this.bubble = { width: message.w ?? 0, height: message.h ?? 0 }
         // A drag or a fall places the window itself.
         if (!this.press?.lift)
@@ -132,13 +139,17 @@ export class NatsumeCharacter {
   say(text: string) {
     const readSeconds = Math.max(2.5, Math.min(10, Array.from(text).length * 0.15))
     this.command('say', { text, hold: BUBBLE_HOLD_MS })
-    this.command('holdBubble', { ms: Math.round((readSeconds + BUBBLE_TAIL_SECONDS) * 1000) })
+    const holdMs = Math.round((readSeconds + BUBBLE_TAIL_SECONDS) * 1000)
+    this.command('holdBubble', { ms: holdMs })
+    clearTimeout(this.holdTimer)
+    this.holdTimer = setTimeout(() => this.holdTimer = undefined, holdMs - HOLD_EARLY_MS)
   }
 
   dispose() {
     this.stopPress()
     this.stopFall()
     clearTimeout(this.dropTimer)
+    clearTimeout(this.holdTimer)
     this.unsubscribe()
   }
 
@@ -227,8 +238,8 @@ export class NatsumeCharacter {
       size: { w, h, ...(bubbleBelow > 0 ? { bubbleBelow } : {}) },
     }
 
-    // A character that is still in the air keeps its animation.
-    if (this.airborne || this.leading)
+    // A character that is still in the air keeps its airborne animation.
+    if (this.airborne)
       return
     if (this.options.canLead) {
       this.leading = true

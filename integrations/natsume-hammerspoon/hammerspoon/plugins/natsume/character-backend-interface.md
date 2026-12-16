@@ -71,6 +71,8 @@ N.start({ ... }, ctx)
 | `pasteCard` | `id`、`state` | 粘贴卡片 |
 | `pointerMoved` | `x`、`y` | `watchPointer(true)` 之后的光标位置 |
 
+原生渲染器另回 `up {screen}`（在她身上按下后松开）。夏目用自己的鼠标监听收尾拖动，不处理这条，所以不在表和 `B.events` 里（PRO-851）。
+
 `B.events` 列的是现在夏目会处理或经手的事件名；列表之外的事件夏目不专门处理，也不报错。新实现要加新事件：先在这里和协议里写，再在 `natsume.lua` 的 `onMessage` 里加一支。
 
 ## 时序
