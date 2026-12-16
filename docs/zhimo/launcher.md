@@ -123,7 +123,10 @@ The launcher sends data to `hs` as base64, so no text that you type becomes Lua 
 ## Currency
 
 - `100 usd`, `100 usd to cny`, and `100 美元换人民币` show a result. Return copies the number.
-- An unknown code gets a message only when the other side is a known currency. `3 min` shows no row.
+- An unknown code gets a message when the input still reads as a conversion. `3 min` shows no row.
+- Without a result, the state row is selected. It says that the rates load, that there are none, or that a code is unknown.
+- Return and a held Return then do nothing. The web search and the Ask row run only after you select them.
+- Without a rate table, two ISO codes or a currency word make a conversion. So `10 top` waits and `2 pdf` does not.
 - A result that arrives late takes the selection, unless you moved it with a key or the mouse.
 - Rates come from the European Central Bank through frankfurter.dev. open.er-api.com adds other currencies.
 - The app fetches the table when the cached one is 20 hours old. The request holds no amount.

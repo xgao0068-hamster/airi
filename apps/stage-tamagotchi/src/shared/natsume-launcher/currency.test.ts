@@ -62,4 +62,9 @@ describe('launcher currency', () => {
     expect(convertQuery('100 usd', null, ['CNY'])).toEqual({ state: 'unavailable' })
     expect(convertQuery('3 min', null, ['CNY'])).toBeNull()
   })
+
+  it('takes two ISO codes for a conversion without a currency word (PRO-859)', () => {
+    expect(convertQuery('10 top', null, ['CNY'])).toEqual({ state: 'unavailable' })
+    expect(convertQuery('2 pdf', null, ['CNY'])).toBeNull()
+  })
 })

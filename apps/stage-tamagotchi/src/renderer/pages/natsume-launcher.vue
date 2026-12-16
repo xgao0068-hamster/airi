@@ -2,6 +2,7 @@
 import type { BrowserName, BrowserTab, WebEntry } from '../../shared/natsume-launcher/browser'
 import type { ColorNotice } from '../../shared/natsume-launcher/color'
 import type { RateState } from '../../shared/natsume-launcher/currency'
+import type { RunVariant } from '../../shared/natsume-launcher/keys'
 import type { PlayerCommand, PlayerError, PlayerView } from '../../shared/natsume-launcher/player'
 import type { LauncherRow } from '../../shared/natsume-launcher/rows'
 import type {
@@ -50,7 +51,7 @@ import {
   electronNatsumeLauncherWeb,
 } from '../../shared/eventa/natsume-launcher'
 import { parseConversion } from '../../shared/natsume-launcher/currency'
-import { clickIntent, escapeStep, firstSelectable, keyIntent, lateSelection, moveSelection, restoredText, textToKeep } from '../../shared/natsume-launcher/keys'
+import { clickIntent, escapeStep, firstSelectable, keyIntent, lateSelection, moveSelection, restoredText, runEffect, textToKeep } from '../../shared/natsume-launcher/keys'
 import { buildRows, parseQuery } from '../../shared/natsume-launcher/rows'
 import { remainingText } from '../../shared/natsume-launcher/time'
 
@@ -469,22 +470,21 @@ async function change(action: ManageAction) {
   }
 }
 
-function run(row: LauncherRow | undefined, variant: 'default' | 'reveal' | 'force' | 'terminal') {
+function run(row: LauncherRow | undefined, variant: RunVariant) {
   if (!row)
     return
-  if (variant === 'default' && row.fill) {
-    query.value = row.fill
+  const effect = runEffect(row, variant)
+  if (!effect)
+    return
+  if (effect.type === 'fill') {
+    query.value = effect.text
     return
   }
-  if (variant === 'default' && row.stay) {
-    void change(row.stay)
+  if (effect.type === 'stay') {
+    void change(effect.stay)
     return
   }
-  const action = variant === 'force'
-    ? row.force
-    : variant === 'reveal' ? row.reveal : variant === 'terminal' ? row.terminal ?? row.action : row.action
-  if (!action)
-    return
+  const { action } = effect
   if (row.confirm && !confirmed(`${row.key}:${variant}`))
     return
   disarm()

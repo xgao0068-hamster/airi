@@ -46,6 +46,9 @@ const WORDS: Record<string, string> = Object.fromEntries(
   Object.entries(CURRENCY_WORDS).flatMap(([code, words]) => words.map(word => [word, code])),
 )
 
+/** ISO codes. They tell that `10 top` is a conversion before there is a table, and that `3 min` is not. */
+const ISO_CODES = new Set(Intl.supportedValuesOf('currency'))
+
 const NO_CENTS = new Set(['JPY', 'KRW', 'TWD', 'IDR', 'VND', 'HUF', 'ISK', 'CLP'])
 
 const MULTIPLIERS = new Map([['k', 1e3], ['千', 1e3], ['w', 1e4], ['万', 1e4]])
@@ -134,15 +137,18 @@ export function convertQuery(query: string, table: RateTable | null, targets: st
   const parsed = parseConversion(query)
   if (!parsed)
     return null
+  // An input that is a conversion also when the table has no answer for it. Its row holds Return.
+  const recognized = parsed.named || [parsed.from, parsed.to].every(code => code === undefined || ISO_CODES.has(code))
   if (!table)
-    return parsed.named ? { state: 'unavailable' } : null
+    return recognized ? { state: 'unavailable' } : null
 
   const known = (code: string) => table.sources.some(source => rateOf(source, code) !== undefined)
   const codes = parsed.to ? [parsed.from, parsed.to] : [parsed.from]
   const unknown = codes.find(code => !known(code))
-  // Without a known currency on the other side, the word is no currency, as in `3 min`.
+  // Without a currency word, an ISO code, or a known currency on the other side, the word is no
+  // currency, as in `3 min`.
   if (unknown)
-    return codes.some(known) ? { state: 'unknown', code: unknown } : null
+    return recognized || codes.some(known) ? { state: 'unknown', code: unknown } : null
 
   const conversions = (parsed.to ? [parsed.to] : targets)
     .filter(to => to !== parsed.from)
