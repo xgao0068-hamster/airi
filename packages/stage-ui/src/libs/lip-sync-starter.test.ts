@@ -152,3 +152,96 @@ describe('createLipSyncStarter cancel (PRO-876)', () => {
     await vi.waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith(error))
   })
 })
+
+// https://linear.app/issue/PRO-878
+// ROOT CAUSE:
+// A setup that had already passed its `await` still attached and resumed when the owner left the renderer in the same
+// tick, because the cancel ran in an async watcher that had not flushed. The starter now asks `isCurrent` at each edge.
+describe('createLipSyncStarter isCurrent (PRO-878)', () => {
+  it('discards a result that is no longer current and does not attach or resume', async () => {
+    const attach = vi.fn()
+    const discard = vi.fn()
+    const resume = vi.fn(async () => {})
+    let current = true
+    const { start } = createLipSyncStarter({ audioContext: { resume }, create: async () => 'late', attach, discard, isCurrent: () => current, onError: vi.fn() })
+
+    start()
+    current = false
+
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledExactlyOnceWith('late'))
+    expect(attach).not.toHaveBeenCalled()
+    expect(resume).not.toHaveBeenCalled()
+  })
+
+  it('discards the node when attach throws and reports the error', async () => {
+    const error = new Error('No output')
+    const discard = vi.fn()
+    const onError = vi.fn()
+    const resume = vi.fn(async () => {})
+    const { start } = createLipSyncStarter({
+      audioContext: { resume },
+      create: async () => 'node',
+      attach: () => { throw error },
+      discard,
+      onError,
+    })
+
+    start()
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith(error))
+    expect(discard).toHaveBeenCalledExactlyOnceWith('node')
+    expect(resume).not.toHaveBeenCalled()
+  })
+
+  it('does not report a rejected resume after cancel or after the owner left', async () => {
+    const resumes: Array<ReturnType<typeof deferred<void>>> = []
+    const onError = vi.fn()
+    let current = true
+    const starter = createLipSyncStarter({
+      audioContext: { resume: () => {
+        const next = deferred<void>()
+        resumes.push(next)
+        return next.promise
+      } },
+      create: async () => 'node',
+      attach: vi.fn(),
+      isCurrent: () => current,
+      onError,
+    })
+
+    starter.start()
+    await vi.waitFor(() => expect(resumes).toHaveLength(1))
+    starter.cancel()
+    starter.start()
+    await vi.waitFor(() => expect(resumes).toHaveLength(2))
+
+    // Old resume fails after a new generation began: no effect.
+    resumes[0].reject(new Error('Old resume'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(onError).not.toHaveBeenCalled()
+
+    // Current resume fails after the owner left: no effect.
+    current = false
+    resumes[1].reject(new Error('Left'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('reports the rejected resume of the current setup', async () => {
+    const error = new Error('Resume failed')
+    const onError = vi.fn()
+    const { start } = createLipSyncStarter({
+      audioContext: { resume: async () => { throw error } },
+      create: async () => 'node',
+      attach: vi.fn(),
+      isCurrent: () => true,
+      onError,
+    })
+
+    start()
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith(error))
+  })
+})
