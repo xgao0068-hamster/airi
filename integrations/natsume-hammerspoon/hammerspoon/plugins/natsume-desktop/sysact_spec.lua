@@ -258,6 +258,7 @@ it("网络断开 / 恢复带动作（1 分钟一次，各算各的），喝茶�
   local Nw = require("plugins.natsume-desktop.watch.net")
   local D = fakeD()
   D.on = function() end
+  D.outProbe = { subscribe = function() end }
   D.ctx = { keep = function(x) return x end, after = function() end }
   local realNet, realA, realS = hs.network, hs.audiodevice, hs.screen
   hs.network = { reachability = { internet = function() return nil end } }

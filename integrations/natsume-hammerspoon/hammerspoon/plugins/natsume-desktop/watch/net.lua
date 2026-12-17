@@ -45,20 +45,15 @@ function N.start(D)
     C.keep(reach:start())
   end
 
-  -- 耳机：默认输出设备换了
-  local function isHeadphones(dev)
-    if not dev then return false end
-    local t, name = tostring(dev:transportType() or ""), tostring(dev:name() or "")
-    return t == "Bluetooth" or t == "Bluetooth LE" or name:find("AirPods") ~= nil or name:find("耳机") ~= nil
-      or name:find("Headphones") ~= nil
-  end
-  local lastOut = hs.audiodevice.defaultOutputDevice()
-  local wasHead = isHeadphones(lastOut)
-  D.on("audio", function(ev)
-    if ev ~= "dOut" then return end
-    local dev = hs.audiodevice.defaultOutputDevice()
-    local head = isHeadphones(dev)
-    if head and not wasHead and D.cfg.devices == true then D.say("devices", nil, "耳机连上了。") end
+  -- Headphones: the default output device changed. This file does not ask CoreAudio on the main thread (PRO-902).
+  -- D.outProbe asks a separate process, and this code only receives the answers.
+  -- wasHead = nil means unknown. The first answer is only recorded and not announced, so headphones that are already connected at start do not count as "connected".
+  -- A timeout or a failure (info is nil) changes nothing and is not read as "no headphones".
+  local wasHead
+  D.outProbe.subscribe(function(info)
+    if not info then return end
+    local head = info.headphones
+    if wasHead == false and head and D.cfg.devices == true then D.say("devices", nil, "耳机连上了。") end
     wasHead = head
   end)
 
