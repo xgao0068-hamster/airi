@@ -23,7 +23,7 @@ import { baseUrl, getPreloadPath, getRendererRoot, load, withHashRoute } from '.
 import { createWindowContext } from '../../../libs/electron/window-context'
 import { excludeWindowFromTaskbar } from '../../../windows/shared/app-icon'
 import { protectPrivilegedWindowNavigation, setupBaseWindowElectronInvokes } from '../../../windows/shared/window'
-import { captureDisplay } from './color-capture'
+import { captureDisplay, supportsCaptureHelper } from './color-capture'
 
 interface DisplayFrame extends ScreenFrame {
   display: Display
@@ -56,7 +56,9 @@ async function captureSrgb(display: Display, signal: AbortSignal): Promise<Displ
   return { display, image: image.toDataURL(), width, height, pixel: at => readPixel(bitmap, at) }
 }
 
-// The other platforms keep the thumbnail as it is.
+// Windows, Linux, and a macOS before 14 keep the thumbnail as it is. The helper needs ScreenCaptureKit screenshots.
+// This choice is by the system version, not by an error, so a refused permission or a failed capture of the helper
+// is a failed pick and never falls back to the thumbnail.
 async function captureThumbnail(display: Display): Promise<DisplayFrame | undefined> {
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
@@ -85,7 +87,7 @@ async function captureThumbnail(display: Display): Promise<DisplayFrame | undefi
 
 async function capture(signal: AbortSignal): Promise<DisplayFrame | undefined> {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  return isMacOS ? captureSrgb(display, signal) : captureThumbnail(display)
+  return isMacOS && supportsCaptureHelper(process.getSystemVersion()) ? captureSrgb(display, signal) : captureThumbnail(display)
 }
 
 async function select(params: { serverChannel: ServerChannel, i18n: I18n }, frame: DisplayFrame, signal: AbortSignal): Promise<Point | null> {

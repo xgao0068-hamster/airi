@@ -21,6 +21,22 @@ export interface CaptureChild {
   once: ((event: 'error', listener: (error: Error) => void) => unknown) & ((event: 'close', listener: (code: number | null) => void) => unknown)
 }
 
+/** The first macOS that has ScreenCaptureKit screenshots. The helper is built for it. */
+const HELPER_MIN_MACOS = 14
+
+/**
+ * Whether the capture helper runs on this macOS. Electron gives the version as `14.5.0`.
+ * A version that cannot be read counts as too old, so the app takes the thumbnail path that it always had.
+ *
+ * @example
+ * supportsCaptureHelper('13.6.7')
+ * // => false
+ */
+export function supportsCaptureHelper(systemVersion: string): boolean {
+  const major = Number.parseInt(systemVersion.split('.')[0] ?? '', 10)
+  return Number.isInteger(major) && major >= HELPER_MIN_MACOS
+}
+
 export type SpawnCapture = (command: string, args: string[]) => CaptureChild
 
 const spawnHelper: SpawnCapture = (command, args) => spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })

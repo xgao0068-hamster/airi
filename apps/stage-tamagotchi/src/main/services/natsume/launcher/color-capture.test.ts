@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { captureDisplay } from './color-capture'
+import { captureDisplay, supportsCaptureHelper } from './color-capture'
 
 /** The header of the helper for a 2x1 picture, and its 8 bytes of pixels. */
 const header = Uint8Array.of(2, 0, 0, 0, 1, 0, 0, 0)
@@ -144,5 +144,19 @@ describe('color capture helper', () => {
     child.emit('error', new Error('late'))
 
     expect(child.kill).not.toHaveBeenCalled()
+  })
+})
+
+describe('capture helper requirement', () => {
+  it.each([
+    ['12.7.6', false],
+    ['13.6.7', false],
+    ['14.0.0', true],
+    ['15.1', true],
+    ['26.0.1', true],
+    ['', false],
+    ['unknown', false],
+  ])('macOS %s runs the helper: %s', (version, expected) => {
+    expect(supportsCaptureHelper(version)).toBe(expected)
   })
 })

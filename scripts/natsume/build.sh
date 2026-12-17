@@ -210,6 +210,7 @@ if [ ! -x "$app/Contents/Resources/$helper_name" ]; then
   exit 1
 fi
 codesign --verify --deep --strict "$app"
+codesign --verify --strict "$app/Contents/Resources/$helper_name"
 bundle_id="$("$plist_buddy" -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 if [ "$bundle_id" != "$app_id" ]; then
   echo "build: CFBundleIdentifier is $bundle_id, expected $app_id" >&2
