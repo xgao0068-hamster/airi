@@ -513,6 +513,7 @@ function stopLipSyncLoop() {
 }
 
 function resetLive2dLipSync() {
+  live2dLipSyncStarter.cancel()
   stopLipSyncLoop()
 
   disconnectLipSync?.()
@@ -530,7 +531,7 @@ function syncLipSyncLoop() {
   stopLipSyncLoop()
 }
 
-const startLive2dLipSync = createLipSyncStarter({
+const live2dLipSyncStarter = createLipSyncStarter({
   audioContext,
   create: () => createLive2DLipSync(audioContext, wlipsyncProfile as Profile, live2dLipSyncOptions),
   attach: (lipSync) => {
@@ -539,6 +540,7 @@ const startLive2dLipSync = createLipSyncStarter({
     lipSyncStarted.value = true
     syncLipSyncLoop()
   },
+  discard: lipSync => lipSync.node.disconnect(),
   onError: (error) => {
     resetLive2dLipSync()
     console.error('Failed to setup Live2D lip sync', error)
@@ -553,7 +555,7 @@ function setupLipSync() {
   }
 
   if (!lipSyncStarted.value)
-    startLive2dLipSync()
+    live2dLipSyncStarter.start()
 }
 
 function setupAnalyser() {
