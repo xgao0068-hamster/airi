@@ -1820,7 +1820,12 @@ export const useChatStore = defineStore('chat', () => {
     const readMessageCount = () => chatSession.getSessionMessages(sessionId).length
     const retryWrite = retryHistoryWrites.get(sessionId)
     const messageCount = retryWrite ? retryWrite.released.then(readMessageCount) : readMessageCount()
-    await startSend(payload, false, extra).done
+    const request = startSend(payload, false, extra)
+    await request.done
+    // Stop can end a turn before its user message is stored. The send then fails, so the composer keeps the draft.
+    await request.accepted.catch(() => {
+      throw new DOMException('Chat turn cancelled', 'AbortError')
+    })
     const completedMessages = chatSession.getSessionMessagesIfLoaded(sessionId)
     if (!completedMessages)
       throw new Error('Chat session was removed before send completed')

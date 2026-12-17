@@ -677,6 +677,48 @@ describe('createChatOrchestratorRuntime', () => {
     }
   })
 
+  // https://linear.app/issue/PRO-869
+  // ROOT CAUSE:
+  // A send waited for its before-compose hooks without the abort signal. While a hook did not settle, no request left
+  // the app. Stop did not release the turn, so later sends queued behind it.
+  it('releases the session when Stop cancels a turn that waits in a before-compose hook (PRO-869)', async () => {
+    const harness = createHarness()
+    const entered = Promise.withResolvers<void>()
+    harness.runtime.hooks.onBeforeMessageComposed(async (message) => {
+      if (message !== 'stuck')
+        return
+      entered.resolve()
+      await new Promise<never>(() => {})
+    })
+    const stuck = harness.runtime.submit('stuck', { model: 'gpt-test', chatProvider: provider, messageId: 'stuck' }, 'session-1')
+    await entered.promise
+
+    harness.runtime.cancelTurn({ sessionId: 'session-1', turnId: 'stuck' })
+
+    await stuck.done
+    await expect(stuck.accepted).rejects.toThrow('before persistence')
+    expect(harness.settled).toEqual([{ sessionId: 'session-1', turnId: 'stuck', status: 'cancelled' }])
+    expect(harness.stateChanges.at(-1)).toMatchObject({ activeTurns: [], sending: false, pendingQueuedSendCount: 0 })
+    expect(harness.stream).not.toHaveBeenCalled()
+
+    await harness.runtime.ingest('again', { model: 'gpt-test', chatProvider: provider }, 'session-1')
+    expect(harness.stream).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the sent message and takes the next send when the provider is unreachable', async () => {
+    const harness = createHarness()
+    harness.stream.mockRejectedValueOnce(new TypeError('fetch failed'))
+
+    await expect(harness.runtime.ingest('first', { model: 'gpt-test', chatProvider: provider }, 'session-1')).rejects.toThrow('fetch failed')
+
+    expect(harness.sessionMessages['session-1'].filter(message => message.role === 'user').map(message => message.content)).toEqual(['first'])
+    expect(harness.stateChanges.at(-1)).toMatchObject({ activeTurns: [], sending: false })
+
+    await harness.runtime.ingest('second', { model: 'gpt-test', chatProvider: provider }, 'session-1')
+    expect(harness.stream).toHaveBeenCalledTimes(2)
+    expect(harness.sessionMessages['session-1'].filter(message => message.role === 'assistant')).toHaveLength(1)
+  })
+
   it('cancels a named turn without stopping another session', async () => {
     const harness = createHarness()
     const signals = new Map<string, AbortSignal>()

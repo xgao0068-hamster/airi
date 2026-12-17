@@ -36,6 +36,7 @@ import StageRenderError from './stage-render-error.vue'
 import { Emotion, EMOTION_EmotionMotionName_value, EMOTION_VRMExpressionName_value, EmotionThinkMotionName } from '../../constants/emotions'
 import { useLive2DStageMotionMagic } from '../../features/motions/live2d/use-live2d-stage-motion-magic'
 import { createAvatarTouchAggregator } from '../../libs/avatar-touch/notify'
+import { createLipSyncStarter } from '../../libs/lip-sync-starter'
 import { syncedRoles, usePiniaSynced } from '../../libs/pinia/synced-context'
 import { getSpeechBusContext, speechOutputGetPlaybackState, speechOutputPlaybackStateChangedEvent } from '../../services/speech/bus'
 import { useLlmStreamingControlStore } from '../../stores/ai/chat-llm/streaming-control'
@@ -529,27 +530,30 @@ function syncLipSyncLoop() {
   stopLipSyncLoop()
 }
 
-async function setupLipSync() {
+const startLive2dLipSync = createLipSyncStarter({
+  audioContext,
+  create: () => createLive2DLipSync(audioContext, wlipsyncProfile as Profile, live2dLipSyncOptions),
+  attach: (lipSync) => {
+    live2dLipSync.value = lipSync
+    disconnectLipSync = connectSpeech(lipSync.node)
+    lipSyncStarted.value = true
+    syncLipSyncLoop()
+  },
+  onError: (error) => {
+    resetLive2dLipSync()
+    console.error('Failed to setup Live2D lip sync', error)
+  },
+})
+
+/** Returns before the setup ends, because the send of a chat message waits for the hook that calls it. */
+function setupLipSync() {
   if (stageModelRenderer.value !== 'live2d') {
     resetLive2dLipSync()
     return
   }
 
-  if (lipSyncStarted.value)
-    return
-
-  try {
-    const lipSync = await createLive2DLipSync(audioContext, wlipsyncProfile as Profile, live2dLipSyncOptions)
-    live2dLipSync.value = lipSync
-    disconnectLipSync = connectSpeech(lipSync.node)
-    await audioContext.resume()
-    lipSyncStarted.value = true
-    syncLipSyncLoop()
-  }
-  catch (error) {
-    resetLive2dLipSync()
-    console.error('Failed to setup Live2D lip sync', error)
-  }
+  if (!lipSyncStarted.value)
+    startLive2dLipSync()
 }
 
 function setupAnalyser() {
@@ -578,7 +582,7 @@ chatHookCleanups.push(onBeforeMessageComposed(async (_message, context) => {
   if (context.sessionId === chatSession.activeSessionId)
     resetAssistantSpeechSurface('new-message')
   setupAnalyser()
-  await setupLipSync()
+  setupLipSync()
 }))
 
 chatHookCleanups.push(onBeforeSend(async (_message, context) => {
