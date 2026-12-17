@@ -208,11 +208,18 @@ return {
     L.overrides = cfg.lineOverrides or {}
     ctx.on("settings.changed", function(k) if k == nil or k == "desktop.lineOverrides" then L.overrides = cfg.lineOverrides or {} end end)
 
+    -- PRO-902: one probe for the default output device, shared by watch/net.lua and watch/volume.lua (see out-probe.lua).
+    -- Each default output change (the "dOut" event from watch/meeting.lua) asks again. The first request runs after the watchers subscribed.
+    D.outProbe = require("plugins.natsume-desktop.out-probe").new(ctx)
+    D.on("audio", function(ev) if ev == "dOut" then D.outProbe.request() end end)
+
     D.w = {}
     for _, name in ipairs(WATCH) do
       local ok, w = pcall(function() return require("plugins.natsume-desktop.watch." .. name).start(D) end)
       if ok then D.w[name] = w else ctx.log("error", { watch = name, err = tostring(w) }) end
     end
+
+    D.outProbe.request()
 
     -- 10 秒一跳：你在不在用（久坐、催睡、没锁屏走开又回来）；勿扰变了告诉走动（勿扰时不溜达）
     local quiet = nil

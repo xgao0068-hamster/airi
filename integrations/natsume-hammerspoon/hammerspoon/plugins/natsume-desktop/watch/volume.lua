@@ -36,8 +36,12 @@ function V.start(D)
     if settleTimer then settleTimer:stop(); C.drop(settleTimer) end
     settleTimer = C.after(1, settle)
   end
-  local function bind()
+  local function unbind()
     if dev then pcall(function() dev:watcherStop() end) end
+    dev, lastVol, lastMuted = nil, nil, nil
+  end
+  local function bind()
+    unbind()
     dev = hs.audiodevice.defaultOutputDevice()
     lastVol, lastMuted = read()
     if not dev then return end
@@ -47,8 +51,14 @@ function V.start(D)
     end)
     dev:watcherStart()
   end
-  bind()
-  D.on("audio", function(ev) if ev == "dOut" then bind() end end)   -- 全局设备 watcher 在 watch/meeting.lua，经 D.emit("audio")
+  -- PRO-902: hs.audiodevice.defaultOutputDevice() can block the main thread when CoreAudio hangs.
+  -- So bind only after D.outProbe (a separate process, see out-probe.lua) answered for the latest device change.
+  -- When the probe times out or fails, do nothing. Every device call here goes to CoreAudio, and the probe just showed that CoreAudio does not answer.
+  -- The old binding stays until the next good answer, and bind() releases it then.
+  -- Device changes come from watch/meeting.lua through D.emit("audio"), and init.lua turns each "dOut" into a probe request.
+  D.outProbe.subscribe(function(info)
+    if info then bind() end
+  end)
 
   V.test = {
     change = function(from, to)

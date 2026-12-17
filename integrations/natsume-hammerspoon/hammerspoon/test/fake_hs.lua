@@ -189,10 +189,23 @@ hs = {
     new = function(path, cb, a3, a4)                     -- 和 hs.task.new 一样：第三个可以是流式回调，参数表就在第四个
       local stream, args = nil, a3
       if type(a3) == "function" then stream, args = a3, a4 end
-      local t = { path = path, cb = cb, stream = stream, args = args, running = false, terminated = false }
-      function t:start() self.running = true; return self end
+      F.pidSeq = (F.pidSeq or 4000) + 1
+      local t = { path = path, cb = cb, stream = stream, args = args, running = false, terminated = false, pid_ = F.pidSeq }
+      -- "/bin/kill -KILL <pid>" ends the task with that pid (the same as the real SIGKILL)
+      function t:start()
+        self.running = true
+        if path == "/bin/kill" and type(args) == "table" and args[1] == "-KILL" then
+          for _, o in ipairs(F.tasks) do
+            if tostring(o:pid()) == args[2] then o.running = false; o.killed = true end
+          end
+          self.running = false                          -- kill itself ends at once
+        end
+        return self
+      end
       function t:isRunning() return self.running end
-      function t:terminate() self.running = false; self.terminated = true; return self end
+      -- ignoreTerm = true: the process does not end on SIGTERM (a task stuck inside CoreAudio); only SIGKILL ends it
+      function t:terminate() self.terminated = true; if not self.ignoreTerm then self.running = false end; return self end
+      function t:pid() return self.pid_ end
       function t:setWorkingDirectory(d) self.cwd = d; return self end
       function t:setInput(x) self.input = (self.input or "") .. x; return self end
       F.tasks[#F.tasks + 1] = t
