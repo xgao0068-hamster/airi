@@ -128,7 +128,7 @@ describe('launcher results', () => {
     const tabs = [{ browser: 'Safari' as const, windowId: '1', index: 1, title: 'Sample tab', url: 'https://example.com/tab' }]
     const entries = [{ kind: 'history' as const, browser: 'Dia' as const, url: 'https://example.com/old', title: 'Sample page', visitedAt: 1_000_000, visits: 1 }]
 
-    const result = rows('sample', { browser: { tabs, entries, denied: [], pending: false } })
+    const result = rows('sample', { browser: { tabs, entries, denied: [], blocked: [], pending: false } })
 
     expect(result.map(row => [row.kind, row.source])).toEqual([['tab', 'Safari'], ['history', 'Dia'], ['ask', undefined], ['web', undefined]])
     expect(result[0].action).toMatchObject({ type: 'switchTab', browser: 'Safari' })
@@ -136,11 +136,21 @@ describe('launcher results', () => {
   })
 
   it.each([
-    [{ pending: true, denied: [] }, 'tamagotchi.natsumeLauncher.tabs.reading'],
-    [{ pending: false, denied: [] }, 'tamagotchi.natsumeLauncher.tabs.none'],
-    [{ pending: false, denied: ['Safari' as const] }, 'tamagotchi.natsumeLauncher.permission Safari'],
+    [{ pending: true, denied: [], blocked: [] }, 'tamagotchi.natsumeLauncher.tabs.reading'],
+    [{ pending: false, denied: [], blocked: [] }, 'tamagotchi.natsumeLauncher.tabs.none'],
+    [{ pending: false, denied: ['Safari' as const], blocked: [] }, 'tamagotchi.natsumeLauncher.permission Safari'],
+    [{ pending: false, denied: [], blocked: ['Chrome' as const] }, 'tamagotchi.natsumeLauncher.blocked Chrome'],
   ])('tells why the tab screen is empty', (state, title) => {
     expect(rows('t ', { browser: { tabs: [], entries: [], ...state } })).toMatchObject([{ kind: 'status', title }])
+  })
+
+  it('lists the tabs of a readable browser and names a blocked one below them', () => {
+    const tabs = [{ browser: 'Dia' as const, windowId: '1', index: 1, title: 'Sample tab', url: 'https://example.com/tab' }]
+
+    const result = rows('t ', { browser: { tabs, entries: [], denied: ['Safari'], blocked: ['Chrome'], pending: false } })
+
+    expect(result.map(row => row.title)).toEqual(['Sample tab', 'tamagotchi.natsumeLauncher.permission Safari', 'tamagotchi.natsumeLauncher.blocked Chrome'])
+    expect(result[0].action).toMatchObject({ type: 'switchTab', browser: 'Dia' })
   })
 
   it('offers a pick and the recent colors, and writes a typed color in four ways', () => {

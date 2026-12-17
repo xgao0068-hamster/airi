@@ -111,6 +111,7 @@ const playerError = shallowRef<PlayerError>()
 const tabs = shallowRef<BrowserTab[]>([])
 const webEntries = shallowRef<WebEntry[]>([])
 const deniedBrowsers = shallowRef<BrowserName[]>([])
+const blockedBrowsers = shallowRef<BrowserName[]>([])
 const tabsPending = shallowRef(false)
 const colorNotice = shallowRef<ColorNotice>()
 
@@ -157,7 +158,7 @@ const rows = computed(() => buildRows({
   now: now.value,
   rates: { state: rates.value, pending: ratesPending.value },
   player: { view: playerView.value, pending: playerPending.value, error: playerError.value },
-  browser: { tabs: tabs.value, entries: webEntries.value, denied: deniedBrowsers.value, pending: tabsPending.value },
+  browser: { tabs: tabs.value, entries: webEntries.value, denied: deniedBrowsers.value, blocked: blockedBrowsers.value, pending: tabsPending.value },
   colorNotice: colorNotice.value,
 }))
 
@@ -298,6 +299,7 @@ async function loadTabs(all: boolean) {
     return
   tabs.value = list.tabs
   deniedBrowsers.value = list.denied
+  blockedBrowsers.value = list.blocked
   tabsPending.value = false
 }
 

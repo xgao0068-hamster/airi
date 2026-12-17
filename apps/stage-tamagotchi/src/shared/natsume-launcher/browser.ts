@@ -39,8 +39,10 @@ export interface WebEntry {
 
 export interface TabList {
   tabs: BrowserTab[]
-  /** Browsers that macOS does not let this app read. */
+  /** Browsers that the user did not let this app control (error -1743). */
   denied: BrowserName[]
+  /** Browsers that macOS blocked without a prompt (error -10004). The user did not refuse them. */
+  blocked: BrowserName[]
 }
 
 export interface Ranked<T> {

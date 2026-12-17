@@ -104,4 +104,101 @@ it('没点名就全读', () => {
   eq(out.read.join(','), 'Dia,Chrome');
 });
 
+T.section('PRO-911 -1743 和 -10004 分开，别的情况不冒充权限问题');
+
+const fail = (code) => Object.assign(new Error('x'), { errorNumber: code });
+// fails: { windows, id, title, url, ids } 里写错误码（或 Error）：那一步抛错
+function flaky(app, tabs, fails) {
+  const f = fails || {};
+  const step = (k, val) => () => { if (f[k] !== undefined) throw (f[k] instanceof Error ? f[k] : fail(f[k])); return val(); };
+  const win = {
+    id: step('id', () => 5),
+    tabs: {
+      title: step('title', () => tabs.map((t) => t.title)),
+      name: step('title', () => tabs.map((t) => t.title)),
+      url: step('url', () => tabs.map((t) => t.url)),
+      id: step('ids', () => tabs.map((t) => t.id)),
+    },
+  };
+  return { app, win, windowsFail: f.windows };
+}
+function reportOf(browsers, args) {
+  const ctx = vm.createContext({
+    JSON,
+    Application: (name) => {
+      const b = browsers.find((x) => x.app === name);
+      return { running: () => !!b, windows: () => { if (b.windowsFail !== undefined) throw (b.windowsFail instanceof Error ? b.windowsFail : fail(b.windowsFail)); return [b.win]; } };
+    },
+  });
+  vm.runInContext(src, ctx, { filename: 'tabs.js' });
+  ctx.args = args;
+  return JSON.parse(vm.runInContext('run(args)', ctx));
+}
+const rep = (browsers) => reportOf(browsers, ['report']);
+
+it('列窗口得 -10004：算 blocked，不是 denied，也不算 read', () => {
+  const out = rep([flaky('Google Chrome', [tab(1, 'a')], { windows: -10004 })]);
+  eq(out.blocked.join(','), 'Chrome');
+  eq(out.denied.length, 0);
+  eq(out.read.length, 0);
+  eq(out.tabs.length, 0);
+});
+
+it('列窗口得 -1743：照旧算 denied，blocked 为空', () => {
+  const out = rep([flaky('Safari', [], { windows: -1743 })]);
+  eq(out.denied.join(','), 'Safari');
+  eq(out.blocked.length, 0);
+});
+
+it('读标题、网址时得 -10004 或 -1743：也分别报出来，不当作读到了', () => {
+  for (const [k, code, key] of [['url', -10004, 'blocked'], ['title', -10004, 'blocked'], ['id', -10004, 'blocked'], ['url', -1743, 'denied']]) {
+    const out = rep([flaky('Google Chrome', [tab(1, 'a')], { [k]: code })]);
+    eq(out[key].join(','), 'Chrome', k + ' ' + code);
+    eq(out.read.length, 0, k + ' 不算读到');
+    eq(out.tabs.length, 0);
+  }
+});
+
+it('真实空列表：算读到了，两个权限列表都空', () => {
+  const out = rep([flaky('Google Chrome', [])]);
+  eq(out.read.join(','), 'Chrome');
+  eq(out.denied.length + out.blocked.length, 0);
+});
+
+it('普通错误（别的错误码、没有错误码）：不冒充权限问题', () => {
+  for (const f of [{ windows: -600 }, { windows: new Error('timeout') }, { url: -1728 }, { url: new Error('boom') }]) {
+    const out = rep([flaky('Google Chrome', [tab(1, 'a')], f)]);
+    eq(out.denied.length + out.blocked.length, 0, JSON.stringify(Object.keys(f)));
+  }
+});
+
+it('可选的标签 id 读不到（含 -10004）：只是不带 id，标签照常列出，不算被挡', () => {
+  const out = rep([flaky('Google Chrome', [tab(1, 'a'), tab(2, 'b')], { ids: -10004 })]);
+  eq(out.read.join(','), 'Chrome');
+  eq(out.blocked.length, 0);
+  eq(out.tabs.length, 2);
+  ok(out.tabs.every((t) => t.id === undefined));
+});
+
+it('多个网页应用部分成功：能读的照列，被挡的、拒绝的分别报', () => {
+  const out = rep([
+    flaky('Dia', [tab(1, 'a')]),
+    flaky('Arc', [tab(2, 'b')], { windows: -10004 }),
+    flaky('Safari', [], { windows: -1743 }),
+    flaky('Google Chrome', [tab(3, 'c')]),
+  ]);
+  eq(out.read.join(','), 'Dia,Chrome');
+  eq(out.blocked.join(','), 'Arc');
+  eq(out.denied.join(','), 'Safari');
+  eq(out.tabs.map((t) => t.b).join(','), 'Dia,Chrome');
+});
+
+it('不带参数：还是数组，被挡的不进数组', () => {
+  const ctx = vm.createContext({ JSON, Application: (n) => ({ running: () => true, windows: () => { throw fail(-10004); } }) });
+  vm.runInContext(src, ctx, { filename: 'tabs.js' });
+  const out = JSON.parse(vm.runInContext('run()', ctx));
+  ok(Array.isArray(out));
+  eq(out.length, 0);
+});
+
 T.done();
