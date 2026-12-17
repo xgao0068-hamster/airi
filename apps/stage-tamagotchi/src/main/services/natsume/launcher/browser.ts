@@ -32,6 +32,7 @@ const tabReportSchema = object({
   tabs: array(object({ b: browserNameSchema, w: unknown(), i: number(), id: optional(unknown()), title: string(), url: string() })),
   read: array(browserNameSchema),
   denied: array(browserNameSchema),
+  blocked: array(browserNameSchema),
 })
 
 interface BookmarkNode {
@@ -220,9 +221,10 @@ export function createBrowserSource(io: BrowserIO) {
     try {
       const parsed = safeParse(tabReportSchema, JSON.parse(await io.readTabs(browsers, controller.signal)))
       if (!parsed.success)
-        return { tabs: [], denied: [] }
-      const { tabs, read, denied } = parsed.output
+        return { tabs: [], denied: [], blocked: [] }
+      const { tabs, read, denied, blocked } = parsed.output
       // A refused browser leaves the list, so that the main search does not ask for it again.
+      // A blocked browser stays: the block is not a refusal, and it can end without a new prompt.
       const known = io.granted()
       const next = uniq([...known, ...read]).filter(name => !denied.includes(name))
       // The tab screen reads each second, so an equal list is not written again.
@@ -230,6 +232,7 @@ export function createBrowserSource(io: BrowserIO) {
         io.grant(next)
       return {
         denied,
+        blocked,
         tabs: tabs.map(tab => ({
           browser: tab.b,
           windowId: String(tab.w),
@@ -242,7 +245,7 @@ export function createBrowserSource(io: BrowserIO) {
     }
     catch {
       // The script gave no report: it timed out, or it was stopped.
-      return { tabs: [], denied: [] }
+      return { tabs: [], denied: [], blocked: [] }
     }
     finally {
       controllers.delete(controller)
@@ -257,7 +260,7 @@ export function createBrowserSource(io: BrowserIO) {
     const granted = io.granted()
     // With no app name the script reads every browser, so an empty list must not reach it.
     if (!all && !granted.length)
-      return { tabs: [], denied: [] }
+      return { tabs: [], denied: [], blocked: [] }
     const scope = all ? 'all' : 'granted'
     let read = running.get(scope)
     if (!read) {

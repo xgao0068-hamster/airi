@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createBrowserSource, parseBookmarks, parseHistory, switchScript } from './browser'
 
-const report = (patch: Record<string, unknown> = {}) => JSON.stringify({ tabs: [], read: [], denied: [], ...patch })
+const report = (patch: Record<string, unknown> = {}) => JSON.stringify({ tabs: [], read: [], denied: [], blocked: [], ...patch })
 
 const historyRow = (url: string, title: string, visits: number) => `${url}\u001F${title}\u001F13000000000000000\u001F${visits}\u001E`
 
@@ -37,7 +37,7 @@ describe('launcher tabs', () => {
     const io = fakeIO()
     const source = createBrowserSource(io)
 
-    expect(await source.tabs(false)).toEqual({ tabs: [], denied: [] })
+    expect(await source.tabs(false)).toEqual({ tabs: [], denied: [], blocked: [] })
     expect(io.readTabs).not.toHaveBeenCalled()
 
     expect((await source.tabs(true)).tabs).toEqual([{ browser: 'Dia', windowId: '7', index: 1, tabId: 'a', title: 'Page', url: 'https://example.com' }])
@@ -49,14 +49,45 @@ describe('launcher tabs', () => {
     const io = fakeIO({ readTabs: vi.fn(async () => report({ denied: ['Safari'] })) })
     io.grant(['Safari'])
 
-    expect(await createBrowserSource(io).tabs(true)).toEqual({ tabs: [], denied: ['Safari'] })
+    expect(await createBrowserSource(io).tabs(true)).toEqual({ tabs: [], denied: ['Safari'], blocked: [] })
     expect(io.granted()).toEqual([])
+  })
+
+  it('names a blocked browser apart from a refused one and keeps its record', async () => {
+    const io = fakeIO({ readTabs: vi.fn(async () => report({ denied: ['Safari'], blocked: ['Chrome'] })) })
+    io.grant(['Safari', 'Chrome'])
+
+    expect(await createBrowserSource(io).tabs(true)).toEqual({ tabs: [], denied: ['Safari'], blocked: ['Chrome'] })
+    // A block is not proven to be a refusal, so the main search can read the browser again.
+    expect(io.granted()).toEqual(['Chrome'])
+  })
+
+  it('keeps the tabs of the browsers that answered when another one is blocked', async () => {
+    const io = fakeIO({
+      readTabs: vi.fn(async () => report({
+        tabs: [{ b: 'Dia', w: 7, i: 1, title: 'Page', url: 'https://example.com' }],
+        read: ['Dia'],
+        blocked: ['Chrome'],
+      })),
+    })
+
+    const list = await createBrowserSource(io).tabs(true)
+    expect(list.tabs.map(tab => tab.browser)).toEqual(['Dia'])
+    expect(list.blocked).toEqual(['Chrome'])
+    expect(io.granted()).toEqual(['Dia'])
+  })
+
+  it('shows no permission problem for a real empty list', async () => {
+    const io = fakeIO({ readTabs: vi.fn(async () => report({ read: ['Chrome'] })) })
+
+    expect(await createBrowserSource(io).tabs(true)).toEqual({ tabs: [], denied: [], blocked: [] })
+    expect(io.granted()).toEqual(['Chrome'])
   })
 
   it('is empty when the script gives no report', async () => {
     const source = createBrowserSource(fakeIO({ readTabs: async () => '' }))
 
-    expect(await source.tabs(true)).toEqual({ tabs: [], denied: [] })
+    expect(await source.tabs(true)).toEqual({ tabs: [], denied: [], blocked: [] })
   })
 
   it('shares one read between two callers and stops it on dispose', async () => {

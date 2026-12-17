@@ -67,6 +67,7 @@ currency:
   unavailable: No exchange rates. Check the network.
   unknown: Unknown currency {code}
 permission: Allow NatsumeAIRI to control {app} in System Settings, Automation
+blocked: macOS blocked access to {app} and showed no prompt. Open {app} once, then type t again.
 player:
   reading: Reading the player…
   unreadable: The player state is not available

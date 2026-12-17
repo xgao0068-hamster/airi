@@ -104,7 +104,7 @@ export interface LauncherResultsInput {
   /** State of the player screen. `error` is the answer to its last command. */
   player?: { view?: PlayerView, pending: boolean, error?: PlayerError }
   /** Open tabs, bookmarks, and history. `pending` is the read of the tabs. */
-  browser?: { tabs: BrowserTab[], entries: WebEntry[], denied: BrowserName[], pending: boolean }
+  browser?: { tabs: BrowserTab[], entries: WebEntry[], denied: BrowserName[], blocked: BrowserName[], pending: boolean }
   /** Why the last pick gave no color. */
   colorNotice?: ColorNotice
 }
@@ -491,8 +491,10 @@ function webRows(input: LauncherResultsInput, query: string, limit: number): Lau
 
 function tabRows(input: LauncherResultsInput, term: string): LauncherRow[] {
   const query = normalizeQuery(term)
-  const denied = (input.browser?.denied ?? [])
-    .map(app => noteRow(`tabs:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app })))
+  const denied = [
+    ...(input.browser?.denied ?? []).map(app => noteRow(`tabs:denied:${app}`, input.translate('tamagotchi.natsumeLauncher.permission', { app }))),
+    ...(input.browser?.blocked ?? []).map(app => noteRow(`tabs:blocked:${app}`, input.translate('tamagotchi.natsumeLauncher.blocked', { app }))),
+  ]
   const found = query
     ? webRows(input, query, MAX_ROWS)
     : (input.browser?.tabs ?? []).slice(0, MAX_ROWS).map(item => tabRow({ item }))
@@ -501,7 +503,7 @@ function tabRows(input: LauncherResultsInput, term: string): LauncherRow[] {
     return [...found, ...denied]
   const reading = !input.browser || input.browser.pending
   const state = reading ? 'tabs.reading' : query ? 'noMatch' : 'tabs.none'
-  // A refused browser is the reason that the list is empty.
+  // A refused or blocked browser is the reason that the list is empty.
   return denied.length && !reading ? denied : [statusRow(input, state)]
 }
 
