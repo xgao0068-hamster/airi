@@ -119,6 +119,12 @@ The launcher sends data to `hs` as base64, so no text that you type becomes Lua 
 - A pick shows a still picture of the screen under the pointer, with a lens.
 - Click or press Return to pick. Press Esc or right-click to cancel. The arrows move by one pixel.
 - The first pick asks for Screen Recording. The picture stays in memory and goes nowhere.
+- The lens, the result, and the copy show one sRGB value of one pixel of one picture.
+- On macOS, a helper in the app captures the display. It reads the color profile of the capture, and Core Graphics converts the pixels to sRGB once.
+  This also works for a wide gamut display and for a display with a custom profile.
+- The helper needs macOS 14 or later. On an older macOS the pick fails. The other platforms keep the thumbnail as it is.
+- The pick fails, with no window and nothing copied, when the helper is missing, fails, or has no answer in 10 seconds.
+  A cancel or a timeout ends the helper.
 
 ## Currency
 

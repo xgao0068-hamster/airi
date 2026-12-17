@@ -8,8 +8,11 @@ export interface ScreenFrame {
 }
 
 export interface ColorPickIO<Frame extends ScreenFrame> {
-  /** The picture of the display under the pointer. The first call shows the macOS prompt for screen recording. */
-  capture: () => Promise<Frame | undefined>
+  /**
+   * The picture of the display under the pointer. The first call shows the macOS prompt for screen recording.
+   * It stops the capture and rejects when `signal` aborts.
+   */
+  capture: (signal: AbortSignal) => Promise<Frame | undefined>
   /** Whether macOS lets this app record the screen. Without it, a picture shows the desktop only. */
   allowed: () => boolean
   /** Shows the picture until the user picks a pixel. `null` when the user cancels or `signal` aborts. */
@@ -27,13 +30,14 @@ export function createColorPicker<Frame extends ScreenFrame>(io: ColorPickIO<Fra
     const controller = new AbortController()
     running = controller
     try {
-      const frame = await io.capture().catch(() => undefined)
+      const frame = await io.capture(controller.signal).catch(() => undefined)
+      // A cancel stops the capture, and then the capture has no picture.
+      if (controller.signal.aborted)
+        return { state: 'cancelled' }
       if (!io.allowed())
         return { state: 'denied' }
       if (!frame)
         return { state: 'failed' }
-      if (controller.signal.aborted)
-        return { state: 'cancelled' }
       const at = await io.select(frame, controller.signal)
       return at && !controller.signal.aborted ? { state: 'picked', hex: toHex(frame.pixel(at)) } : { state: 'cancelled' }
     }

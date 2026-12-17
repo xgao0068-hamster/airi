@@ -15,6 +15,7 @@ For a chat input, use Spotlight.
 | `player.ts` | The state and the commands of the local players. |
 | `rates.ts` | The cached exchange rate table. |
 | `color-picker.ts`, `color-window.ts` | One color pick, and its screen and window boundary. |
+| `color-capture.ts` | Runs the capture helper of the app bundle. The helper gives one display in sRGB. |
 | `hammerspoon.ts` | The calls for the data that Hammerspoon owns. |
 | `awake.ts` | Keep awake, with a duration. |
 | `execute.ts` | The actions that the user selects. |
@@ -22,3 +23,4 @@ For a chat input, use Spotlight.
 
 The ranking and the key map are in `src/shared/natsume-launcher`. The page is `src/renderer/pages/natsume-launcher.vue`.
 The page of the color picker is `src/renderer/pages/natsume-color-picker.vue`.
+The pixel read of the capture is in `src/shared/natsume-launcher/screen-bitmap.ts`. The helper is `scripts/natsume/screen-capture.swift`.

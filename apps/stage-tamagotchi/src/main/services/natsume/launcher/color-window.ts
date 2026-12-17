@@ -1,13 +1,16 @@
-import type { Display, NativeImage } from 'electron'
+import type { Display } from 'electron'
 
 import type { Point, Rgb } from '../../../../shared/natsume-launcher/color'
 import type { I18n } from '../../../libs/i18n'
 import type { ServerChannel } from '../../airi/channel-server'
 import type { ColorPickIO, ScreenFrame } from './color-picker'
 
+import { join } from 'node:path'
+import process from 'node:process'
+
 import { defineInvokeHandler } from '@moeru/eventa'
 import { millisecondsInMinute, millisecondsInSecond } from 'date-fns/constants'
-import { BrowserWindow, desktopCapturer, screen, systemPreferences } from 'electron'
+import { BrowserWindow, desktopCapturer, nativeImage, screen, systemPreferences } from 'electron'
 import { isMacOS } from 'std-env'
 
 import {
@@ -15,22 +18,46 @@ import {
   electronNatsumeColorPickerFrame,
   electronNatsumeColorPickerReady,
 } from '../../../../shared/eventa/natsume-color-picker'
+import { readPixel } from '../../../../shared/natsume-launcher/screen-bitmap'
 import { baseUrl, getPreloadPath, getRendererRoot, load, withHashRoute } from '../../../libs/electron/location'
 import { createWindowContext } from '../../../libs/electron/window-context'
 import { excludeWindowFromTaskbar } from '../../../windows/shared/app-icon'
 import { protectPrivilegedWindowNavigation, setupBaseWindowElectronInvokes } from '../../../windows/shared/window'
+import { captureDisplay } from './color-capture'
 
 interface DisplayFrame extends ScreenFrame {
   display: Display
-  image: NativeImage
+  /** The PNG of the picture, as a data URL. It has no color profile, so a reader takes its values as sRGB. */
+  image: string
+  /** The size of the picture in pixels. */
+  width: number
+  height: number
 }
 
 // The window covers the whole screen. These limits close it when the page does not answer.
 const LOAD_TIMEOUT_MS = 5 * millisecondsInSecond
 const PICK_TIMEOUT_MS = millisecondsInMinute
 
-async function capture(): Promise<DisplayFrame | undefined> {
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+/** The helper that `scripts/natsume/build.sh` puts into the app bundle. */
+const CAPTURE_HELPER = 'natsume-screen-capture'
+
+/**
+ * macOS gives the capture in the color space of the display, and the thumbnail of `desktopCapturer` has no
+ * profile that tells which one. A guess from the properties of the display shows a wrong color for a custom profile.
+ * So the helper reads the profile from the capture and converts the pixels to sRGB once.
+ * The preview, the result, and the copy all come from that one bitmap.
+ */
+async function captureSrgb(display: Display, signal: AbortSignal): Promise<DisplayFrame> {
+  const { bitmap, note } = await captureDisplay({ helper: join(process.resourcesPath, CAPTURE_HELPER), displayId: display.id, signal })
+  console.info('[natsume-launcher] the color picker captured the display', { id: display.id, scaleFactor: display.scaleFactor, width: bitmap.width, height: bitmap.height }, note)
+  const { width, height } = bitmap
+  // The memory of `bitmap.bytes` is the only one that stays. This copy lives until `toDataURL()` ends.
+  const image = nativeImage.createFromBitmap(Buffer.from(bitmap.bytes.buffer, bitmap.bytes.byteOffset, bitmap.bytes.byteLength), { width, height })
+  return { display, image: image.toDataURL(), width, height, pixel: at => readPixel(bitmap, at) }
+}
+
+// The other platforms keep the thumbnail as it is.
+async function captureThumbnail(display: Display): Promise<DisplayFrame | undefined> {
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
     thumbnailSize: {
@@ -42,15 +69,23 @@ async function capture(): Promise<DisplayFrame | undefined> {
   const image = source?.thumbnail
   if (!image || image.isEmpty())
     return
+  const { width, height } = image.getSize()
   return {
     display,
-    image,
+    image: image.toDataURL(),
+    width,
+    height,
     pixel: ({ x, y }): Rgb => {
       // The bitmap has the bytes in the order blue, green, red, alpha.
       const [blue, green, red] = image.crop({ x, y, width: 1, height: 1 }).toBitmap()
       return [red, green, blue]
     },
   }
+}
+
+async function capture(signal: AbortSignal): Promise<DisplayFrame | undefined> {
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  return isMacOS ? captureSrgb(display, signal) : captureThumbnail(display)
 }
 
 async function select(params: { serverChannel: ServerChannel, i18n: I18n }, frame: DisplayFrame, signal: AbortSignal): Promise<Point | null> {
@@ -102,8 +137,7 @@ async function select(params: { serverChannel: ServerChannel, i18n: I18n }, fram
       })
 
       defineInvokeHandler(context, electronNatsumeColorPickerFrame, () => {
-        const { width, height } = frame.image.getSize()
-        return { image: frame.image.toDataURL(), width, height }
+        return { image: frame.image, width: frame.width, height: frame.height }
       })
       defineInvokeHandler(context, electronNatsumeColorPickerReady, () => {
         clearTimeout(timer)

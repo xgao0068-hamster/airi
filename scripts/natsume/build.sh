@@ -17,6 +17,9 @@
 # Usage: build.sh [--skip-install] [--model-cache <dir>]
 #   --model-cache <dir>  copy missing models from the `.cache` directory of another checkout, after a SHA-256 check
 # Environment: `HF_ENDPOINT` names a model mirror. With `HTTPS_PROXY`, the Electron build sets `NODE_USE_ENV_PROXY=1`.
+# The color picker needs a helper that reads the color profile of a screen capture. Before packaging, the script compiles
+# `screen-capture.swift` with `xcrun swiftc` to `<checkout>/.cache/natsume-helpers/`. The Natsume electron-builder config
+# copies it to `Contents/Resources/` of the app, and the signing step signs it with the app.
 # Output: apps/stage-tamagotchi/dist/mac-<arch>/NatsumeAIRI.app (the path is printed on the last line)
 # Exit code: 0 on success, 1 for a failure, 2 for a usage error.
 set -euo pipefail
@@ -28,6 +31,9 @@ repo="$(cd "$here/../.." && pwd -P)"
 app_dir="$repo/apps/stage-tamagotchi"
 identity="${NATSUME_SIGN_IDENTITY:-Natsume AIRI Local Signing}"
 app_id=dev.natsume.airi
+# The Natsume electron-builder config reads this path. Keep both in step.
+helper_name=natsume-screen-capture
+helper_dir="$repo/.cache/natsume-helpers"
 
 skip_install=0
 model_cache=
@@ -73,6 +79,12 @@ step() {
   # A caller with `||` turns off `set -e` here, so return the failure explicitly.
   "$@" || return
   echo "build: $label took $((SECONDS - start)) s"
+}
+
+# The helper needs ScreenCaptureKit screenshots, so it targets macOS 14.
+build_capture_helper() {
+  mkdir -p "$helper_dir"
+  xcrun swiftc -O -target "$(uname -m)-apple-macos14.0" "$here/screen-capture.swift" -o "$helper_dir/$helper_name"
 }
 
 manifest="$here/build-models.txt"
@@ -181,6 +193,7 @@ if ! check_models; then
   echo "build: the build passed, but the pinned models do not match $manifest" >&2
   exit 1
 fi
+step "build the screen capture helper" build_capture_helper
 step "package and sign" pnpm -F @proj-airi/stage-tamagotchi exec electron-builder \
   --config electron-builder.natsume.config.ts --mac dir "-c.appId=$app_id"
 echo "build: total $((SECONDS - total_start)) s"
@@ -192,6 +205,10 @@ if [ -z "$app" ]; then
   exit 1
 fi
 
+if [ ! -x "$app/Contents/Resources/$helper_name" ]; then
+  echo "build: the app has no executable $helper_name in Contents/Resources" >&2
+  exit 1
+fi
 codesign --verify --deep --strict "$app"
 bundle_id="$("$plist_buddy" -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 if [ "$bundle_id" != "$app_id" ]; then

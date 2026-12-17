@@ -29,7 +29,10 @@ export default {
   // No update feed: the app does not read a feed and the build does not publish.
   publish: null,
   // The upstream list has a Godot stage engine that Natsume does not build.
-  extraResources: [],
+  // The color picker runs the screen capture helper from `Contents/Resources`. `scripts/natsume/build.sh` compiles it first.
+  extraResources: [
+    { from: '../../.cache/natsume-helpers/natsume-screen-capture', to: 'natsume-screen-capture' },
+  ],
   extraMetadata: {
     ...upstream.extraMetadata,
     // Electron derives the default user data directory and the single instance lock from this name.

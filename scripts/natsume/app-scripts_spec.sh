@@ -29,6 +29,8 @@ stub security 'echo "  1) ABCDEF \"${STUB_IDENTITY:-Natsume AIRI Local Signing}\
 stub codesign 'echo "codesign $*" >> "$STUB_LOG"'
 stub ditto 'echo "ditto $*" >> "$STUB_LOG"; mkdir -p "$2"; cp -R "$1/." "$2/"'
 stub pgrep 'exit 1'
+# `xcrun swiftc ... -o <file>` makes the helper file.
+stub xcrun 'echo "xcrun $*" >> "$STUB_LOG"; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; mkdir -p "$(dirname "$out")"; echo helper >"$out"; chmod +x "$out"'
 stub open 'echo "open $*" >> "$STUB_LOG"'
 stub plistbuddy 'cat "$(dirname "$3")/bundle-id"'
 export STUB_LOG="$log"
@@ -41,6 +43,11 @@ contents="apps/stage-tamagotchi/dist/mac-arm64/${name:-airi}.app/Contents"
 mkdir -p "$contents"
 echo "$1" >"$contents/bundle-id"
 : >"$contents/Info.plist"
+# The config copies the compiled helper from the `from` path of the Natsume config, so this stub does the same.
+if grep -q "natsume-helpers/natsume-screen-capture" apps/stage-tamagotchi/electron-builder.natsume.config.ts && [ -f .cache/natsume-helpers/natsume-screen-capture ]; then
+  mkdir -p "$contents/Resources"
+  cp .cache/natsume-helpers/natsume-screen-capture "$contents/Resources/natsume-screen-capture"
+fi
 STUB
 chmod +x "$T/stubs/fake-builder"
 # What the app build does with the models: it downloads each file that the cache does not have.
@@ -65,6 +72,7 @@ make_repo() {
   rm -rf "$1"
   mkdir -p "$1/scripts/natsume" "$1/apps/stage-tamagotchi"
   cp "$here/build.sh" "$1/scripts/natsume/build.sh"
+  : >"$1/scripts/natsume/screen-capture.swift"
   # The real config: the `electron-builder` stub takes the app name from it.
   cp "$here/../../apps/stage-tamagotchi/electron-builder.natsume.config.ts" "$1/apps/stage-tamagotchi/"
   printf '{\n  "packageManager": "pnpm@9.9.9"\n}\n' >"$1/package.json"
@@ -94,6 +102,10 @@ pnpm build:packages
 pnpm -F @proj-airi/stage-tamagotchi build
 pnpm -F @proj-airi/stage-tamagotchi exec electron-builder --config electron-builder.natsume.config.ts --mac dir -c.appId=dev.natsume.airi'
 ok "runs install, packages, app build, and packaging in order" '[ "$(grep "^pnpm " "$log")" = "$expected_calls" ]'
+compile_line="$(grep -n "^xcrun swiftc" "$log" | cut -d : -f 1)"
+package_line="$(grep -n "electron-builder" "$log" | cut -d : -f 1)"
+ok "compiles the screen capture helper before it packages" '[ -n "$compile_line" ] && [ "$compile_line" -lt "$package_line" ] && grep -q "^xcrun swiftc -O -target .*-apple-macos14.0 .*/scripts/natsume/screen-capture.swift -o $repo/.cache/natsume-helpers/natsume-screen-capture$" "$log"'
+ok "the packaged app has the helper" '[ -x "$STUB_APP/Contents/Resources/natsume-screen-capture" ]'
 ok "prints the time of each step and the disk use" 'echo "$out" | grep -q "install dependencies took" && echo "$out" | grep -q "disk use"'
 
 : >"$log"
@@ -112,7 +124,7 @@ cp "$T/security.fast" "$T/stubs/security"
 
 # A machine with no `pnpm` on PATH: the stubs without pnpm, plus the system tools.
 mkdir -p "$T/nopnpm"
-cp "$T/stubs/uname" "$T/stubs/security" "$T/stubs/codesign" "$T/stubs/fake-builder" "$T/stubs/fake-fetch" "$T/nopnpm/"
+cp "$T/stubs/uname" "$T/stubs/security" "$T/stubs/codesign" "$T/stubs/xcrun" "$T/stubs/fake-builder" "$T/stubs/fake-fetch" "$T/nopnpm/"
 cp "$T/stubs/pnpm" "$T/pnpm.stub"
 printf '#!/bin/sh\necho "npm $*" >> "$STUB_LOG"; mkdir -p "$3/node_modules/.bin"; cp "%s" "$3/node_modules/.bin/pnpm"\n' "$T/pnpm.stub" >"$T/nopnpm/npm"
 chmod +x "$T/nopnpm/npm"
@@ -191,6 +203,7 @@ done
 echo "config"
 config="$here/../../apps/stage-tamagotchi/electron-builder.natsume.config.ts"
 ok "signs without the Apple timestamp server" 'grep -q "^ *timestamp: .none.,$" "$config"'
+ok "copies the capture helper into the app" 'grep -q "from: .\.\./\.\./\.cache/natsume-helpers/natsume-screen-capture., to: .natsume-screen-capture." "$config"'
 ok "keeps the Natsume package.json files out of the pnpm workspace" 'grep -q "^  - .!integrations/natsume-hammerspoon/\*\*.$" "$here/../../pnpm-workspace.yaml"'
 
 echo "install.sh"
