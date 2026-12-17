@@ -67,7 +67,7 @@ currency:
   unavailable: 没有汇率表，请检查网络
   unknown: 不认识的币种 {code}
 permission: 请在系统设置的“自动化”里允许 NatsumeAIRI 控制 {app}
-blocked: macOS 挡住了对 {app} 的访问，也没有弹出授权提示。请先打开一次 {app}，再重新输入 t。其他浏览器照常可用。
+blocked: 系统阻止了对 {app} 的访问，没有授权提示。请先启动一次 {app}，再输入 t 重试。
 player:
   reading: 正在读播放器…
   unreadable: 读不到播放状态

@@ -21,9 +21,10 @@ function run(argv) {
     if (only.length && !only.includes(short)) continue;
     let a;
     try { a = Application(app); if (!a.running()) continue; } catch (e) { continue; }
-    let problem = null;
+    let problem = null, listed = false;
     try {
       const wins = a.windows();
+      listed = true;
       for (const w of wins) {
         let wid, titles, urls, ids = [];
         // Dia、Chrome 的标签有稳定的 id：切的时候按 id 找，标签被挪动、前面关了几个也还是原来那一页（#167）。
@@ -57,7 +58,7 @@ function run(argv) {
     }
     if (problem === 'denied') denied.push(short);
     else if (problem === 'blocked') blocked.push(short);
-    else read.push(short);
+    else if (listed) read.push(short);   // 列窗口没成功（应用刚退出、正忙）：不算读到，也不算权限问题
   }
   return JSON.stringify(report ? { tabs: out, read, denied, blocked } : out);
 }

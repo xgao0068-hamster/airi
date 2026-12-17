@@ -172,6 +172,14 @@ it('普通错误（别的错误码、没有错误码）：不冒充权限问题'
   }
 });
 
+it('列窗口抛别的错误（-600 或没有错误码）：read、denied、blocked 都不含它', () => {
+  for (const code of [-600, new Error('quit')]) {
+    const out = rep([flaky('Google Chrome', [tab(1, 'a')], { windows: code }), flaky('Dia', [tab(2, 'b')])]);
+    eq(out.read.join(','), 'Dia');
+    eq(out.denied.length + out.blocked.length, 0);
+  }
+});
+
 it('可选的标签 id 读不到（含 -10004）：只是不带 id，标签照常列出，不算被挡', () => {
   const out = rep([flaky('Google Chrome', [tab(1, 'a'), tab(2, 'b')], { ids: -10004 })]);
   eq(out.read.join(','), 'Chrome');
