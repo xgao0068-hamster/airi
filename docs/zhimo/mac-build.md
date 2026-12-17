@@ -13,7 +13,7 @@ The Natsume build runs next to the official AIRI. It has its own bundle ID, data
 
 1. Clone the fork into a separate directory, for example `~/airi-app-build`. Do not build in `~/airi`. Hammerspoon reads that directory, and `build.sh` refuses it.
 2. Run `scripts/natsume/create-signing-cert.sh` once. It puts a self-signed certificate in the login keychain. macOS asks for the login password to trust it.
-3. Run `scripts/natsume/build.sh`. See [Models and caches](#models-and-caches) if a download fails. It prints the time of each step, the disk use, and the path of the app. If `pnpm` is not on `PATH`, the script installs the version from `package.json` into `<checkout>-tools` (for example `~/airi-app-build-tools`), not globally.
+3. Run `scripts/natsume/build.sh`. See [Models and caches](#models-and-caches) if a download fails. It compiles the screen capture helper with `xcrun swiftc` (Xcode or the Command Line Tools), and the helper goes into the app bundle. It prints the time of each step, the disk use, and the path of the app. If `pnpm` is not on `PATH`, the script installs the version from `package.json` into `<checkout>-tools` (for example `~/airi-app-build-tools`), not globally.
 4. Run `scripts/natsume/install.sh --app <path>`. It copies the app to `/Applications` and writes the launcher `~/.local/bin/natsume-airi`.
 5. Start the app with the launcher. The launcher uses `open --env`, so the macOS grants stay on the app.
 
@@ -35,6 +35,7 @@ The Turbo cache is in `<checkout>/.turbo/cache`. Without this setting, Turbo can
 ## Keep the permissions
 
 macOS keeps the Accessibility, Microphone, and Screen Recording grants by the code signature. Sign each build with the same certificate. If you delete the certificate, you must grant the three permissions again.
+The color picker runs the helper `Contents/Resources/natsume-screen-capture` from the app. The helper needs macOS 14 or later, and it uses the Screen Recording grant of the app. On macOS 12 and 13 the picker keeps the thumbnail path.
 
 The certificate and its password stay in the keychain of the Mac. They never enter the repository, a card, or a PR.
 
@@ -45,5 +46,7 @@ The Natsume config sets `publish` to `null`, `notarize` to `false`, and `hardene
 ## Tests
 
 `scripts/natsume/app-scripts_spec.sh` tests `build.sh`, `install.sh`, and `create-signing-cert.sh` with stubs. It builds and signs nothing.
+
+`scripts/natsume/screen-capture_spec.sh` compiles the capture helper and tests its color conversion. It runs on macOS only. On another system it prints a note and passes.
 
 `scripts/natsume/check-scripts_spec.sh` tests `check-names.sh` and `scan-secrets.sh` with a `grep` that rejects `-P`.
