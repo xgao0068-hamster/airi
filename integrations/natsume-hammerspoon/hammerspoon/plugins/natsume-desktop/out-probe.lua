@@ -64,7 +64,7 @@ function P.new(ctx, opts)
   -- SIGKILL through /bin/kill and the pid. Only a process that is still running gets it, so a reused pid is not hit.
   local function sigkill(t)
     local ok, running = pcall(function() return t:isRunning() end)
-    if not (ok and running) then return end
+    if ok and running == false then return end        -- only a clear "not running" skips it. An unknown state still gets the kill.
     local okPid, pid = pcall(function() return t:pid() end)
     if not (okPid and pid) then return end
     local k
@@ -89,8 +89,10 @@ function P.new(ctx, opts)
 
   local function alive(r)
     if r.exited then return false end
+    -- Dead only when the exit callback came or isRunning() answers exactly false. An error, nil or any other value
+    -- means the state is unknown, and unknown counts as alive, so no second process starts next to it.
     local okRun, isRun = pcall(function() return r.task:isRunning() end)
-    return okRun and isRun and true or false
+    return not (okRun and isRun == false)
   end
 
   local function pending()
@@ -114,11 +116,12 @@ function P.new(ctx, opts)
     waitStart = w
     local function check(force)
       if waitStart ~= w then return end
-      if not force and pending() then
+      local stillAlive = pending()
+      if stillAlive and not force then
         w.poll = ctx.after(cfg.reapPoll, function() w.poll = nil; check(false) end)
         return
       end
-      if force then
+      if stillAlive then
         -- The old process is still alive. Keep it in `reaping`, try SIGKILL once more, and report. No new process.
         log("outprobe", { reapgiveup = #reaping })
         for _, r in ipairs(reaping) do sigkill(r.task) end
