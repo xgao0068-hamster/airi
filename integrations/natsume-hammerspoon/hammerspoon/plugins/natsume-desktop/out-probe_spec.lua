@@ -227,7 +227,7 @@ it("replaced again and again while the old process is stuck: only the last reque
   eq(#got, 1)
 end)
 
-it("a process that survives SIGKILL: the wait is bounded, the new process starts and is logged", function()
+it("a process that survives SIGKILL: the wait ends with one reapgiveup and one stuck answer, no second process, and a later request recovers", function()
   local p, c, got = newProbe()
   p.request(); c.fire(0.3)
   local old = F.tasks[1]
@@ -238,12 +238,26 @@ it("a process that survives SIGKILL: the wait is bounded, the new process starts
   ok(old.running)
   eq(#probeTasks(), 1)
   ok(c.fire(3), "the bound ends the wait")
-  eq(#probeTasks(), 2)
-  local logged = false
-  for _, l in ipairs(c.logs) do if l[1] == "outprobe" and l[2].reapgiveup then logged = true end end
-  ok(logged, "the give up is logged")
+  eq(#probeTasks(), 1, "no second process after the give up")
+  eq(running(), 1)
+  eq(#got, 1); eq(got[1].info, nil); eq(got[1].why, "stuck", "one answer for the request")
+  local gaveUp = 0
+  for _, l in ipairs(c.logs) do if l[1] == "outprobe" and l[2].reapgiveup then gaveUp = gaveUp + 1 end end
+  eq(gaveUp, 1, "one reapgiveup")
+  eq(c.active(0.1), 0, "the wait is over")
+  for _ = 1, 3 do p.request(); c.fire(0.3) end        -- more requests while it is still stuck
+  eq(#probeTasks(), 1, "still one process")
+  eq(running(), 1)
+  c.fire(3)                                           -- each request waits one bounded round and reports stuck once
+  eq(#probeTasks(), 1); eq(running(), 1)
+  eq(#got, 2); eq(got[2].why, "stuck")
+  old.running = false                                 -- the old process is finally reaped
+  p.request(); c.fire(0.3)
+  c.fire(0.1)
+  eq(#probeTasks(), 2, "the next request starts a process after the old one is gone")
+  eq(running(), 1)
   probeTasks()[2].cb(0, "out builtin 0\n", "")
-  eq(#got, 1)
+  eq(#got, 3); eq(got[3].info.class, "builtin")
 end)
 
 it("unload while the next start waits for an old process: nothing starts, nothing is delivered", function()

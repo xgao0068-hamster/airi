@@ -9,14 +9,15 @@
 -- Rules:
 --   * One process at a time. A new request kills the running process and drops its late result. Requests never queue.
 --     The next process starts only after the old one is confirmed gone (exit callback, or isRunning() false). A process that
---     ignores SIGTERM gets SIGKILL after killGrace. The wait for it is bounded by reapWait: after that the probe logs "reapgiveup"
---     and starts anyway, so one process that cannot be killed never blocks the probe for good.
+--     ignores SIGTERM gets SIGKILL after killGrace. The wait is bounded by reapWait. After that the probe logs "reapgiveup",
+--     sends SIGKILL once more, and the subscribers get nil with the reason "stuck" (once per request). It does NOT start a
+--     process: at most one probe process is alive at any time. The next request waits again for the old process to be gone.
 --   * Requests in a short burst are merged: only the last one starts a process.
 --   * A process that passes the deadline is killed (SIGTERM, then SIGKILL) and subscribers get nil with the reason "timeout".
 --   * A successful answer also tells the caller that CoreAudio is responsive right now. That is the only thing
 --     watch/volume.lua needs before it makes its own device calls.
 --   * On unload the running process is killed and no callback runs after that.
--- Reasons for nil: timeout, exit, format, spawn, build.
+-- Reasons for nil: timeout, exit, format, spawn, build, stuck.
 
 local U = require("core.util")
 
@@ -117,7 +118,13 @@ function P.new(ctx, opts)
         w.poll = ctx.after(cfg.reapPoll, function() w.poll = nil; check(false) end)
         return
       end
-      if force then log("outprobe", { reapgiveup = #reaping }) end
+      if force then
+        -- The old process is still alive. Keep it in `reaping`, try SIGKILL once more, and report. No new process.
+        log("outprobe", { reapgiveup = #reaping })
+        for _, r in ipairs(reaping) do sigkill(r.task) end
+        clearWait()
+        return emit(nil, "stuck")
+      end
       reaping = {}
       clearWait()
       fn()
