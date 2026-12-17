@@ -260,6 +260,7 @@ it("a process that survives SIGKILL: the wait ends with one reapgiveup and one s
   eq(#got, 3); eq(got[3].info.class, "builtin")
 end)
 
+-- A KILL for an explicit isRunning() == true is covered by the case "hang: the deadline kills the process" (killer task with -KILL and the pid).
 -- PRO-905: an isRunning() that throws or answers a non-boolean is an unknown state, and unknown counts as alive.
 local function unknownState(label, make)
   it("isRunning " .. label .. ": no second process, one reapgiveup, one stuck, and the next request recovers", function()
@@ -267,7 +268,7 @@ local function unknownState(label, make)
     p.request(); c.fire(0.3)
     local old = F.tasks[1]
     old.ignoreTerm = true
-    old.pid = function() return nil end               -- SIGKILL cannot find it
+    old.pid = function() return 4242 end              -- a pid exists, but the state is unknown: it must not be killed
     old.isRunning = make
     p.request(); c.fire(0.3)
     c.fire(1.5)
@@ -282,6 +283,9 @@ local function unknownState(label, make)
     p.request(); c.fire(0.3); c.fire(3)
     eq(#probeTasks(), 1, "a later request still starts nothing")
     eq(#got, 2); eq(got[2].why, "stuck")
+    local killers = 0
+    for _, t in ipairs(F.tasks) do if t.path == "/bin/kill" then killers = killers + 1 end end
+    eq(killers, 0, "no KILL for a process whose state is unknown (its pid can be reused)")
     old.isRunning = function() return false end       -- now it is clearly gone
     p.request(); c.fire(0.3)
     eq(#probeTasks(), 2, "the next request starts a process")

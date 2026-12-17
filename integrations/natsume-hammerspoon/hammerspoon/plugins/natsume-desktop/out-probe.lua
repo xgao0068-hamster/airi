@@ -64,7 +64,7 @@ function P.new(ctx, opts)
   -- SIGKILL through /bin/kill and the pid. Only a process that is still running gets it, so a reused pid is not hit.
   local function sigkill(t)
     local ok, running = pcall(function() return t:isRunning() end)
-    if ok and running == false then return end        -- only a clear "not running" skips it. An unknown state still gets the kill.
+    if not (ok and running == true) then return end   -- only a clear "running" gets the kill. With an unknown state the pid can belong to another process now.
     local okPid, pid = pcall(function() return t:pid() end)
     if not (okPid and pid) then return end
     local k
