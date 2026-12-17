@@ -7,6 +7,8 @@
 --     the old net.lua called hs.audiodevice.defaultOutputDevice() inside start() and inside every "dOut" callback,
 --     and the old volume.lua called it inside start() and inside every "dOut" callback. The counters would be 1 or more.
 --   * The hang cases need the probe, which the old code does not have.
+--   * PRO-905 cases (a process that ignores SIGTERM, then a new request): the old code started the new process after the
+--     debounce while the old one was alive, so the "does not start while the old one is alive" checks fail on it.
 local T = dofile((debug.getinfo(1, "S").source:match("^@(.*/)") or "./") .. "../../test/framework.lua")
 local it, eq, ok = T.it, T.eq, T.ok
 local F = T.fake
@@ -168,6 +170,108 @@ it("a change while a query runs: the old process is terminated, its late answer 
   eq(#got, 0, "the stale answer is dropped")
   F.tasks[2].cb(0, "out builtin 0\n", "")
   eq(#got, 1); eq(got[1].info.class, "builtin")
+end)
+
+-- PRO-905: the next process starts only after the old one is gone. The old code started it after the debounce,
+-- so a process that ignored SIGTERM lived next to the new one until SIGKILL (about 1.2 s in the real fixture).
+it("a replaced process that ignores SIGTERM: the new one waits for SIGKILL, at most one runs, the late result is dropped", function()
+  local p, c, got = newProbe()
+  p.request(); c.fire(0.3)
+  local old = F.tasks[1]
+  old.ignoreTerm = true
+  p.request()                                         -- replaced
+  ok(old.terminated); ok(old.running, "stuck after SIGTERM")
+  c.fire(0.3)
+  eq(#probeTasks(), 1, "the new process does not start while the old one is alive")
+  ok(c.fire(0.1)); eq(#probeTasks(), 1); eq(running(), 1)
+  ok(c.fire(1.5), "SIGKILL after the grace time")
+  ok(old.killed); eq(running(), 0)
+  ok(c.fire(0.1), "the next check sees it gone")
+  eq(#probeTasks(), 2, "the new process starts after the old one is gone")
+  eq(running(), 1)
+  old.cb(137, "out bluetooth 0\n", "")               -- the old exit callback arrives late
+  eq(#got, 0, "the old result is dropped")
+  probeTasks()[2].cb(0, "out builtin 0\n", "")
+  eq(#got, 1); eq(got[1].info.class, "builtin", "one answer")
+  eq(c.active(3), 0, "the wait bound is stopped")
+end)
+
+it("a timed out process that ignores SIGTERM: the request that follows waits for it", function()
+  local p, c, got = newProbe()
+  p.request(); c.fire(0.3)
+  local old = F.tasks[1]
+  old.ignoreTerm = true
+  c.fire(4)
+  eq(got[1].why, "timeout")
+  p.request(); c.fire(0.3)
+  eq(#probeTasks(), 1, "still waiting for the hung process")
+  c.fire(1.5); ok(old.killed)
+  c.fire(0.1)
+  eq(#probeTasks(), 2); eq(running(), 1)
+  probeTasks()[2].cb(0, "out usb 0\n", "")
+  eq(#got, 2); eq(got[2].info.class, "usb")
+end)
+
+it("replaced again and again while the old process is stuck: only the last request starts, one answer", function()
+  local p, c, got = newProbe()
+  p.request(); c.fire(0.3)
+  local old = F.tasks[1]
+  old.ignoreTerm = true
+  for _ = 1, 3 do p.request(); c.fire(0.3); c.fire(0.1) end
+  eq(#probeTasks(), 1)
+  p.request(); c.fire(0.3)                            -- the last one
+  c.fire(1.5); c.fire(0.1)
+  eq(#probeTasks(), 2, "one new process for the whole run of requests")
+  eq(running(), 1)
+  probeTasks()[2].cb(0, "out builtin 1\n", "")
+  eq(#got, 1)
+end)
+
+it("a process that survives SIGKILL: the wait is bounded, the new process starts and is logged", function()
+  local p, c, got = newProbe()
+  p.request(); c.fire(0.3)
+  local old = F.tasks[1]
+  old.ignoreTerm = true
+  old.pid = function() return nil end                 -- SIGKILL cannot find it
+  p.request(); c.fire(0.3)
+  c.fire(1.5)
+  ok(old.running)
+  eq(#probeTasks(), 1)
+  ok(c.fire(3), "the bound ends the wait")
+  eq(#probeTasks(), 2)
+  local logged = false
+  for _, l in ipairs(c.logs) do if l[1] == "outprobe" and l[2].reapgiveup then logged = true end end
+  ok(logged, "the give up is logged")
+  probeTasks()[2].cb(0, "out builtin 0\n", "")
+  eq(#got, 1)
+end)
+
+it("unload while the next start waits for an old process: nothing starts, nothing is delivered", function()
+  local p, c, got = newProbe()
+  p.request(); c.fire(0.3)
+  local old = F.tasks[1]
+  old.ignoreTerm = true
+  p.request(); c.fire(0.3)
+  c.unload()
+  eq(running(), 0, "the old process is killed")
+  c.fire(0.1); c.fire(3)
+  eq(#probeTasks(), 1)
+  eq(#got, 0)
+  eq(c.active(0.1) + c.active(3), 0)
+end)
+
+it("after a failed answer the next request still recovers", function()
+  local p, c, got = newProbe()
+  p.request(); c.fire(0.3)
+  local old = F.tasks[1]
+  old.ignoreTerm = true
+  p.request(); c.fire(0.3); c.fire(1.5); c.fire(0.1)
+  probeTasks()[2].cb(4, "", "")
+  eq(got[1].why, "exit")
+  p.request(); c.fire(0.3)
+  eq(#probeTasks(), 3)
+  probeTasks()[3].cb(0, "out usb 0\n", "")
+  eq(#got, 2); eq(got[2].info.class, "usb")
 end)
 
 it("a change after a timeout starts a fresh query (no backlog from the hung one)", function()

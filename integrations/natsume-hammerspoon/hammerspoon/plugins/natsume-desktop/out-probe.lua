@@ -8,6 +8,9 @@
 --
 -- Rules:
 --   * One process at a time. A new request kills the running process and drops its late result. Requests never queue.
+--     The next process starts only after the old one is confirmed gone (exit callback, or isRunning() false). A process that
+--     ignores SIGTERM gets SIGKILL after killGrace. The wait for it is bounded by reapWait: after that the probe logs "reapgiveup"
+--     and starts anyway, so one process that cannot be killed never blocks the probe for good.
 --   * Requests in a short burst are merged: only the last one starts a process.
 --   * A process that passes the deadline is killed (SIGTERM, then SIGKILL) and subscribers get nil with the reason "timeout".
 --   * A successful answer also tells the caller that CoreAudio is responsive right now. That is the only thing
@@ -23,6 +26,8 @@ P.defaults = {
   bin = os.getenv("HOME") .. "/Library/Caches/zhimo-natsume/bin/natsume-out-probe",
   deadline = 4,        -- seconds a query can run before it is killed
   killGrace = 1.5,     -- seconds between SIGTERM and SIGKILL
+  reapPoll = 0.1,      -- seconds between checks that an old process is gone
+  reapWait = 3,        -- seconds the next start waits for an old process before it gives up waiting
   debounce = 0.3,      -- seconds to wait so a burst of device changes starts one process
   buildDeadline = 180, -- seconds swiftc can run
   -- cmd = { path, arg... }: run this instead of the compiled helper (used by tests and by the black box hang fixture)
@@ -38,6 +43,8 @@ function P.new(ctx, opts)
   local subs, gen, stopped = {}, 0, false
   local current                       -- { done, task, timer } for the process that runs now
   local debounce                      -- timer that waits for the burst to end
+  local reaping = {}                  -- cancelled or timed out runs whose process may still be alive
+  local waitStart                     -- { poll, bound }: a start that waits for the old processes
   local build = { state = "unknown", task = nil, timer = nil, waiting = nil }   -- unknown / building / ok / failed
 
   local function log(ev, f) if ctx.log then pcall(ctx.log, ev, f) end end
@@ -79,6 +86,46 @@ function P.new(ctx, opts)
     ctx.after(cfg.killGrace, function() sigkill(t) end)
   end
 
+  local function alive(r)
+    if r.exited then return false end
+    local okRun, isRun = pcall(function() return r.task:isRunning() end)
+    return okRun and isRun and true or false
+  end
+
+  local function pending()
+    local left = {}
+    for _, r in ipairs(reaping) do if alive(r) then left[#left + 1] = r end end
+    reaping = left
+    return #left > 0
+  end
+
+  local function clearWait()
+    if not waitStart then return end
+    stopTimer(waitStart.poll); stopTimer(waitStart.bound)
+    waitStart = nil
+  end
+
+  -- Run fn when no old process is alive. A new request or stop drops the wait. The wait is bounded.
+  local function afterReap(fn)
+    clearWait()
+    if not pending() then return fn() end
+    local w = {}
+    waitStart = w
+    local function check(force)
+      if waitStart ~= w then return end
+      if not force and pending() then
+        w.poll = ctx.after(cfg.reapPoll, function() w.poll = nil; check(false) end)
+        return
+      end
+      if force then log("outprobe", { reapgiveup = #reaping }) end
+      reaping = {}
+      clearWait()
+      fn()
+    end
+    w.poll = ctx.after(cfg.reapPoll, function() w.poll = nil; check(false) end)
+    w.bound = ctx.after(cfg.reapWait, function() w.bound = nil; check(true) end)
+  end
+
   -- Drop the running query. Its callback can still arrive later, and `done` makes that callback do nothing.
   local function cancelRun()
     local r = current
@@ -87,6 +134,7 @@ function P.new(ctx, opts)
     r.done = true
     stopTimer(r.timer)
     reap(r.task)
+    reaping[#reaping + 1] = r
   end
 
   local function run(my)
@@ -95,6 +143,7 @@ function P.new(ctx, opts)
     local r = { done = false }
     local okNew, t = pcall(hs.task.new, path, function(code, out)
       ctx.drop(r.task)
+      r.exited = true
       if r.done then return end                     -- stale: replaced, timed out, or unloaded
       r.done = true
       stopTimer(r.timer)
@@ -113,6 +162,7 @@ function P.new(ctx, opts)
       r.done = true
       if current == r then current = nil end
       reap(r.task)
+      reaping[#reaping + 1] = r
       emit(nil, "timeout")
     end)
     local okStart, started = pcall(function() return t:start() end)
@@ -185,9 +235,13 @@ function P.new(ctx, opts)
     gen = gen + 1
     local my = gen
     cancelRun()
+    clearWait()
     build.waiting = nil
     stopTimer(debounce)
-    debounce = ctx.after(cfg.debounce, function() debounce = nil; start(my) end)
+    debounce = ctx.after(cfg.debounce, function()
+      debounce = nil
+      afterReap(function() start(my) end)
+    end)
   end
 
   function self.stop()
@@ -196,6 +250,7 @@ function P.new(ctx, opts)
     gen = gen + 1
     subs = {}
     stopTimer(debounce); debounce = nil
+    clearWait()
     if current then
       current.done = true
       stopTimer(current.timer)
