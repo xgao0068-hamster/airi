@@ -535,8 +535,11 @@ function defaultCreateId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
-/** Releases the request owner on abort even when an external provider does not settle. Late provider output remains signal-guarded. */
-async function waitForProvider(work: Promise<unknown>, signal: AbortSignal) {
+/**
+ * Releases the request owner on abort even when an external provider or a host hook does not settle.
+ * Late output remains signal-guarded.
+ */
+async function waitUnlessAborted(work: Promise<unknown>, signal: AbortSignal) {
   const cancelled = Promise.withResolvers<never>()
   const abort = () => cancelled.reject(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
@@ -884,7 +887,8 @@ export function createChatOrchestratorRuntime(deps: ChatOrchestratorRuntimeDeps)
     let failed = false
 
     try {
-      await hooks.emitBeforeMessageComposedHooks(sendingMessage, streamingMessageContext)
+      // The user message is not stored yet. A hook that waits on the host, for example on a device, must not outlive Stop.
+      await waitUnlessAborted(hooks.emitBeforeMessageComposedHooks(sendingMessage, streamingMessageContext), abortSignal)
 
       const contentParts: CommonContentPart[] = [{ type: 'text', text: sendingMessage }]
 
@@ -1177,7 +1181,7 @@ export function createChatOrchestratorRuntime(deps: ChatOrchestratorRuntimeDeps)
       })
 
       const resolveOwnerStep = options.resolveStep
-      await waitForProvider(deps.llm.stream(options.model, options.chatProvider, context, {
+      await waitUnlessAborted(deps.llm.stream(options.model, options.chatProvider, context, {
         headers,
         providerId: activeProvider,
         // A resolved prompt replaces the composed system message, so it must carry the same supplement.

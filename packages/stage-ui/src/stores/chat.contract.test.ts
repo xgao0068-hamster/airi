@@ -1243,6 +1243,32 @@ describe('chat store contract', () => {
   // https://github.com/moeru-ai/airi/pull/3803
   // ROOT CAUSE:
   // Retry wrote a prefix, then waited for storage. Other requests could read it before Retry restored the old turn.
+  // https://linear.app/issue/PRO-869
+  // ROOT CAUSE:
+  // Stop before the user message was stored resolved the send. The composer took it as sent and dropped the draft.
+  it('fails a send that Stop ends before its message is stored, so the sender keeps the text (PRO-869)', async () => {
+    llmStreamMock.mockImplementation(async (_model: string, _provider: GenerationProvider, _messages: Conversation, options: StreamOptions) => {
+      await options.onStreamEvent?.({ type: 'finish' })
+    })
+    const store = useChatStore()
+    const entered = Promise.withResolvers<void>()
+    const stopHook = store.onBeforeMessageComposed(async () => {
+      entered.resolve()
+      await new Promise<never>(() => {})
+    })
+
+    const cancelled = expect(store.send({ sessionId: 'session-1', messageId: 'stuck', text: 'Open a note.' })).rejects.toMatchObject({ name: 'AbortError' })
+    await entered.promise
+    await store.cancelTurn({ sessionId: 'session-1', turnId: 'stuck' })
+    await cancelled
+    stopHook()
+
+    expect(sessionMessages['session-1'].map(message => message.id)).not.toContain('stuck')
+    expect(llmStreamMock).not.toHaveBeenCalled()
+    await store.send({ sessionId: 'session-1', text: 'Open a note.' })
+    expect(llmStreamMock).toHaveBeenCalledOnce()
+  })
+
   it('holds same-chat sends until a failed retry restores its history', async () => {
     const sessionId = 'session-1'
     sessionMessages[sessionId].push(
