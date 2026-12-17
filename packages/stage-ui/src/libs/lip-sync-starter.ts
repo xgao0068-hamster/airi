@@ -7,6 +7,8 @@ export interface LipSyncStarterOptions<T> {
   attach: (lipSync: T) => void
   /** Frees a lip sync that finished after its setup was cancelled. It was never attached. */
   discard?: (lipSync: T) => void
+  /** Tells whether the owner still wants a lip sync. It is read at each boundary, so it does not depend on a watcher. */
+  isCurrent?: () => boolean
   onError: (error: unknown) => void
 }
 
@@ -33,24 +35,31 @@ export function createLipSyncStarter<T>(options: LipSyncStarterOptions<T>): LipS
   async function setup(own: number) {
     try {
       const lipSync = await options.create()
-      if (own !== generation) {
+      if (own !== generation || options.isCurrent?.() === false) {
         options.discard?.(lipSync)
         return
       }
 
-      options.attach(lipSync)
+      try {
+        options.attach(lipSync)
+      }
+      catch (error) {
+        // The node was not handed over, so this setup still owns it.
+        options.discard?.(lipSync)
+        throw error
+      }
       // NOTICE:
       // Do not await `resume()`. It can stay pending while the audio output device does not start.
       // A suspended context gives a closed mouth, and lip sync works after the context runs.
       // Source: https://webaudio.github.io/web-audio-api/#dom-audiocontext-resume
       // Removal condition: `resume()` always settles.
       void options.audioContext.resume().catch((error) => {
-        if (own === generation)
+        if (own === generation && options.isCurrent?.() !== false)
           options.onError(error)
       })
     }
     catch (error) {
-      if (own === generation)
+      if (own === generation && options.isCurrent?.() !== false)
         options.onError(error)
     }
     finally {
