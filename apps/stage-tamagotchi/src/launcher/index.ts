@@ -9,6 +9,8 @@ import { errorMessageFrom } from '@moeru/std'
 import { app } from 'electron'
 import { ensureSelfResponsible } from 'node-macos-disclaim'
 
+import { readPackagedNatsumeDefaults, resolveAppUserDataPath } from '../main/services/natsume/runtime-defaults'
+
 /**
  * Makes AIRI its own TCC responsible process on macOS.
  *
@@ -46,7 +48,11 @@ function isUpdatedByPackageManager() {
 becomeOwnResponsibleProcess()
 
 // The launcher claims the instance lock before loading main. Select its profile before that claim.
-const appUserDataPath = process.env.APP_USER_DATA_PATH?.trim()
+const appUserDataPath = resolveAppUserDataPath({
+  env: process.env,
+  appDataPath: app.getPath('appData'),
+  defaults: readPackagedNatsumeDefaults({ isPackaged: app.isPackaged, appPath: app.getAppPath() }),
+})
 if (appUserDataPath) {
   mkdirSync(appUserDataPath, { recursive: true })
   app.setPath('userData', appUserDataPath)

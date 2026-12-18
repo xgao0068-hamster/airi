@@ -72,6 +72,7 @@ import { setupPermissionHandlers } from './services/electron/media-permissions'
 import { setupSherpawModelAssets } from './services/electron/sherpaw-model-assets'
 import { setupNatsumeReplyBubble } from './services/natsume'
 import { setupNatsumeAsk } from './services/natsume/ask-window'
+import { readPackagedNatsumeDefaults, resolveAppUserDataPath } from './services/natsume/runtime-defaults'
 import { setupNatsumeLauncher } from './services/natsume/launcher'
 import { setupNatsumeRendererHost } from './services/natsume/renderer-host'
 import { setupTray } from './tray'
@@ -107,7 +108,11 @@ trustSystemCACertificates()
 
 const log = useLogg('main').useGlobalConfig()
 
-const appUserDataPath = env.APP_USER_DATA_PATH?.trim()
+const appUserDataPath = resolveAppUserDataPath({
+  env,
+  appDataPath: app.getPath('appData'),
+  defaults: readPackagedNatsumeDefaults({ isPackaged: app.isPackaged, appPath: app.getAppPath() }),
+})
 if (appUserDataPath) {
   app.setPath('userData', appUserDataPath)
 }

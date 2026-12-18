@@ -11,6 +11,17 @@ import upstream from './electron-builder.config'
 export const natsumeAppId = 'dev.natsume.airi'
 
 /**
+ * The directory under the macOS app data folder that holds the Natsume data. The app reads it from its own
+ * `package.json`, so a start from `/Applications`, the Dock, or a login item needs no environment variable.
+ */
+export const natsumeUserDataDirName = 'NatsumeAIRI'
+
+/**
+ * The channel port of the Natsume build. The official AIRI uses 6121.
+ */
+export const natsumeDefaultChannelPort = 6122
+
+/**
  * The name of the code signing identity in the login keychain.
  * `scripts/natsume/create-signing-cert.sh` creates it. The certificate and its password never enter the repository.
  */
@@ -37,6 +48,10 @@ export default {
     ...upstream.extraMetadata,
     // Electron derives the default user data directory and the single instance lock from this name.
     name: 'natsume-airi',
+    // Electron derives `app.getName()` from `productName` first, so the default data directory is `NatsumeAIRI`.
+    productName: natsumeUserDataDirName,
+    // `src/main/services/natsume/runtime-defaults.ts` reads this field from `app.asar/package.json`.
+    natsume: { userDataDirName: natsumeUserDataDirName, channelPort: natsumeDefaultChannelPort },
   },
   mac: {
     ...upstream.mac,

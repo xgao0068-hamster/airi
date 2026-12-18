@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Install the built Natsume AIRI app into /Applications and add a launcher that sets its own data directory and port.
+# Install the built Natsume AIRI app into /Applications and add a launcher for it.
 #
-# The official AIRI can stay installed and running. The Natsume build uses another bundle ID, another data directory
-# (`APP_USER_DATA_PATH`), and another channel port (`SERVER_CHANNEL_PORT`).
-# A macOS app that starts from Finder does not read shell variables. So the launcher starts the app with
-# `open --env`, which keeps the macOS privacy grants on the app and not on a terminal.
+# The official AIRI can stay installed and running. The Natsume build uses another bundle ID, another data directory,
+# and another channel port. The app has the default directory (`NatsumeAIRI`) and the default port (6122) built in.
+# So a start from /Applications, the Dock, a login item, or the launcher all behave the same.
+# The launcher starts the app with `open`, which keeps the macOS privacy grants on the app and not on a terminal.
+# It adds `--env` only for a value that `NATSUME_USER_DATA_PATH` or `NATSUME_CHANNEL_PORT` changes from the default.
 #
 # Usage: install.sh --app <path to NatsumeAIRI.app> [--applications <dir>] [--bin <dir>]
 # Environment:
@@ -37,8 +38,10 @@ fi
 
 official_id=ai.moeru.airi
 expected_id=dev.natsume.airi
-data_path="${NATSUME_USER_DATA_PATH:-$HOME/Library/Application Support/NatsumeAIRI}"
-port="${NATSUME_CHANNEL_PORT:-6122}"
+default_data_path="$HOME/Library/Application Support/NatsumeAIRI"
+default_port=6122
+data_path="${NATSUME_USER_DATA_PATH:-$default_data_path}"
+port="${NATSUME_CHANNEL_PORT:-$default_port}"
 
 case "$port" in
   ''|*[!0-9]*) echo "install: the port is not a number: $port" >&2; exit 2 ;;
@@ -81,14 +84,22 @@ rm -rf "$target"
 ditto "$app" "$target"
 codesign --verify --deep --strict "$target"
 
+env_args=
+if [ "$data_path" != "$default_data_path" ]; then
+  env_args="$env_args--env 'APP_USER_DATA_PATH=$data_path' "
+fi
+if [ "$port" -ne "$default_port" ]; then
+  env_args="$env_args--env 'SERVER_CHANNEL_PORT=$port' "
+fi
+
 launcher="$bin_dir/natsume-airi"
 cat >"$launcher" <<LAUNCHER
 #!/bin/sh
-# Written by scripts/natsume/install.sh. Starts the Natsume AIRI app with its own data directory and port.
-exec open --env 'APP_USER_DATA_PATH=$data_path' --env 'SERVER_CHANNEL_PORT=$port' '$target' "\$@"
+# Written by scripts/natsume/install.sh. Starts the Natsume AIRI app. The app has its own default data directory and port.
+exec open ${env_args}'$target' "\$@"
 LAUNCHER
 chmod 755 "$launcher"
 
 echo "install: installed $target"
 echo "install: data directory $data_path, channel port $port"
-echo "install: start it with $launcher"
+echo "install: start it from $target, the Dock, a login item, or $launcher"

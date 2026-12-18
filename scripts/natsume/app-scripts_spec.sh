@@ -203,6 +203,7 @@ done
 echo "config"
 config="$here/../../apps/stage-tamagotchi/electron-builder.natsume.config.ts"
 ok "signs without the Apple timestamp server" 'grep -q "^ *timestamp: .none.,$" "$config"'
+ok "builds the default data directory into the app" 'grep -q "^export const natsumeUserDataDirName = .NatsumeAIRI.$" "$config" && grep -q "^export const natsumeDefaultChannelPort = 6122$" "$config"'
 ok "copies the capture helper into the app" 'grep -q "from: .\.\./\.\./\.cache/natsume-helpers/natsume-screen-capture., to: .natsume-screen-capture." "$config"'
 ok "keeps the Natsume package.json files out of the pnpm workspace" 'grep -q "^  - .!integrations/natsume-hammerspoon/\*\*.$" "$here/../../pnpm-workspace.yaml"'
 
@@ -214,8 +215,8 @@ bin="$T/bin"
 : >"$log"
 bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >"$T/out" 2>&1; code=$?
 ok "installs the app and the launcher" '[ $code -eq 0 ] && [ -d "$apps/NatsumeAIRI.app" ] && [ -x "$bin/natsume-airi" ]'
-ok "the launcher sets the data directory and the port" 'grep -q "APP_USER_DATA_PATH=$HOME/Library/Application Support/NatsumeAIRI" "$bin/natsume-airi" && grep -q "SERVER_CHANNEL_PORT=6122" "$bin/natsume-airi"'
-ok "the launcher uses open so the grants stay on the app" 'grep -q "exec open --env" "$bin/natsume-airi"'
+ok "the default launcher adds no --env" '! grep -q -e "--env" "$bin/natsume-airi"'
+ok "the launcher uses open so the grants stay on the app" 'grep -q "^exec open .$apps/NatsumeAIRI.app. " "$bin/natsume-airi"'
 ok "creates the data directory" '[ -d "$HOME/Library/Application Support/NatsumeAIRI" ]'
 
 NATSUME_CHANNEL_PORT=7000 NATSUME_USER_DATA_PATH="$T/data" bash "$here/install.sh" --app "$app" --applications "$apps" --bin "$bin" >/dev/null 2>&1

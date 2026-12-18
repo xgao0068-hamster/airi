@@ -6,8 +6,11 @@ The Natsume build runs next to the official AIRI. It has its own bundle ID, data
 | --- | --- | --- |
 | Bundle ID | `dev.natsume.airi` | `ai.moeru.airi` |
 | App | `/Applications/NatsumeAIRI.app` | the official app |
-| Data directory (`APP_USER_DATA_PATH`) | `~/Library/Application Support/NatsumeAIRI` | the default |
-| Channel port (`SERVER_CHANNEL_PORT`) | 6122 | 6121 |
+| Data directory | `~/Library/Application Support/NatsumeAIRI` | the default |
+| Channel port | 6122 | 6121 |
+
+The app has the data directory and the port built in. You can start it from `/Applications`, the Dock, or a macOS login item. No environment variable is needed.
+To test in isolation or to install elsewhere, set `APP_USER_DATA_PATH` or `SERVER_CHANNEL_PORT`. The variable wins over the built-in value.
 
 ## Steps
 
@@ -15,7 +18,7 @@ The Natsume build runs next to the official AIRI. It has its own bundle ID, data
 2. Run `scripts/natsume/create-signing-cert.sh` once. It puts a self-signed certificate in the login keychain. macOS asks for the login password to trust it.
 3. Run `scripts/natsume/build.sh`. See [Models and caches](#models-and-caches) if a download fails. It compiles the screen capture helper with `xcrun swiftc` (Xcode or the Command Line Tools), and the helper goes into the app bundle. It prints the time of each step, the disk use, and the path of the app. If `pnpm` is not on `PATH`, the script installs the version from `package.json` into `<checkout>-tools` (for example `~/airi-app-build-tools`), not globally.
 4. Run `scripts/natsume/install.sh --app <path>`. It copies the app to `/Applications` and writes the launcher `~/.local/bin/natsume-airi`.
-5. Start the app with the launcher. The launcher uses `open --env`, so the macOS grants stay on the app.
+5. Start the app from `/Applications`, the Dock, a login item, or the launcher. The launcher uses `open`, so the macOS grants stay on the app. It adds `--env` only when `NATSUME_USER_DATA_PATH` or `NATSUME_CHANNEL_PORT` is not the default.
 
 ## Models and caches
 
