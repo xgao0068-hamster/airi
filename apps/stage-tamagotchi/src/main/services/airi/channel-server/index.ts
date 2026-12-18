@@ -28,6 +28,7 @@ import {
   electronGetServerChannelQrPayload,
 } from '../../../../shared/eventa'
 import { createConfig } from '../../../libs/electron/persistence'
+import { readPackagedNatsumeDefaults, resolveServerChannelPort } from '../../natsume/runtime-defaults'
 import { ensureServerChannelConfigDefaults } from './config'
 
 const channelServerConfigSchema = object({
@@ -75,7 +76,14 @@ interface ServerChannelCertificateVerifyRequest {
 }
 
 function getServerChannelPort() {
-  return env.SERVER_CHANNEL_PORT ? Number.parseInt(env.SERVER_CHANNEL_PORT) : 6121
+  return resolveServerChannelPort({
+    env,
+    // Some tests mock `app` without these members.
+    defaults: readPackagedNatsumeDefaults({
+      isPackaged: Boolean(app?.isPackaged),
+      appPath: typeof app?.getAppPath === 'function' ? app.getAppPath() : '',
+    }),
+  })
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
