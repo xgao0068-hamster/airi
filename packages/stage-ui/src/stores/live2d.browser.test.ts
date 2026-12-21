@@ -7,7 +7,7 @@ import { createSyncedPiniaPlugin } from 'pinia-plugin-synced'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, nextTick, shallowRef } from 'vue'
 
-import { useSharedLive2D, useSharedLive2DExpressionPreview } from './live2d'
+import { usePublishLive2DExpressionAvailability, useSharedLive2D, useSharedLive2DExpressionPreview } from './live2d'
 
 const target = { characterId: 'character-iru', avatarModelId: 'avatar-iru' }
 const otherAvatarTarget = { characterId: 'character-iru', avatarModelId: 'another-avatar' }
@@ -277,5 +277,122 @@ describe('shared Live2D expression previews', () => {
     scope.stop()
     live2d.dispose()
     disposePinia(pinia)
+  })
+})
+
+describe('available Live2D expressions', () => {
+  afterEach(() => {
+    for (const context of syncedContexts.splice(0)) {
+      context.runtime.dispose()
+      disposePinia(context.pinia)
+    }
+  })
+
+  // ROOT CAUSE:
+  //
+  // PRO-999: the settings window listed the expressions of the front direction and lit a button for each preview name.
+  // A side direction of the Natsume suite has no `sleepy`, and the back has no `sleepy` and `shy`.
+  // The Stage ignored the preview of a name that its model lacks, and the settings window did not know that.
+  // It kept the button lit for an expression that the Stage did not show.
+  //
+  // We fixed this by publishing the expressions of the shown model through this store. The same commit drops the preview of each missing name.
+  it('PRO-1000 drops the preview of an expression that the shown direction lacks', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const sharedLive2D = useSharedLive2D()
+
+    await sharedLive2D.startPreviewingExpression(target, 'sleepy', 'settings-window')
+    await sharedLive2D.startPreviewingExpression(target, 'smile', 'settings-window')
+    await sharedLive2D.publishAvailableExpressions(target, ['smile', 'sad'])
+
+    expect(sharedLive2D.expressionPreview).toMatchObject({ ownerId: 'settings-window', names: ['smile'] })
+    expect(sharedLive2D.expressionAvailability).toEqual({ ...target, names: ['smile', 'sad'] })
+
+    disposePinia(pinia)
+  })
+
+  it('ends the preview when the shown direction has none of its names', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const sharedLive2D = useSharedLive2D()
+
+    await sharedLive2D.startPreviewingExpression(target, 'sleepy', 'settings-window')
+    await sharedLive2D.publishAvailableExpressions(target, ['smile'])
+
+    expect(sharedLive2D.expressionPreview).toBeNull()
+
+    disposePinia(pinia)
+  })
+
+  it('keeps the preview of another Avatar Model', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const sharedLive2D = useSharedLive2D()
+
+    await sharedLive2D.startPreviewingExpression(otherAvatarTarget, 'sleepy', 'settings-window')
+    await sharedLive2D.publishAvailableExpressions(target, ['smile'])
+
+    expect(sharedLive2D.expressionPreview).toMatchObject({ names: ['sleepy'] })
+
+    disposePinia(pinia)
+  })
+
+  it('forgets the expressions only for the target that published them', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const sharedLive2D = useSharedLive2D()
+
+    await sharedLive2D.publishAvailableExpressions(target, ['smile'])
+    await sharedLive2D.clearAvailableExpressions(otherAvatarTarget)
+    expect(sharedLive2D.expressionAvailability).toMatchObject({ names: ['smile'] })
+
+    await sharedLive2D.clearAvailableExpressions(target)
+    expect(sharedLive2D.expressionAvailability).toBeNull()
+
+    disposePinia(pinia)
+  })
+
+  it('follows the directions of a suite and restores every expression on the front', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const sharedLive2D = useSharedLive2D()
+    const live2d = createLive2D()
+    const scope = effectScope()
+
+    scope.run(() => usePublishLive2DExpressionAvailability(live2d, 'character-iru', 'avatar-iru'))
+    expect(sharedLive2D.expressionAvailability).toBeNull()
+
+    live2d.expressions.setDeclared(['smile', 'shy', 'sleepy'])
+    await vi.waitFor(() => expect(sharedLive2D.expressionAvailability?.names).toEqual(['smile', 'shy', 'sleepy']))
+
+    live2d.expressions.setDeclared(['smile'])
+    await vi.waitFor(() => expect(sharedLive2D.expressionAvailability?.names).toEqual(['smile']))
+
+    live2d.expressions.setDeclared(['smile', 'shy', 'sleepy'])
+    await vi.waitFor(() => expect(sharedLive2D.expressionAvailability?.names).toEqual(['smile', 'shy', 'sleepy']))
+
+    scope.stop()
+    await vi.waitFor(() => expect(sharedLive2D.expressionAvailability).toBeNull())
+    live2d.dispose()
+    disposePinia(pinia)
+  })
+
+  it('replicates the published expressions from a Stage window to the settings window', async () => {
+    const namespace = `shared-live2d:${crypto.randomUUID()}`
+    const leaderContext = createSyncedContext(namespace, 'leader-only')
+    await vi.waitFor(() => expect(leaderContext.runtime.isLeader()).toBe(true))
+    setActivePinia(leaderContext.pinia)
+    const settingsStore = useSharedLive2D()
+
+    const followerContext = createSyncedContext(namespace, 'follower-only')
+    setActivePinia(followerContext.pinia)
+    const stageStore = useSharedLive2D()
+    await vi.waitFor(() => expect(followerContext.runtime.getLeaderId()).toBe(leaderContext.runtime.participantId))
+
+    await settingsStore.startPreviewingExpression(target, 'sleepy', 'settings-window')
+    await stageStore.publishAvailableExpressions(target, ['smile'])
+
+    await vi.waitFor(() => expect(settingsStore.expressionAvailability).toEqual({ ...target, names: ['smile'] }))
+    await vi.waitFor(() => expect(settingsStore.expressionPreview).toBeNull())
   })
 })

@@ -22,12 +22,19 @@ export interface Live2DExpressionPreview extends Live2DPreviewTarget {
   expiresAt: number
 }
 
+/** The expressions that the shown model of a Stage declares. A direction of a multi-angle suite can declare fewer than the front. */
+export interface Live2DExpressionAvailability extends Live2DPreviewTarget {
+  /** Exact expression names from the settings file of the shown model. */
+  names: string[]
+}
+
 /** A stopped settings window leaves no expression active after this interval. */
 const expressionPreviewLeaseMs = 10_000
 
 /** Owns non-persistent Live2D controls that synchronized Stage renderers observe. */
 export const useSharedLive2D = defineStore('shared-live2d', () => {
   const expressionPreview = shallowRef<Live2DExpressionPreview | null>(null)
+  const expressionAvailability = shallowRef<Live2DExpressionAvailability | null>(null)
 
   async function startPreviewingExpression(target: Live2DPreviewTarget, name: string, ownerId: string) {
     const current = expressionPreview.value
@@ -63,6 +70,43 @@ export const useSharedLive2D = defineStore('shared-live2d', () => {
     expressionPreview.value = null
   }
 
+  /**
+   * Records the expressions that the shown model declares, and drops the preview of each name that it lacks.
+   *
+   * The Stage calls it when the shown model changes. A preview of a missing name cannot show on the Stage,
+   * so the settings window would otherwise keep a button lit for it. The same commit prunes the preview, so no renderer sees one without the other.
+   */
+  async function publishAvailableExpressions(target: Live2DPreviewTarget, names: readonly string[]) {
+    const current = expressionAvailability.value
+    const unchanged = current?.characterId === target.characterId
+      && current.avatarModelId === target.avatarModelId
+      && current.names.length === names.length
+      && current.names.every((name, index) => name === names[index])
+    if (!unchanged)
+      expressionAvailability.value = { ...target, names: [...names] }
+
+    const preview = expressionPreview.value
+    if (preview?.characterId !== target.characterId || preview.avatarModelId !== target.avatarModelId)
+      return
+
+    const keptNames = preview.names.filter(name => names.includes(name))
+    if (keptNames.length === preview.names.length)
+      return
+
+    expressionPreview.value = keptNames.length > 0
+      ? { ...preview, names: keptNames }
+      : null
+  }
+
+  /** Forgets the expressions of a model that is no longer shown. Another Stage that published for another target keeps its entry. */
+  async function clearAvailableExpressions(target: Live2DPreviewTarget) {
+    const current = expressionAvailability.value
+    if (current?.characterId !== target.characterId || current.avatarModelId !== target.avatarModelId)
+      return
+
+    expressionAvailability.value = null
+  }
+
   async function renewExpressionPreview(target: Live2DPreviewTarget, ownerId: string) {
     const current = expressionPreview.value
     if (current?.ownerId !== ownerId || current.characterId !== target.characterId || current.avatarModelId !== target.avatarModelId || Date.now() >= current.expiresAt)
@@ -96,6 +140,9 @@ export const useSharedLive2D = defineStore('shared-live2d', () => {
 
   return {
     expressionPreview,
+    expressionAvailability,
+    publishAvailableExpressions,
+    clearAvailableExpressions,
     startPreviewingExpression,
     stopPreviewingExpression,
     stopPreviewingAllExpressions,
@@ -108,6 +155,8 @@ export const useSharedLive2D = defineStore('shared-live2d', () => {
       'startPreviewingExpression',
       'stopPreviewingExpression',
       'stopPreviewingAllExpressions',
+      'publishAvailableExpressions',
+      'clearAvailableExpressions',
       'renewExpressionPreview',
       'expireExpressionPreview',
     ],
@@ -146,5 +195,57 @@ export function useSharedLive2DExpressionPreview(
   onScopeDispose(() => {
     stopSync()
     live2d.expressions.setPreviewExpressions([])
+  })
+}
+
+/**
+ * Publishes the expressions that the shown model of a local Live2D Root declares, so that the settings window can disable the others.
+ * Scope disposal forgets the entry of this Root.
+ */
+export function usePublishLive2DExpressionAvailability(
+  live2d: Live2DContext,
+  characterId: MaybeRefOrGetter<string | undefined>,
+  avatarModelId: MaybeRefOrGetter<string | undefined>,
+) {
+  const sharedLive2D = useSharedLive2D()
+  let published: Live2DPreviewTarget | undefined
+
+  async function forgetPublished() {
+    const previous = published
+    published = undefined
+    if (previous)
+      await sharedLive2D.clearAvailableExpressions(previous)
+  }
+
+  const stopSync = watch(
+    [
+      () => live2d.expressions.declared.value,
+      () => toValue(characterId),
+      () => toValue(avatarModelId),
+    ],
+    async ([declared, currentCharacterId, currentAvatarModelId]) => {
+      try {
+        if (!declared || !currentCharacterId || !currentAvatarModelId) {
+          await forgetPublished()
+          return
+        }
+
+        const target = { characterId: currentCharacterId, avatarModelId: currentAvatarModelId }
+        if (published && (published.characterId !== target.characterId || published.avatarModelId !== target.avatarModelId))
+          await forgetPublished()
+
+        published = target
+        await sharedLive2D.publishAvailableExpressions(target, declared)
+      }
+      catch (error) {
+        console.warn('[Live2D] Failed to publish the available expressions:', error)
+      }
+    },
+    { immediate: true },
+  )
+
+  onScopeDispose(() => {
+    stopSync()
+    void forgetPublished()
   })
 }

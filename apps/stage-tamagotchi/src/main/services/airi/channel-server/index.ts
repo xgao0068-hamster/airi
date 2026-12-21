@@ -25,6 +25,7 @@ import { z } from 'zod'
 import {
   electronApplyServerChannelConfig,
   electronGetServerChannelConfig,
+  electronGetServerChannelPort,
   electronGetServerChannelQrPayload,
 } from '../../../../shared/eventa'
 import { createConfig } from '../../../libs/electron/persistence'
@@ -466,6 +467,10 @@ export async function createServerChannelService(params: { serverChannel: Server
 
   defineInvokeHandler(context, electronGetServerChannelConfig, async () => {
     return await getChannelServerConfig()
+  })
+
+  defineInvokeHandler(context, electronGetServerChannelPort, async () => {
+    return getServerChannelPort()
   })
 
   defineInvokeHandler(context, electronGetServerChannelQrPayload, async () => {

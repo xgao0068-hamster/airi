@@ -69,7 +69,9 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
   const pendingSendCount = computed(() => pendingSend.value.length)
   const readyCallbacks = new Set<() => void>()
 
-  const defaultWebSocketUrl = import.meta.env.VITE_AIRI_WS_URL || 'ws://localhost:6121/ws'
+  // The port is the default of the Natsume build, which runs the server channel in its main process.
+  // The desktop renderer replaces this value with the real port of the main process before it connects.
+  const defaultWebSocketUrl = import.meta.env.VITE_AIRI_WS_URL || 'ws://localhost:6122/ws'
   const websocketUrl = useLocalStorage('settings/connection/websocket-url', defaultWebSocketUrl)
   const websocketAuthToken = useLocalStorage('settings/connection/websocket-auth-token', '')
   const registeredListeners: ChannelListenerEntry[] = []

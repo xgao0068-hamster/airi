@@ -11,6 +11,7 @@ The Natsume build runs next to the official AIRI. It has its own bundle ID, data
 
 The app has the data directory and the port built in. You can start it from `/Applications`, the Dock, or a macOS login item. No environment variable is needed.
 To test in isolation or to install elsewhere, set `APP_USER_DATA_PATH` or `SERVER_CHANNEL_PORT`. The variable wins over the built-in value.
+The renderer asks the main process for its channel port and connects to `ws://127.0.0.1:<port>/ws`. An isolated run on port 16122 connects to 16122, not to 6121 or 6122.
 
 ## Steps
 

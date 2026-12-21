@@ -114,6 +114,31 @@ function register<T>(
 }
 
 /**
+ * Gives one setting of a model a first value that differs from the default of the setting.
+ *
+ * Call it before {@link setActiveDisplayModelForSettings} makes the model active. The first activation then finds the value
+ * and does not seed the default. A model that already has a value for the setting keeps it, so the choice of the user stays.
+ *
+ * @param serializedValue - The value as `useStorage` writes it. A boolean is `'true'` or `'false'`.
+ * @returns Whether the call wrote the value.
+ *
+ * @example
+ * seedDisplayModelSetting('preset-live2d-natsume', 'settings/live2d/shadow-enabled', 'false')
+ */
+export function seedDisplayModelSetting(modelId: string, unscopedKey: string, serializedValue: string): boolean {
+  const storage = browserStorage()
+  if (!storage || !modelId)
+    return false
+
+  const scopedKey = modelScopedStorageKey(modelId, unscopedKey)
+  if (storage.getItem(scopedKey) != null)
+    return false
+
+  storage.setItem(scopedKey, serializedValue)
+  return true
+}
+
+/**
  * Selects the display model that owns the settings of one renderer.
  *
  * Call it before the renderer receives the model. Each setting of the scope then reads and

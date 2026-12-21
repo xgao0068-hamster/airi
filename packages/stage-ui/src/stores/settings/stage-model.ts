@@ -3,7 +3,8 @@ import type {} from 'pinia-plugin-synced'
 
 import type { DisplayModel } from '../display-models'
 
-import { setActiveDisplayModelForSettings } from '@proj-airi/stage-shared/composables'
+import { seedDisplayModelSetting, setActiveDisplayModelForSettings } from '@proj-airi/stage-shared/composables'
+import { live2dShadowEnabledStorageKey } from '@proj-airi/stage-ui-live2d/constants/model-settings'
 import { refManualReset, useEventListener } from '@vueuse/core'
 import { defineStore, getActivePinia, storeToRefs } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
@@ -20,6 +21,16 @@ const settingsScopeByRenderer: Partial<Record<NonNullable<BuiltInStageModelRende
   mmd: 'mmd',
   spine: 'spine',
   tachie: 'tachie',
+}
+
+/**
+ * First values of the model settings that a built-in model needs, and the global default does not give.
+ *
+ * The Natsume suite has no drop shadow at first. The shadow filter carries the theme color, which shows as a cyan
+ * halo around the hair of the model. A user can turn the shadow on in the settings, and a stored value stays.
+ */
+const presetModelSettingSeeds: Readonly<Record<string, ReadonlyArray<{ key: string, value: string }>>> = {
+  'preset-live2d-natsume': [{ key: live2dShadowEnabledStorageKey, value: 'false' }],
 }
 
 const useStageModelSelectionStore = defineStore('settings-stage-model-selection', () => {
@@ -207,8 +218,12 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     // The renderer reads the settings of this model from its first frame. Select them before
     // the refs publish the model.
     const settingsScope = builtInRenderer ? settingsScopeByRenderer[builtInRenderer] : undefined
-    if (settingsScope)
+    if (settingsScope) {
+      // The first activation of a model writes the global default for each setting that has no value. Seed first.
+      for (const seed of presetModelSettingSeeds[model.id] ?? [])
+        seedDisplayModelSetting(model.id, seed.key, seed.value)
       setActiveDisplayModelForSettings(settingsScope, model.id)
+    }
 
     // Browser startup consumes the one-time legacy reset before these refs publish.
     // Direct ThreeScene routes mount from the refs and cannot start with stale identity state.

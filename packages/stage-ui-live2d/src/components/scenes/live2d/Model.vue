@@ -8,8 +8,9 @@ import type {
   ScreenAmbientLightMode,
 } from '@proj-airi/stage-shared/screen-ambient-light'
 import type { Cubism4ModelSettings, Cubism4MotionManager } from 'pixi-live2d-display/cubism4'
+import type { Ref } from 'vue'
 
-import type { Live2DFocusTarget, Live2DTouch, MultiAngle, MultiAngleManifest, MultiAngleSelector, PixiLive2DInternalModel } from '../../../composables/live2d'
+import type { Live2DFocusTarget, Live2DTouch, ModelFitMode, MultiAngle, MultiAngleManifest, MultiAngleSelector, PixiLive2DInternalModel } from '../../../composables/live2d'
 import type { Live2DExpressionControl } from '../../../controls/manifest'
 
 import { Point } from '@pixi/math'
@@ -35,8 +36,10 @@ import {
   createLive2DTouchReaction,
   createMultiAngleSelector,
   crossfadeAlpha,
+  destroyDetachedExpressionManager,
   disableLive2DSdkBreath,
   findLive2DTouchMotionGroup,
+  isCurrentAngleTurn,
   isMultiAngleManifestSource,
   isPointInLive2DMesh,
   live2DCanvasRectToParent,
@@ -47,6 +50,7 @@ import {
   resolveLive2DFocusTargetMode,
   resolveLive2DTouchRegion,
   resolveMultiAngleModelUrl,
+  runAngleTurn,
   useLive2DMotionManagerUpdate,
   useMotionUpdatePluginAutoEyeBlink,
   useMotionUpdatePluginBodyTurn,
@@ -167,8 +171,13 @@ type RenderedModel = Live2DModel<PixiLive2DInternalModel>
 /** A loaded model with the SDK managers that the expression system took out of it. */
 interface LoadedModel {
   live2DModel: RenderedModel
-  savedEyeBlink: unknown
-  savedExpressionManager: unknown
+  savedEyeBlink: PixiLive2DInternalModel['eyeBlink']
+  savedExpressionManager: PixiLive2DInternalModel['motionManager']['expressionManager']
+  /**
+   * The `now` of the last update of this model. Each model has its own clock, because `now` is the `elapsedTime` of the model,
+   * and a hidden direction does not update. A clock that two models share gives a wrong `timeDelta` to both.
+   */
+  lastUpdateTime: Ref<number>
 }
 
 /**
@@ -211,7 +220,6 @@ const fadeFilters = new Map<RenderedModel, OpacityFilter>()
 let sceneGeneration = 0
 const mouthOpenSize = computed(() => Math.max(0, Math.min(100, props.mouthOpenSize)))
 const nowSpeaking = toRef(() => props.nowSpeaking)
-const lastUpdateTime = ref(0)
 
 const { isDark: dark } = useTheme()
 
@@ -248,9 +256,16 @@ const screenAmbientLightFilter = shallowRef(new ScreenAmbientLightFilter())
 
 let resizeAnimation: ReturnType<typeof animate> | undefined
 
+/**
+ * A suite has a full-body canvas, so it needs the `full-body` fit. A single model keeps the `upper-body` fit.
+ * The first load sets the mode before it places the model, and `destroyRenderedModel` resets it.
+ */
+const fitMode = ref<ModelFitMode>('upper-body')
+
 const modelNormalizeParams = useFitModel(
   () => ({ width: props.width, height: props.height }),
   () => ({ width: initialModelWidth.value, height: initialModelHeight.value }),
+  fitMode,
 )
 
 watch([offset, scale, modelNormalizeParams], () => {
@@ -315,15 +330,19 @@ function destroyRenderedModel() {
   stopCrossfade()
 
   const renderedModels = loadedRenderedModels()
+  const loadedModels = [...(multiAngleSuite?.loaded.values() ?? [])]
+  if (activeLoadedModel && !loadedModels.includes(activeLoadedModel))
+    loadedModels.push(activeLoadedModel)
   multiAngleSuite = undefined
   shownAngle = undefined
   activeLoadedModel = undefined
   model.value = undefined
+  fitMode.value = 'upper-body'
 
   for (const renderedModel of renderedModels) {
     try {
       pixiApp.value?.stage?.removeChild(renderedModel)
-      destroyModel(renderedModel)
+      destroyModel(renderedModel, loadedModels.find(loadedModel => loadedModel.live2DModel === renderedModel))
     }
     catch (error) {
       console.warn('Failed to destroy the rendered Live2D model:', error)
@@ -391,7 +410,9 @@ const disposeShouldUpdateView = live2dStore.onShouldUpdateView(() => {
 // The textures sit in the global Pixi texture cache under the model's blob URLs.
 // Each cached texture holds a listener into the renderer that uploaded it, so a
 // texture left there keeps that renderer's WebGL context and GPU memory alive.
-function destroyModel(target: Live2DModel) {
+function destroyModel(target: Live2DModel, loadedModel?: LoadedModel) {
+  // With the expression system on, the model no longer holds its SDK expression manager, so the destroy below would miss it.
+  destroyDetachedExpressionManager(target.internalModel, loadedModel?.savedExpressionManager)
   target.destroy({ texture: true, baseTexture: true })
 }
 
@@ -493,6 +514,7 @@ async function performModelLoad() {
     // The first model sets the size that the scene fits. The other directions of a suite share its canvas.
     initialModelWidth.value = live2DModel.width
     initialModelHeight.value = live2DModel.height
+    fitMode.value = suite ? 'full-body' : 'upper-body'
     live2DModel.anchor.set(0.5, 0.5)
     setScaleAndPosition()
 
@@ -601,7 +623,6 @@ function prepareLoadedModel(
     live2dForceIdleEyeAnimation,
     live2dAutoBlinkEnabled,
     live2dForceAutoBlinkEnabled,
-    lastUpdateTime,
   })
 
   const beatSyncPlugins = useMotionUpdatePluginsBeatSync(beatSync, beatSyncIsLayered)
@@ -680,6 +701,7 @@ function prepareLoadedModel(
     // toggled off at runtime.
     savedEyeBlink: internalModel.eyeBlink,
     savedExpressionManager: motionManager.expressionManager,
+    lastUpdateTime: motionManagerUpdate.lastUpdateTime,
   }
 }
 
@@ -715,7 +737,7 @@ function activateLoadedModel(
   })
 
   if (readSelectedIdleMotion() && live2dIdleAnimationEnabled.value)
-    setTimeout(() => playSelectedIdle(live2DModel), 300)
+    setTimeout(playSelectedIdle, 300, live2DModel)
 
   // Apply all stored parameters to the model. A direction that was hidden missed the changes of the sliders.
   coreModel.setParameterValueById('ParamAngleX', modelParameters.value.angleX)
@@ -770,8 +792,8 @@ function applyExpressionSystem(loadedModel: LoadedModel) {
     ;(internalModel as any).eyeBlink = null
   }
   else {
-    motionManager.expressionManager = loadedModel.savedExpressionManager as typeof motionManager.expressionManager
-    internalModel.eyeBlink = loadedModel.savedEyeBlink as typeof internalModel.eyeBlink
+    motionManager.expressionManager = loadedModel.savedExpressionManager
+    internalModel.eyeBlink = loadedModel.savedEyeBlink
   }
 }
 
@@ -841,10 +863,10 @@ async function turnToAngle(angle: MultiAngle) {
   if (!suite)
     return
 
-  const generation = sceneGeneration
-  const loadedModel = await loadAngle(suite, angle, generation)
+  const turn = { generation: sceneGeneration, suite, angle }
+  const loadedModel = await loadAngle(suite, angle, turn.generation)
   // The yaw moved on while the direction loaded, and the selector now owns another one. The scene may also be gone.
-  if (!loadedModel || generation !== sceneGeneration || suite !== multiAngleSuite || suite.selector.current !== angle)
+  if (!loadedModel || !isCurrentAngleTurn(turn, currentAngleScene()))
     return
 
   const previous = model.value
@@ -954,16 +976,33 @@ function selectAngleById(switchId: number) {
   return angle
 }
 
-/** Turns to a direction. A failed load keeps the shown direction and gives the selector back to it. */
+/** What the scene is now, for the check that a late load result still belongs to it. */
+function currentAngleScene() {
+  return {
+    generation: sceneGeneration,
+    suite: multiAngleSuite,
+    selected: multiAngleSuite?.selector.current,
+  }
+}
+
+/**
+ * Turns to a direction. A failed load keeps the shown direction and gives the selector back to it.
+ *
+ * A failure that arrives after a newer choice or a new scene only gets logged. It must not move the selector.
+ */
 async function showAngle(angle: MultiAngle) {
-  try {
-    await turnToAngle(angle)
-  }
-  catch (error) {
-    console.error(`[Live2D] Failed to show direction ${angle.key}:`, error)
-    if (shownAngle)
-      multiAngleSuite?.selector.selectById(shownAngle.switchId)
-  }
+  const suite = multiAngleSuite
+  if (!suite)
+    return
+
+  await runAngleTurn({
+    suite,
+    angle,
+    scene: () => ({ generation: sceneGeneration, suite: multiAngleSuite }),
+    turn: () => turnToAngle(angle),
+    shownAngle: () => shownAngle,
+    onError: error => console.error(`[Live2D] Failed to show direction ${angle.key}:`, error),
+  })
 }
 
 function configureExpressions(internalModel?: PixiLive2DInternalModel) {
@@ -978,6 +1017,8 @@ function configureExpressions(internalModel?: PixiLive2DInternalModel) {
     name: expression.Name,
     fileName: expression.File,
   }))
+  // The settings window reads this set. A direction of a suite can declare fewer expressions than the front.
+  live2d.expressions.setDeclared(expressionReferences.value.map(expression => expression.name))
   expressionLoader.value = async (filePath: string) => {
     const resolvedUrl: string = settings.resolveURL?.(filePath) ?? filePath
     const response = await fetch(resolvedUrl)
@@ -1466,7 +1507,7 @@ function touchAt(stagePoint: { x: number, y: number }): Omit<Live2DTouch, 'gestu
  */
 function react(touch: Live2DTouch) {
   if (model.value)
-    touchReaction.trigger(touch, lastUpdateTime.value)
+    touchReaction.trigger(touch, activeLoadedModel?.lastUpdateTime.value ?? 0)
 }
 
 /** Plays the touch motion group of the model, for example `TapBody`, when the model has one. */

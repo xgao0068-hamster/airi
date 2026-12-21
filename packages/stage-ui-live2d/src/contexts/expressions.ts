@@ -45,6 +45,12 @@ export interface Live2DExpressionCoreModel {
 
 /** Reactive expression state and commands for one Live2D Root. */
 export interface Live2DExpressionsContext {
+  /**
+   * Names that the shown model declares, from its settings file, as soon as it is shown.
+   * A multi-angle suite shows another model for each direction, and each model declares its own set.
+   * It is `undefined` until a model reports. `definitions` lags behind it, because each expression loads its file after the model is shown.
+   */
+  declared: Readonly<Ref<readonly string[] | undefined>>
   definitions: Readonly<Ref<Map<string, Live2DExpressionDefinition>>>
   parameters: Readonly<Ref<Map<string, Live2DExpressionParameterState>>>
   available: ComputedRef<Live2DExpressionControl[]>
@@ -55,6 +61,8 @@ export interface Live2DExpressionsContext {
   resetExecution: () => Promise<boolean>
   /** Renders temporary previews over expression state without changing it. */
   setPreviewExpressions: (names: readonly string[]) => void
+  /** Sets the names that the shown model declares. */
+  setDeclared: (names: readonly string[]) => void
   /** Applies one registered expression. Returns false for an unknown name. */
   activate: (name: string) => boolean
   reset: () => void
@@ -75,6 +83,7 @@ interface CreateLive2DExpressionsOptions {
 export function createLive2DExpressionsContext(
   options: CreateLive2DExpressionsOptions,
 ): Live2DExpressionsContext {
+  const declared = ref<readonly string[] | undefined>()
   const definitions = ref(new Map<string, Live2DExpressionDefinition>())
   const parameters = ref(new Map<string, Live2DExpressionParameterState>())
   const activeLastFrame = new Set<string>()
@@ -255,8 +264,13 @@ export function createLive2DExpressionsContext(
       activeLastFrame.add(parameterId)
   }
 
+  function setDeclared(names: readonly string[]) {
+    declared.value = [...names]
+  }
+
   function clear() {
     cancelExecutionReset()
+    declared.value = undefined
     activeLastFrame.clear()
     previewExpressionNames = []
     previewParameters = new Map()
@@ -266,6 +280,7 @@ export function createLive2DExpressionsContext(
   }
 
   return {
+    declared,
     definitions,
     parameters,
     available,
@@ -275,6 +290,7 @@ export function createLive2DExpressionsContext(
     execute,
     resetExecution,
     setPreviewExpressions,
+    setDeclared,
     activate,
     reset,
     apply,

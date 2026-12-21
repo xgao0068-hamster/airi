@@ -43,6 +43,7 @@ import SettingsWindowFrame from './components/Window/settings-window-frame.vue'
 
 import {
   electronGetServerChannelConfig,
+  electronGetServerChannelPort,
   electronGodotStageGetStatus,
   electronGodotStageStatusChanged,
   electronNatsumeReplyBubble,
@@ -69,6 +70,7 @@ import {
   electronPluginUnload,
 } from '../shared/eventa/plugin/host'
 import { electronPluginToolsChanged } from '../shared/eventa/plugin/tools'
+import { resolveLocalServerChannelUrl } from '../shared/server-channel-url'
 import { initializeElectronAuthCallbackBridge } from './bridges/electron-auth-callback'
 import { initializeIOTraceHubBridge } from './bridges/io-trace-hub'
 import { initializeNatsumeAsk } from './bridges/natsume-ask'
@@ -215,6 +217,7 @@ function createFullStageRuntime() {
 
   const { activeProvider, artistryGlobals, activeModel, defaultPromptPrefix, providerOptions } = storeToRefs(artistryStore)
   const getServerChannelConfig = useElectronEventaInvoke(electronGetServerChannelConfig)
+  const getServerChannelPort = useElectronEventaInvoke(electronGetServerChannelPort)
   const listPlugins = useElectronEventaInvoke(electronPluginList)
   const preparePluginDirectoryImport = useElectronEventaInvoke(electronPluginPrepareDirectoryImport)
   const commitPluginDirectoryImport = useElectronEventaInvoke(electronPluginCommitDirectoryImport)
@@ -352,6 +355,13 @@ function createFullStageRuntime() {
       serverChannelSettingsStore.tlsConfig = serverChannelConfig.tlsConfig ?? null
       serverChannelSettingsStore.hostname = serverChannelConfig.hostname
       serverChannelSettingsStore.authToken = serverChannelConfig.authToken
+
+      // The main process owns the server channel, so its port is the only port that this renderer can reach.
+      // The stored URL is a default of the shared store, and the settings page disables its field in the desktop app.
+      serverChannelStore.websocketUrl = resolveLocalServerChannelUrl({
+        port: await getServerChannelPort(),
+        tls: Boolean(serverChannelConfig.tlsConfig),
+      })
 
       await serverChannelStore.initialize({
         token: serverChannelConfig.authToken || undefined,

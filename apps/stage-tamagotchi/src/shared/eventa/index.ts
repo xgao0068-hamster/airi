@@ -430,6 +430,8 @@ export interface ElectronServerChannelConfig {
 }
 export const electronGetServerChannelConfig = defineInvokeEventa<ElectronServerChannelConfig>('eventa:invoke:electron:server-channel:get-config')
 export const electronApplyServerChannelConfig = defineInvokeEventa<ElectronServerChannelConfig, Partial<ElectronServerChannelConfig>>('eventa:invoke:electron:server-channel:apply-config')
+/** The port that the main process listens on. A renderer builds its channel URL from it. */
+export const electronGetServerChannelPort = defineInvokeEventa<number>('eventa:invoke:electron:server-channel:get-port')
 export const electronGetServerChannelQrPayload = defineInvokeEventa<ServerChannelQrPayload>('eventa:invoke:electron:server-channel:get-qr-payload')
 
 export type ElectronUpdaterChannel = UpdateChannel

@@ -25,6 +25,7 @@
     "./composables/live2d": "./src/composables/live2d/index.ts",
     "./composables/live2d/multi-angle": "./src/composables/live2d/multi-angle.ts",
     "./constants/emotions": "./src/constants/emotions.ts",
+    "./constants/model-settings": "./src/constants/model-settings.ts",
     "./filters/screen-ambient-light": "./src/filters/screen-ambient-light.ts",
     "./contexts": "./src/contexts/index.ts",
     "./contexts/expressions": "./src/contexts/expressions.ts",
