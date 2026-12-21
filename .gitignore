@@ -85,6 +85,10 @@ components.d.ts
 **/server/public/*
 **/public/assets/js/*
 **/assets/live2d/models/*
+# NOTICE:
+# The Natsume suite is a built-in preset, so its files must be tracked.
+# Source: PRO-998. Remove when the preset models move out of the repository.
+!**/assets/live2d/models/natsume
 **/assets/vrm/models/*
 
 # Serving fonts locally

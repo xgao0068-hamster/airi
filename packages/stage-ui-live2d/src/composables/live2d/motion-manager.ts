@@ -99,6 +99,19 @@ export function useMotionUpdatePluginBreathControl(
   }
 }
 
+/**
+ * Writes the switch parameter of a multi-angle suite on every frame.
+ *
+ * The value is the `switch_id` of the direction that this model shows. The suite selects the model
+ * by this value, so the parameter names the direction while the model is on screen.
+ * A model that does not define the parameter ignores the write.
+ */
+export function useMotionUpdatePluginBodyTurn(parameterId: string, switchId: number): MotionManagerPlugin {
+  return (ctx) => {
+    ctx.model.setParameterValueById(parameterId, switchId)
+  }
+}
+
 export function readSelectedIdleMotion(): { group: string, index: number } | undefined {
   const group = localStorage.getItem('selected-runtime-motion-group')
   const index = Number.parseInt(localStorage.getItem('selected-runtime-motion-index') ?? '', 10)

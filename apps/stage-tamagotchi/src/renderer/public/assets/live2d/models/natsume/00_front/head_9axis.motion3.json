@@ -1,0 +1,100 @@
+{
+  "Version": 3,
+  "Meta": {
+    "Duration": 6.0,
+    "Fps": 30.0,
+    "Loop": true,
+    "AreBeziersRestricted": true,
+    "CurveCount": 3,
+    "TotalSegmentCount": 20,
+    "TotalPointCount": 23,
+    "UserDataCount": 0,
+    "TotalUserDataSize": 0
+  },
+  "Curves": [
+    {
+      "Target": "Parameter",
+      "Id": "ParamAngleX",
+      "Segments": [
+        0.0,
+        0.0,
+        0,
+        0.6,
+        -30.0,
+        0,
+        1.2,
+        0.0,
+        0,
+        1.8,
+        30.0,
+        0,
+        2.4,
+        -30.0,
+        0,
+        3.0,
+        30.0,
+        0,
+        3.6,
+        -30.0,
+        0,
+        4.2,
+        30.0,
+        0,
+        4.8,
+        0.0,
+        0,
+        6.0,
+        0.0
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Id": "ParamAngleY",
+      "Segments": [
+        0.0,
+        0.0,
+        0,
+        1.8,
+        0.0,
+        0,
+        2.4,
+        20.0,
+        0,
+        3.0,
+        20.0,
+        0,
+        3.6,
+        -20.0,
+        0,
+        4.2,
+        -20.0,
+        0,
+        4.8,
+        0.0,
+        0,
+        6.0,
+        0.0
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Id": "ParamAngleZ",
+      "Segments": [
+        0.0,
+        0.0,
+        0,
+        4.8,
+        0.0,
+        0,
+        5.2,
+        -25.0,
+        0,
+        5.6,
+        25.0,
+        0,
+        6.0,
+        0.0
+      ]
+    }
+  ]
+}

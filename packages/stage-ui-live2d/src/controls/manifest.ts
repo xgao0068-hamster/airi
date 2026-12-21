@@ -1,5 +1,6 @@
 import JSZip from 'jszip'
 
+import { parseMultiAngleManifest, resolveMultiAngleModelUrl } from '../composables/live2d/multi-angle'
 import { parseLive2DExpression } from '../contexts/expressions'
 import { decodeZipFileName } from '../utils/decode-zip-filename'
 
@@ -228,4 +229,48 @@ export async function inspectLive2DModelControls(source: Blob): Promise<Live2DMo
     .map(motion => [motion.fileName, motion])).values()]
 
   return { expressions, motions }
+}
+
+async function fetchJson(url: string, fetchResource: typeof fetch): Promise<unknown> {
+  const response = await fetchResource(url)
+  if (!response.ok)
+    throw new Error(`Failed to load ${url} (${response.status} ${response.statusText}).`)
+
+  return response.json()
+}
+
+/**
+ * Reads the controls of a multi-angle suite from its manifest URL.
+ *
+ * The suite shows its first direction first, so the controls come from that direction.
+ * The suite has no archive. Only the files that the `.model3.json` references count.
+ * This function does not load the renderer or change the current model state.
+ */
+export async function inspectLive2DManifestControls(
+  manifestUrl: string,
+  fetchResource: typeof fetch = fetch,
+): Promise<Live2DModelControls> {
+  const manifest = parseMultiAngleManifest(await fetchJson(manifestUrl, fetchResource))
+  const settingsUrl = resolveMultiAngleModelUrl(manifestUrl, manifest.angles[0])
+  const settings = await fetchJson(settingsUrl, fetchResource) as {
+    FileReferences?: Live2DModelControlReferences
+  }
+
+  const controls = resolveLive2DModelControls(settingsUrl, settings.FileReferences ?? {}, [])
+  const expressions = (await Promise.all(controls.expressions.map(async (expression) => {
+    try {
+      const response = await fetchResource(new URL(expression.fileName, settingsUrl).href)
+      if (!response.ok)
+        return undefined
+
+      const definition = parseLive2DExpression(expression.name, expression.fileName, await response.text())
+      return { ...expression, parameters: definition.parameters }
+    }
+    catch (error) {
+      console.warn(`[Live2D] Skipped optional expression ${expression.name}:`, error)
+      return undefined
+    }
+  }))).filter(expression => expression !== undefined)
+
+  return { expressions, motions: controls.motions }
 }

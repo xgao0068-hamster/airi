@@ -23,6 +23,7 @@
     "./components/scenes/Live2D.vue": "./src/components/scenes/Live2D.vue",
     "./components/scenes/live2d": "./src/components/scenes/live2d/index.ts",
     "./composables/live2d": "./src/composables/live2d/index.ts",
+    "./composables/live2d/multi-angle": "./src/composables/live2d/multi-angle.ts",
     "./constants/emotions": "./src/constants/emotions.ts",
     "./filters/screen-ambient-light": "./src/filters/screen-ambient-light.ts",
     "./contexts": "./src/contexts/index.ts",
@@ -75,6 +76,7 @@
     "pixi-filters": "catalog:",
     "pixi-live2d-display": "catalog:",
     "three": "catalog:",
+    "valibot": "catalog:",
     "vue": "catalog:",
     "zod": "catalog:"
   },

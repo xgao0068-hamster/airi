@@ -1,0 +1,195 @@
+{
+  "format": "natsume-live2d-multi-angle-v1",
+  "source_psd": "../natsume-live2d-250.psd",
+  "total_semantic_layers": 250,
+  "canvas": {
+    "width": 2048,
+    "height": 2800
+  },
+  "switch_parameter": "ParamBodyTurn",
+  "hysteresis_deg": 4.0,
+  "crossfade_ms": 90,
+  "tool_boundary_note": "PSD2Live 3.15.0 导出时部分四轴网格会近似为三轴。由宿主按 ParamBodyTurn 选择模型。正面支持九轴转头和独立眉，其他朝向保留小幅跟随，背面不显示五官。",
+  "angles": [
+    {
+      "switch_id": 0,
+      "key": "front",
+      "label": "正面 0°（九轴高精主模型）",
+      "yaw_deg": 0,
+      "yaw_range_deg": [
+        -22.5,
+        22.5
+      ],
+      "source_layers": 145,
+      "has_tear_mole_visible": true,
+      "model3": "00_front/natsume_front.model3.json",
+      "moc3": "00_front/natsume_front.moc3",
+      "moc3_bytes": 11719296,
+      "texture_count": 2,
+      "atlas_fit": 1,
+      "native_tiles": 145,
+      "parameter_count": 186,
+      "has_9axis_head": true,
+      "has_independent_brows": true,
+      "has_body_xyz": true,
+      "motions": [
+        "Breath",
+        "Blink",
+        "Mouth",
+        "Head9Axis",
+        "BodyTurn"
+      ],
+      "export_losses": 83
+    },
+    {
+      "switch_id": 1,
+      "key": "l34",
+      "label": "左 3/4（朝画面左前 45°）",
+      "yaw_deg": -45,
+      "yaw_range_deg": [
+        -67.5,
+        -22.5
+      ],
+      "source_layers": 21,
+      "has_tear_mole_visible": true,
+      "model3": "01_left_34/natsume_l34.model3.json",
+      "moc3": "01_left_34/natsume_l34.moc3",
+      "moc3_bytes": 2506304,
+      "texture_count": 1,
+      "atlas_fit": 1.0,
+      "native_tiles": 21,
+      "parameter_count": 74,
+      "has_9axis_head": false,
+      "has_independent_brows": false,
+      "has_body_xyz": true,
+      "motions": [
+        "Breath",
+        "Blink",
+        "Mouth",
+        "Head9Axis",
+        "BodyTurn"
+      ],
+      "export_losses": 30
+    },
+    {
+      "switch_id": 2,
+      "key": "lside",
+      "label": "左正侧 90°（左颊无泪痣）",
+      "yaw_deg": -90,
+      "yaw_range_deg": [
+        -135.0,
+        -67.5
+      ],
+      "source_layers": 21,
+      "has_tear_mole_visible": false,
+      "model3": "02_left_side/natsume_lside.model3.json",
+      "moc3": "02_left_side/natsume_lside.moc3",
+      "moc3_bytes": 2838208,
+      "texture_count": 1,
+      "atlas_fit": 1.0,
+      "native_tiles": 21,
+      "parameter_count": 74,
+      "has_9axis_head": false,
+      "has_independent_brows": false,
+      "has_body_xyz": true,
+      "motions": [
+        "Breath",
+        "Blink",
+        "Mouth",
+        "Head9Axis",
+        "BodyTurn"
+      ],
+      "export_losses": 28
+    },
+    {
+      "switch_id": 3,
+      "key": "back",
+      "label": "背面 180°（长发覆盖至下摆）",
+      "yaw_deg": 180,
+      "yaw_range_deg": [
+        135.0,
+        -135.0
+      ],
+      "source_layers": 21,
+      "has_tear_mole_visible": false,
+      "model3": "03_back/natsume_back.model3.json",
+      "moc3": "03_back/natsume_back.moc3",
+      "moc3_bytes": 729344,
+      "texture_count": 1,
+      "atlas_fit": 1.0,
+      "native_tiles": 21,
+      "parameter_count": 51,
+      "has_9axis_head": false,
+      "has_independent_brows": false,
+      "has_body_xyz": true,
+      "motions": [
+        "Breath",
+        "Blink",
+        "Mouth",
+        "Head9Axis",
+        "BodyTurn"
+      ],
+      "export_losses": 18
+    },
+    {
+      "switch_id": 4,
+      "key": "rside",
+      "label": "右正侧 90°（右颊含泪痣）",
+      "yaw_deg": 90,
+      "yaw_range_deg": [
+        67.5,
+        135.0
+      ],
+      "source_layers": 21,
+      "has_tear_mole_visible": true,
+      "model3": "04_right_side/natsume_rside.model3.json",
+      "moc3": "04_right_side/natsume_rside.moc3",
+      "moc3_bytes": 2673664,
+      "texture_count": 1,
+      "atlas_fit": 1.0,
+      "native_tiles": 21,
+      "parameter_count": 74,
+      "has_9axis_head": false,
+      "has_independent_brows": false,
+      "has_body_xyz": true,
+      "motions": [
+        "Breath",
+        "Blink",
+        "Mouth",
+        "Head9Axis",
+        "BodyTurn"
+      ],
+      "export_losses": 28
+    },
+    {
+      "switch_id": 5,
+      "key": "r34",
+      "label": "右 3/4（朝画面右前 45°，右颊含泪痣）",
+      "yaw_deg": 45,
+      "yaw_range_deg": [
+        22.5,
+        67.5
+      ],
+      "source_layers": 21,
+      "has_tear_mole_visible": true,
+      "model3": "05_right_34/natsume_r34.model3.json",
+      "moc3": "05_right_34/natsume_r34.moc3",
+      "moc3_bytes": 2466816,
+      "texture_count": 1,
+      "atlas_fit": 1.0,
+      "native_tiles": 21,
+      "parameter_count": 74,
+      "has_9axis_head": false,
+      "has_independent_brows": false,
+      "has_body_xyz": true,
+      "motions": [
+        "Breath",
+        "Blink",
+        "Mouth",
+        "Head9Axis",
+        "BodyTurn"
+      ],
+      "export_losses": 29
+    }
+  ]
+}

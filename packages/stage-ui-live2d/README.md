@@ -35,6 +35,22 @@ await live2d.motions.execute('motions/wave.motion3.json')
 - A tap or a pat on the canvas plays a reaction from `createLive2DTouchReaction`, and the scene emits `touch`.
   `Model.touchAt` resolves the head or the body from the author hit areas, the head box, or the drawable bounds.
 
+## Multi-angle suites
+
+A source that ends in `.json`, and is not a `.model3.json`, can be a `natsume-live2d-multi-angle-v1` manifest.
+The manifest lists one model for each body direction. `Live2DScene` loads the direction of the stored body yaw first,
+then loads the other directions in the background. All directions share one Pixi container, one scale, and one position.
+
+- `useL2dBodyTurn().bodyYawDeg` holds the body yaw from -180° to 180°. Each display model stores its own value.
+- `createMultiAngleSelector` picks the direction. It keeps the current direction until the yaw is more than
+  `hysteresis_deg` past the edge of its range. The back range crosses 180°.
+- A new direction fades in over the old one for `crossfade_ms`, on the ticker of the stage.
+  The old direction stays opaque below it until the fade ends.
+- `Model.selectAngleById` cuts to a direction by `switch_id`.
+- Every direction keeps its textures until the scene unmounts. The Natsume suite has seven 4096 px textures. Each takes 64 MB of GPU memory before mipmaps.
+
+A single model, a `.zip`, and a blob URL load as before.
+
 ## Do not use this package
 
 Do not store Character state or cross-window state in this package. Keep that
