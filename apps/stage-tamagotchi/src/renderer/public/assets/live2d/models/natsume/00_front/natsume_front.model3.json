@@ -1,0 +1,102 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "natsume_front.moc3",
+    "Textures": [
+      "natsume_front.4096/texture_00.png",
+      "natsume_front.4096/texture_01.png"
+    ],
+    "Physics": "natsume_front.physics3.json",
+    "DisplayInfo": "natsume_front.cdi3.json",
+    "Expressions": [
+      {
+        "Name": "微笑",
+        "File": "natsume_front.smile.exp3.json"
+      },
+      {
+        "Name": "悲伤",
+        "File": "natsume_front.sad.exp3.json"
+      },
+      {
+        "Name": "生气",
+        "File": "natsume_front.angry.exp3.json"
+      },
+      {
+        "Name": "惊讶",
+        "File": "natsume_front.surprised.exp3.json"
+      },
+      {
+        "Name": "害羞",
+        "File": "natsume_front.shy.exp3.json"
+      },
+      {
+        "Name": "困倦",
+        "File": "natsume_front.sleepy.exp3.json"
+      }
+    ],
+    "Motions": {
+      "Idle": [
+        {
+          "File": "natsume_front.modifier_6d3331.motion3.json"
+        }
+      ],
+      "Blink": [
+        {
+          "File": "blink.motion3.json"
+        }
+      ],
+      "Nod": [
+        {
+          "File": "natsume_front.modifier_6d3333.motion3.json"
+        }
+      ],
+      "Shake": [
+        {
+          "File": "natsume_front.modifier_6d3334.motion3.json"
+        }
+      ],
+      "Talk": [
+        {
+          "File": "natsume_front.modifier_6d3335.motion3.json"
+        }
+      ],
+      "Breath": [
+        {
+          "File": "breath.motion3.json"
+        }
+      ],
+      "Mouth": [
+        {
+          "File": "mouth.motion3.json"
+        }
+      ],
+      "Head9Axis": [
+        {
+          "File": "head_9axis.motion3.json"
+        }
+      ],
+      "BodyTurn": [
+        {
+          "File": "body_turn.motion3.json"
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": [
+        "ParamMouthOpenY"
+      ]
+    }
+  ]
+}

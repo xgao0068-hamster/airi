@@ -1,0 +1,93 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "natsume_back.moc3",
+    "Textures": [
+      "natsume_back.4096/texture_00.png"
+    ],
+    "Physics": "natsume_back.physics3.json",
+    "DisplayInfo": "natsume_back.cdi3.json",
+    "Expressions": [
+      {
+        "Name": "微笑",
+        "File": "natsume_back.smile.exp3.json"
+      },
+      {
+        "Name": "悲伤",
+        "File": "natsume_back.sad.exp3.json"
+      },
+      {
+        "Name": "生气",
+        "File": "natsume_back.angry.exp3.json"
+      },
+      {
+        "Name": "惊讶",
+        "File": "natsume_back.surprised.exp3.json"
+      }
+    ],
+    "Motions": {
+      "Idle": [
+        {
+          "File": "natsume_back.modifier_6d3130.motion3.json"
+        }
+      ],
+      "Blink": [
+        {
+          "File": "blink.motion3.json"
+        }
+      ],
+      "Nod": [
+        {
+          "File": "natsume_back.modifier_6d3132.motion3.json"
+        }
+      ],
+      "Shake": [
+        {
+          "File": "natsume_back.modifier_6d3133.motion3.json"
+        }
+      ],
+      "Talk": [
+        {
+          "File": "natsume_back.modifier_6d3134.motion3.json"
+        }
+      ],
+      "Breath": [
+        {
+          "File": "breath.motion3.json"
+        }
+      ],
+      "Mouth": [
+        {
+          "File": "mouth.motion3.json"
+        }
+      ],
+      "Head9Axis": [
+        {
+          "File": "head_9axis.motion3.json"
+        }
+      ],
+      "BodyTurn": [
+        {
+          "File": "body_turn.motion3.json"
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": [
+        "ParamMouthOpenY"
+      ]
+    }
+  ]
+}
