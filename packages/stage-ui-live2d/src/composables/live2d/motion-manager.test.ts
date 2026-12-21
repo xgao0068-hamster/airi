@@ -10,13 +10,13 @@ import { createLive2DFocusBias } from './focus-bias'
 import { createLive2DMotionSpring } from './motion-control-spring'
 import {
   disableLive2DSdkBreath,
+  useLive2DMotionManagerUpdate,
   useMotionUpdatePluginAutoEyeBlink,
   useMotionUpdatePluginBodyTurn,
   useMotionUpdatePluginBreathControl,
   useMotionUpdatePluginIdleDisable,
   useMotionUpdatePluginLightSquint,
   useMotionUpdatePluginManualControl,
-  useLive2DMotionManagerUpdate,
   useMotionUpdatePluginsBeatSync,
   useMotionUpdatePluginTouchReaction,
 } from './motion-manager'
@@ -867,7 +867,7 @@ describe('useLive2DMotionManagerUpdate clock', () => {
   // and its plugins got a negative `timeDelta`. A quick switch back and forth gave the same error in the other direction.
   //
   // We fixed this by creating the clock inside `useLive2DMotionManagerUpdate`, so each model reads only its own last frame.
-  it('PRO-1000 gives each model the time since its own last frame', () => {
+  it('pro-1000 gives each model the time since its own last frame', () => {
     const outgoing = createModelUpdate()
     const incoming = createModelUpdate()
 
@@ -886,7 +886,7 @@ describe('useLive2DMotionManagerUpdate clock', () => {
     expect(incoming.deltas[2]).toBeCloseTo(0.016, 10)
   })
 
-  it('PRO-1000 keeps the clock of a model that returns after a quick switch', () => {
+  it('pro-1000 keeps the clock of a model that returns after a quick switch', () => {
     const first = createModelUpdate()
     const second = createModelUpdate()
 

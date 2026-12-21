@@ -59,7 +59,7 @@ describe('settings stage model seeds', () => {
   // The shadow filter carries the theme color, so the hair of Natsume got a cyan halo until the tester turned the shadow off by hand.
   //
   // We fixed this by writing `false` for the Natsume preset before the first activation, so that it replaces the default.
-  it('PRO-1000 starts the Natsume preset with the drop shadow off', async () => {
+  it('pro-1000 starts the Natsume preset with the drop shadow off', async () => {
     await selectModel(directoryModel('preset-live2d-natsume'))
 
     expect(localStorage.getItem(shadowKey('preset-live2d-natsume'))).toBe('false')

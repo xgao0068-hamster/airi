@@ -32,6 +32,7 @@ import App from './App.vue'
 import {
   electronApplyServerChannelConfig,
   electronGetServerChannelConfig,
+  electronGetServerChannelPort,
   electronGetWindowLifecycleState,
   electronGodotStageGetStatus,
   electronMcpGetRuntimeStatus,
@@ -195,6 +196,7 @@ async function renderStage(routePath: string, search: string) {
     hostname: '127.0.0.1',
     authToken: 'startup-test-token',
   }))
+  defineInvokeHandler(bridge.main, electronGetServerChannelPort, () => 6122)
   defineInvokeHandler(bridge.main, electronApplyServerChannelConfig, payload => ({
     hostname: '127.0.0.1',
     authToken: 'startup-test-token',

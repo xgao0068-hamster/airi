@@ -36,7 +36,7 @@ describe('computeModelFit', () => {
   // That rule shows the upper half of a Hiyori-like model. Natsume has a full-body canvas of 2048×2800, so it filled two viewports.
   //
   // We fixed this by a `full-body` mode. It fills 0.88 of the viewport and anchors the model near the center.
-  it('PRO-1000 fits the whole Natsume canvas inside the viewport at user scale 1', () => {
+  it('pro-1000 fits the whole Natsume canvas inside the viewport at user scale 1', () => {
     const fit = computeModelFit(stage, natsumeCanvas, 'full-body', 1)
     const modelHeight = natsumeCanvas.height * fit.scale
     const modelWidth = natsumeCanvas.width * fit.scale

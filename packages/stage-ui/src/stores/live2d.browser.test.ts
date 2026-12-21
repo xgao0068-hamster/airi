@@ -296,7 +296,7 @@ describe('available Live2D expressions', () => {
   // It kept the button lit for an expression that the Stage did not show.
   //
   // We fixed this by publishing the expressions of the shown model through this store. The same commit drops the preview of each missing name.
-  it('PRO-1000 drops the preview of an expression that the shown direction lacks', async () => {
+  it('pro-1000 drops the preview of an expression that the shown direction lacks', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const sharedLive2D = useSharedLive2D()
