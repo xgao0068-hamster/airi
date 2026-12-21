@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -82,5 +83,29 @@ describe('natsume multi-angle model assets', () => {
       expect(readHead(join(modelDirectory, texture), 8).toString('hex')).toBe(pngSignature)
     for (const sidecar of sidecars)
       expect(statSync(join(modelDirectory, sidecar)).size).toBeGreaterThan(0)
+  })
+
+  // PRO-999: a direction can declare fewer expressions than the front. The settings window follows the shown direction,
+  // so the table below is the contract between the assets and the expression buttons.
+  const frontExpressions = ['angry', 'sad', 'shy', 'sleepy', 'smile', 'surprised']
+  const expressionsByDirection: Record<string, string[]> = {
+    front: frontExpressions,
+    l34: ['angry', 'sad', 'shy', 'smile', 'surprised'],
+    lside: ['angry', 'sad', 'shy', 'smile', 'surprised'],
+    back: ['angry', 'sad', 'smile', 'surprised'],
+    rside: ['angry', 'sad', 'shy', 'smile', 'surprised'],
+    r34: ['angry', 'sad', 'shy', 'smile', 'surprised'],
+  }
+
+  it.each(Object.keys(expressionsByDirection))('declares in the %s model the expressions that the stage lists for it', (key) => {
+    const angle = manifest.angles.find(item => item.key === key)!
+    const files = readJson(join(suiteRoot, angle.model3)).FileReferences.Expressions ?? []
+    const declared = files
+      .map(expression => /\.(\w+)\.exp3\.json$/.exec(expression.File)?.[1])
+      .filter((name): name is string => !!name)
+      .sort()
+
+    expect(declared).toEqual(expressionsByDirection[key])
+    expect(files).toHaveLength(declared.length)
   })
 })

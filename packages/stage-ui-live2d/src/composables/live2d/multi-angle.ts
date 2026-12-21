@@ -197,3 +197,67 @@ export function crossfadeAlpha(elapsedMs: number, durationMs: number): number {
 export function resolveMultiAngleModelUrl(manifestUrl: string, angle: MultiAngle): string {
   return new URL(angle.model3, manifestUrl).href
 }
+
+/** A turn to one direction that waits for the load of the model. */
+export interface AngleTurn<TSuite> {
+  /** The scene generation when the turn began. */
+  generation: number
+  suite: TSuite
+  angle: MultiAngle
+}
+
+/** What the scene is now. */
+export interface AngleScene<TSuite> {
+  generation: number
+  suite: TSuite | undefined
+  /** The direction that the selector owns now. */
+  selected: MultiAngle | undefined
+}
+
+/**
+ * Tells whether the result of a turn still belongs to the scene.
+ *
+ * A result is stale when the scene was replaced (another generation or suite), or when the selector moved on to another direction.
+ * Both the success and the failure of a load must pass this check before they touch the scene.
+ */
+export function isCurrentAngleTurn<TSuite>(turn: AngleTurn<TSuite>, scene: AngleScene<TSuite>): boolean {
+  return turn.generation === scene.generation
+    && turn.suite === scene.suite
+    && turn.angle === scene.selected
+}
+
+/**
+ * Runs a turn to a direction and gives the selector back to the shown direction when the turn fails.
+ *
+ * A late failure must not touch the scene when a newer turn owns the selector, or when the scene was replaced.
+ * It is only reported then.
+ */
+export async function runAngleTurn<TSuite extends { selector: MultiAngleSelector }>(options: {
+  suite: TSuite
+  angle: MultiAngle
+  /** Reads the scene now. It runs again after the await. */
+  scene: () => { generation: number, suite: TSuite | undefined }
+  /** Loads the direction and shows it. */
+  turn: () => Promise<void>
+  /** The direction that the scene shows now. */
+  shownAngle: () => MultiAngle | undefined
+  onError: (error: unknown) => void
+}): Promise<void> {
+  const { suite, angle } = options
+  const began = { generation: options.scene().generation, suite, angle }
+
+  try {
+    await options.turn()
+  }
+  catch (error) {
+    options.onError(error)
+
+    const scene = options.scene()
+    if (!isCurrentAngleTurn(began, { ...scene, selected: suite.selector.current }))
+      return
+
+    const shown = options.shownAngle()
+    if (shown)
+      suite.selector.selectById(shown.switchId)
+  }
+}

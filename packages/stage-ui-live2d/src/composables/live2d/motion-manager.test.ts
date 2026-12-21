@@ -1,7 +1,7 @@
 import type { Live2DBreathControlState } from '../../stores/motion-control'
 import type { MotionManagerPluginContext, PixiLive2DInternalModel } from './motion-manager'
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import { neutralLive2DMotionControlPose } from '../../stores/motion-control'
@@ -16,6 +16,7 @@ import {
   useMotionUpdatePluginIdleDisable,
   useMotionUpdatePluginLightSquint,
   useMotionUpdatePluginManualControl,
+  useLive2DMotionManagerUpdate,
   useMotionUpdatePluginsBeatSync,
   useMotionUpdatePluginTouchReaction,
 } from './motion-manager'
@@ -818,5 +819,86 @@ describe('light squint plugin', () => {
     run(plugin, 2, context)
 
     expect(context.model.setParameterValueById).not.toHaveBeenCalled()
+  })
+})
+
+describe('useLive2DMotionManagerUpdate clock', () => {
+  beforeEach(() => {
+    // The update reads the selected idle motion from local storage, and the node project has none.
+    vi.stubGlobal('localStorage', { getItem: () => null })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /** Builds the update of one model, and records the time delta that each frame gives to the plugins. */
+  function createModelUpdate() {
+    const model = createModel()
+    const update = useLive2DMotionManagerUpdate({
+      internalModel: { coreModel: model } as unknown as PixiLive2DInternalModel,
+      motionManager: { state: {}, groups: { idle: 'Idle' } } as unknown as PixiLive2DInternalModel['motionManager'],
+      modelParameters: ref({}),
+      live2dEyeTrackingEnabled: ref(false),
+      live2dEyeFocusSourceActive: ref(false),
+      live2dIdleAnimationEnabled: ref(true),
+      live2dForceIdleEyeAnimation: ref(false),
+      live2dAutoBlinkEnabled: ref(false),
+      live2dForceAutoBlinkEnabled: ref(false),
+    })
+    const deltas: number[] = []
+    update.register((ctx) => {
+      deltas.push(ctx.timeDelta)
+    })
+
+    return {
+      update,
+      deltas,
+      frame: (now: number) => update.hookUpdate(model as unknown as Parameters<typeof update.hookUpdate>[0], now),
+    }
+  }
+
+  // ROOT CAUSE:
+  //
+  // PRO-999 review: a crossfade updates the outgoing and the incoming model in the same frame.
+  // `Model.vue` gave one `lastUpdateTime` ref to the update of every model. Each update wrote its own `now` there.
+  // The incoming model starts with a small `elapsedTime`, because it did not update while hidden.
+  // The outgoing model has a large one. The incoming model then read the time of the other model as its last frame,
+  // and its plugins got a negative `timeDelta`. A quick switch back and forth gave the same error in the other direction.
+  //
+  // We fixed this by creating the clock inside `useLive2DMotionManagerUpdate`, so each model reads only its own last frame.
+  it('PRO-1000 gives each model the time since its own last frame', () => {
+    const outgoing = createModelUpdate()
+    const incoming = createModelUpdate()
+
+    outgoing.frame(120)
+    incoming.frame(5)
+    outgoing.frame(120.016)
+    incoming.frame(5.016)
+    outgoing.frame(120.032)
+    incoming.frame(5.032)
+
+    expect(outgoing.deltas[0]).toBe(0)
+    expect(outgoing.deltas[1]).toBeCloseTo(0.016, 10)
+    expect(outgoing.deltas[2]).toBeCloseTo(0.016, 10)
+    expect(incoming.deltas[0]).toBe(0)
+    expect(incoming.deltas[1]).toBeCloseTo(0.016, 10)
+    expect(incoming.deltas[2]).toBeCloseTo(0.016, 10)
+  })
+
+  it('PRO-1000 keeps the clock of a model that returns after a quick switch', () => {
+    const first = createModelUpdate()
+    const second = createModelUpdate()
+
+    first.frame(10)
+    first.frame(10.016)
+    second.frame(5)
+    second.frame(5.016)
+    // The first model comes back. It did not update meanwhile, so its clock has not moved.
+    first.frame(10.032)
+
+    expect(first.deltas.at(-1)).toBeCloseTo(0.016, 10)
+    expect(first.update.lastUpdateTime.value).toBe(10.032)
+    expect(second.update.lastUpdateTime.value).toBe(5.016)
   })
 })

@@ -1,6 +1,8 @@
 import { useLocalStorageManualReset, useModelScopedLocalStorageManualReset, useVersionedLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 
+import { live2dShadowEnabledStorageKey } from '../../constants/model-settings'
+
 export type Live2DMotionDriver = 'magic' | 'universal'
 
 const live2dMotionDriver = useModelScopedLocalStorageManualReset<Live2DMotionDriver>('live2d', 'settings/live2d/motion-driver', 'universal')
@@ -31,7 +33,7 @@ const live2dForceAutoBlinkEnabled = useVersionedLocalStorageManualReset<boolean>
   },
 })
 const live2dExpressionEnabled = useModelScopedLocalStorageManualReset<boolean>('live2d', 'settings/live2d/expression-enabled', false)
-const live2dShadowEnabled = useModelScopedLocalStorageManualReset<boolean>('live2d', 'settings/live2d/shadow-enabled', true)
+const live2dShadowEnabled = useModelScopedLocalStorageManualReset<boolean>('live2d', live2dShadowEnabledStorageKey, true)
 const live2dMaxFps = useLocalStorageManualReset<number>('settings/live2d/max-fps', 0)
 const live2dRenderScale = useLocalStorageManualReset<number>('settings/live2d/render-scale', 2)
 

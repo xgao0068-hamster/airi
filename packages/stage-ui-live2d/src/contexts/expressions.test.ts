@@ -41,6 +41,22 @@ describe('live2D expressions context', () => {
     expect(expressions.parameters.value.size).toBe(0)
   })
 
+  it('reports the declared names before any expression loads, and forgets them on clear', () => {
+    const expressions = createExpressions()
+
+    expect(expressions.declared.value).toBeUndefined()
+
+    expressions.declare(['smile', 'shy'])
+    expect(expressions.declared.value).toEqual(['smile', 'shy'])
+    expect(expressions.available.value).toEqual([])
+
+    expressions.declare(['smile'])
+    expect(expressions.declared.value).toEqual(['smile'])
+
+    expressions.clear()
+    expect(expressions.declared.value).toBeUndefined()
+  })
+
   it('isolates expression state between Live2D roots', () => {
     const first = createExpressions()
     const second = createExpressions()

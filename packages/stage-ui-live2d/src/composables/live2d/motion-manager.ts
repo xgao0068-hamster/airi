@@ -8,6 +8,8 @@ import type { Live2DFocusBiasController, Live2DFocusTarget } from './focus-bias'
 import type { Live2DMotionSpringController } from './motion-control-spring'
 import type { Live2DTouchReactionOffsets } from './touch'
 
+import { ref } from 'vue'
+
 import { sampleLive2DBreath } from '../../stores/motion-control'
 import { useLive2DIdleEyeFocus } from './animation'
 import { live2DPoseAngleDegrees } from './focus-bias'
@@ -61,7 +63,6 @@ export interface UseLive2DMotionManagerUpdateOptions {
   live2dForceIdleEyeAnimation: Ref<boolean>
   live2dAutoBlinkEnabled: Ref<boolean>
   live2dForceAutoBlinkEnabled: Ref<boolean>
-  lastUpdateTime: Ref<number>
 }
 
 /**
@@ -130,8 +131,11 @@ export function useLive2DMotionManagerUpdate(options: UseLive2DMotionManagerUpda
     live2dForceIdleEyeAnimation,
     live2dAutoBlinkEnabled,
     live2dForceAutoBlinkEnabled,
-    lastUpdateTime,
   } = options
+
+  // Each model has its own clock: `now` comes from `Live2DModel.elapsedTime`, which counts only the frames that the model updates.
+  // Two models that share this value would read the time of each other.
+  const lastUpdateTime = ref(0)
 
   const prePlugins: MotionManagerPlugin[] = []
   const postPlugins: MotionManagerPlugin[] = []
@@ -205,6 +209,8 @@ export function useLive2DMotionManagerUpdate(options: UseLive2DMotionManagerUpda
   return {
     register,
     hookUpdate,
+    /** The `now` of the last update of this model, in seconds. It is 0 before the first update. */
+    lastUpdateTime,
   }
 }
 

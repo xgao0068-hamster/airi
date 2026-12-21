@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest'
 import {
   createMultiAngleSelector,
   crossfadeAlpha,
+  isCurrentAngleTurn,
   isMultiAngleManifestSource,
   multiAngleManifestFormat,
   normalizeYawDeg,
   parseMultiAngleManifest,
   pickMultiAngle,
   resolveMultiAngleModelUrl,
+  runAngleTurn,
 } from './multi-angle'
 
 /** The six directions of the Natsume suite, with the ranges of its manifest. */
@@ -301,5 +303,134 @@ describe('resolveMultiAngleModelUrl', () => {
       .toBe('https://example.com/models/natsume/00_front/natsume_front.model3.json')
     expect(resolveMultiAngleModelUrl('https://example.com/models/natsume/multi-angle-switch.json', lside))
       .toBe('https://example.com/models/natsume/02_left_side/natsume_lside.model3.json')
+  })
+})
+
+describe('isCurrentAngleTurn', () => {
+  const manifest = suite()
+  const [front, l34] = manifest.angles
+  const sceneSuite = { selector: createMultiAngleSelector(manifest) }
+
+  it('accepts a turn that still owns the selector in the same scene', () => {
+    expect(isCurrentAngleTurn({ generation: 3, suite: sceneSuite, angle: l34 }, { generation: 3, suite: sceneSuite, selected: l34 })).toBe(true)
+  })
+
+  it('rejects a turn after the selector moved to another direction', () => {
+    expect(isCurrentAngleTurn({ generation: 3, suite: sceneSuite, angle: l34 }, { generation: 3, suite: sceneSuite, selected: front })).toBe(false)
+  })
+
+  it('rejects a turn of a scene that was replaced', () => {
+    expect(isCurrentAngleTurn({ generation: 3, suite: sceneSuite, angle: l34 }, { generation: 4, suite: sceneSuite, selected: l34 })).toBe(false)
+    expect(isCurrentAngleTurn({ generation: 3, suite: sceneSuite, angle: l34 }, { generation: 3, suite: { selector: sceneSuite.selector }, selected: l34 })).toBe(false)
+    expect(isCurrentAngleTurn({ generation: 3, suite: sceneSuite, angle: l34 }, { generation: 3, suite: undefined, selected: undefined })).toBe(false)
+  })
+})
+
+describe('runAngleTurn', () => {
+  /** A promise that the test settles by hand, so that a load can finish after a newer switch. */
+  function deferred() {
+    let reject!: (error: Error) => void
+    const promise = new Promise<void>((_, rejectPromise) => {
+      reject = rejectPromise
+    })
+    return { promise, reject }
+  }
+
+  function createScene() {
+    const manifest = suite()
+    const sceneSuite = { selector: createMultiAngleSelector(manifest) }
+    const scene = { generation: 1, suite: sceneSuite as typeof sceneSuite | undefined, shown: manifest.angles[0] }
+    const errors: unknown[] = []
+    const run = (angle: (typeof manifest.angles)[number], turn: () => Promise<void>, targetSuite = sceneSuite) => runAngleTurn({
+      suite: targetSuite,
+      angle,
+      scene: () => ({ generation: scene.generation, suite: scene.suite }),
+      turn,
+      shownAngle: () => scene.shown,
+      onError: error => errors.push(error),
+    })
+    return { manifest, sceneSuite, scene, errors, run }
+  }
+
+  // ROOT CAUSE:
+  //
+  // PRO-999 review: `showAngle` caught the failure of a load and gave the selector back to the shown direction.
+  // It did not check that the failed turn still owned the selector. The success path did check it.
+  // The user clicked the left side, the load of the left side was slow, and the user then clicked the right side.
+  // The late failure of the left side put the selector back to the front and took the choice of the user away.
+  //
+  // We fixed this by running the same `isCurrentAngleTurn` check before the failure path touches the selector.
+  it('PRO-1000 ignores a late failure after the user chose another direction', async () => {
+    const { manifest, sceneSuite, errors, run } = createScene()
+    const [front, , lside, , rside] = manifest.angles
+    const slow = deferred()
+
+    sceneSuite.selector.selectById(lside.switchId)
+    const failed = run(lside, () => slow.promise)
+    sceneSuite.selector.selectById(rside.switchId)
+    slow.reject(new Error('load failed'))
+    await failed
+
+    expect(sceneSuite.selector.current).toBe(rside)
+    expect(sceneSuite.selector.current).not.toBe(front)
+    expect(errors).toHaveLength(1)
+  })
+
+  it('PRO-1000 ignores a late failure after the user came back to the shown direction and left again', async () => {
+    const { manifest, sceneSuite, errors, run } = createScene()
+    const [front, l34, lside] = manifest.angles
+    const slow = deferred()
+
+    // front -> l34 (slow, fails) -> front -> lside
+    sceneSuite.selector.selectById(l34.switchId)
+    const failed = run(l34, () => slow.promise)
+    sceneSuite.selector.selectById(front.switchId)
+    sceneSuite.selector.selectById(lside.switchId)
+    slow.reject(new Error('load failed'))
+    await failed
+
+    expect(sceneSuite.selector.current).toBe(lside)
+    expect(errors).toHaveLength(1)
+  })
+
+  it('PRO-1000 ignores a late failure of a scene that was replaced', async () => {
+    const { manifest, sceneSuite, scene, run } = createScene()
+    const lside = manifest.angles[2]
+    const slow = deferred()
+
+    sceneSuite.selector.selectById(lside.switchId)
+    const failed = run(lside, () => slow.promise)
+    // A new model source replaces the scene. The new suite starts on its own direction.
+    const nextSuite = { selector: createMultiAngleSelector(manifest) }
+    nextSuite.selector.selectById(manifest.angles[4].switchId)
+    scene.generation = 2
+    scene.suite = nextSuite
+    scene.shown = manifest.angles[0]
+    slow.reject(new Error('load failed'))
+    await failed
+
+    expect(nextSuite.selector.current).toBe(manifest.angles[4])
+  })
+
+  it('gives the selector back to the shown direction when the current turn fails', async () => {
+    const { manifest, sceneSuite, errors, run } = createScene()
+    const [front, , lside] = manifest.angles
+
+    sceneSuite.selector.selectById(lside.switchId)
+    await run(lside, () => Promise.reject(new Error('load failed')))
+
+    expect(sceneSuite.selector.current).toBe(front)
+    expect(errors).toHaveLength(1)
+  })
+
+  it('keeps the selector when the turn succeeds', async () => {
+    const { manifest, sceneSuite, errors, run } = createScene()
+    const lside = manifest.angles[2]
+
+    sceneSuite.selector.selectById(lside.switchId)
+    await run(lside, () => Promise.resolve())
+
+    expect(sceneSuite.selector.current).toBe(lside)
+    expect(errors).toHaveLength(0)
   })
 })

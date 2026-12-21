@@ -47,6 +47,10 @@ then loads the other directions in the background. All directions share one Pixi
 - A new direction fades in over the old one for `crossfade_ms`, on the ticker of the stage.
   The old direction stays opaque below it until the fade ends.
 - `Model.selectAngleById` cuts to a direction by `switch_id`.
+- A suite uses the `full-body` fit (`computeModelFit`). At user scale 1 and Y 0, the whole canvas shows, centered, with a margin. A single model keeps the `upper-body` fit.
+- A direction can declare fewer expressions than the front. `live2d.expressions.declared` holds the names of the shown direction.
+  The Stage publishes them through `useSharedLive2D`, and the settings window disables the others.
+- The Natsume preset starts with the drop shadow off. The shadow filter carries the theme color, which shows as a cyan halo on the hair.
 - Every direction keeps its textures until the scene unmounts. The Natsume suite has seven 4096 px textures. Each takes 64 MB of GPU memory before mipmaps.
 
 A single model, a `.zip`, and a blob URL load as before.
