@@ -62,7 +62,7 @@ export interface Live2DExpressionsContext {
   /** Renders temporary previews over expression state without changing it. */
   setPreviewExpressions: (names: readonly string[]) => void
   /** Sets the names that the shown model declares. */
-  declare: (names: readonly string[]) => void
+  setDeclared: (names: readonly string[]) => void
   /** Applies one registered expression. Returns false for an unknown name. */
   activate: (name: string) => boolean
   reset: () => void
@@ -264,7 +264,7 @@ export function createLive2DExpressionsContext(
       activeLastFrame.add(parameterId)
   }
 
-  function declare(names: readonly string[]) {
+  function setDeclared(names: readonly string[]) {
     declared.value = [...names]
   }
 
@@ -290,7 +290,7 @@ export function createLive2DExpressionsContext(
     execute,
     resetExecution,
     setPreviewExpressions,
-    declare,
+    setDeclared,
     activate,
     reset,
     apply,

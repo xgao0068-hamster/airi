@@ -46,11 +46,11 @@ describe('live2D expressions context', () => {
 
     expect(expressions.declared.value).toBeUndefined()
 
-    expressions.declare(['smile', 'shy'])
+    expressions.setDeclared(['smile', 'shy'])
     expect(expressions.declared.value).toEqual(['smile', 'shy'])
     expect(expressions.available.value).toEqual([])
 
-    expressions.declare(['smile'])
+    expressions.setDeclared(['smile'])
     expect(expressions.declared.value).toEqual(['smile'])
 
     expressions.clear()

@@ -362,13 +362,13 @@ describe('available Live2D expressions', () => {
     scope.run(() => usePublishLive2DExpressionAvailability(live2d, 'character-iru', 'avatar-iru'))
     expect(sharedLive2D.expressionAvailability).toBeNull()
 
-    live2d.expressions.declare(['smile', 'shy', 'sleepy'])
+    live2d.expressions.setDeclared(['smile', 'shy', 'sleepy'])
     await vi.waitFor(() => expect(sharedLive2D.expressionAvailability?.names).toEqual(['smile', 'shy', 'sleepy']))
 
-    live2d.expressions.declare(['smile'])
+    live2d.expressions.setDeclared(['smile'])
     await vi.waitFor(() => expect(sharedLive2D.expressionAvailability?.names).toEqual(['smile']))
 
-    live2d.expressions.declare(['smile', 'shy', 'sleepy'])
+    live2d.expressions.setDeclared(['smile', 'shy', 'sleepy'])
     await vi.waitFor(() => expect(sharedLive2D.expressionAvailability?.names).toEqual(['smile', 'shy', 'sleepy']))
 
     scope.stop()

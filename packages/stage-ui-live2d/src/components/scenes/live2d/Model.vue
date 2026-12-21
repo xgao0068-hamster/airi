@@ -1018,7 +1018,7 @@ function configureExpressions(internalModel?: PixiLive2DInternalModel) {
     fileName: expression.File,
   }))
   // The settings window reads this set. A direction of a suite can declare fewer expressions than the front.
-  live2d.expressions.declare(expressionReferences.value.map(expression => expression.name))
+  live2d.expressions.setDeclared(expressionReferences.value.map(expression => expression.name))
   expressionLoader.value = async (filePath: string) => {
     const resolvedUrl: string = settings.resolveURL?.(filePath) ?? filePath
     const response = await fetch(resolvedUrl)
