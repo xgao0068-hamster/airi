@@ -5,14 +5,18 @@ import type { SelectTabOption } from '@proj-airi/ui'
 import type { ModelSettingsRuntimeSnapshot } from './runtime'
 
 import { useLive2dParams, useSettingsLive2d } from '@proj-airi/stage-ui-live2d'
+import { isMultiAngleManifestSource } from '@proj-airi/stage-ui-live2d/composables/live2d/multi-angle'
 import { Button, Checkbox, FieldCheckbox, FieldCombobox, FieldRange, SelectTab } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import MagicMotionSettings from '../../../../features/motions/live2d/components/magic-settings.vue'
+import Live2DBodyTurn from './live2d-body-turn.vue'
 import Live2DExpressionList from './live2d-expression-list.vue'
 
+import { DisplayModelFormat } from '../../../../stores/display-models'
+import { useSettings } from '../../../../stores/settings'
 import { PropertyPoint } from '../../../data-pane'
 import { Section } from '../../../layouts'
 import { ColorPalette } from '../../../widgets'
@@ -64,6 +68,15 @@ const {
   position,
   modelParameters,
 } = storeToRefs(live2d)
+
+// The body turn controls only mean something for a multi-angle suite. A single model has one view.
+const { stageModelSelectedDisplayModel } = storeToRefs(useSettings())
+const isMultiAngleModel = computed(() => {
+  const displayModel = stageModelSelectedDisplayModel.value
+  return displayModel?.type === 'url'
+    && displayModel.format === DisplayModelFormat.Live2dDirectory
+    && isMultiAngleManifestSource(displayModel.url)
+})
 
 const {
   expressionItems,
@@ -191,6 +204,7 @@ const blinkModeOptions = computed(() => [
       </template>
     </FieldRange>
   </Section>
+  <Live2DBodyTurn v-if="isMultiAngleModel" />
   <Section
     v-if="allowExtractColors"
     :title="t('settings.live2d.theme-color-from-model.title')"

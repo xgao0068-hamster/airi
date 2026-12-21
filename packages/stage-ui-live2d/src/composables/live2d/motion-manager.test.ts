@@ -11,6 +11,7 @@ import { createLive2DMotionSpring } from './motion-control-spring'
 import {
   disableLive2DSdkBreath,
   useMotionUpdatePluginAutoEyeBlink,
+  useMotionUpdatePluginBodyTurn,
   useMotionUpdatePluginBreathControl,
   useMotionUpdatePluginIdleDisable,
   useMotionUpdatePluginLightSquint,
@@ -141,6 +142,17 @@ describe('live2d motion manager plugins', () => {
    * @example
    * expect(idleEyeFocus.update).toHaveBeenCalled()
    */
+  it('writes the switch_id of the direction to the switch parameter on every frame', () => {
+    const context = createContext()
+    const plugin = useMotionUpdatePluginBodyTurn('ParamBodyTurn', 4)
+
+    plugin(context)
+    plugin(context)
+
+    expect(context.model.setParameterValueById).toHaveBeenCalledTimes(2)
+    expect(context.model.setParameterValueById).toHaveBeenLastCalledWith('ParamBodyTurn', 4)
+  })
+
   it('keeps idle eye focus alive when idle motion is disabled', () => {
     const idleEyeFocus = { update: vi.fn() }
     const context = createContext({

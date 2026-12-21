@@ -101,6 +101,40 @@ describe('display models store', () => {
     vi.unstubAllGlobals()
   })
 
+  describe('built-in presets', () => {
+    it('lists the Natsume multi-angle suite as a Live2D directory with its preview', async () => {
+      const store = useDisplayModelsStore()
+      await store.loadDisplayModelsFromIndexedDB()
+
+      const natsume = store.displayModels.find(model => model.id === 'preset-live2d-natsume')
+
+      expect(natsume).toMatchObject({
+        format: DisplayModelFormat.Live2dDirectory,
+        type: 'url',
+        name: 'Natsume (250L 6-Angle)',
+      })
+      expect(natsume?.type === 'url' ? natsume.url : '').toMatch(/\/assets\/live2d\/models\/natsume\/multi-angle-switch\.json$/)
+      expect(natsume?.previewImage).toMatch(/natsume\/preview\.png$/)
+    })
+
+    it('keeps the Hiyori presets with their ids and formats', async () => {
+      const store = useDisplayModelsStore()
+      await store.loadDisplayModelsFromIndexedDB()
+
+      expect(store.displayModels.find(model => model.id === 'preset-live2d-1')).toMatchObject({ name: 'Hiyori (Pro)', format: DisplayModelFormat.Live2dZip })
+      expect(store.displayModels.find(model => model.id === 'preset-live2d-2')).toMatchObject({ name: 'Hiyori (Free)', format: DisplayModelFormat.Live2dZip })
+    })
+
+    it('resolves the Natsume preset by id for a character card', async () => {
+      const store = useDisplayModelsStore()
+
+      await expect(store.getDisplayModel('preset-live2d-natsume')).resolves.toMatchObject({
+        id: 'preset-live2d-natsume',
+        format: DisplayModelFormat.Live2dDirectory,
+      })
+    })
+  })
+
   it('resolves newly imported display models from memory before IndexedDB', async () => {
     const store = useDisplayModelsStore()
     const model = {

@@ -98,6 +98,7 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
 
     switch (model.format) {
       case DisplayModelFormat.Live2dZip:
+      case DisplayModelFormat.Live2dDirectory:
         return 'live2d'
       case DisplayModelFormat.VRM:
         return 'vrm'

@@ -282,6 +282,17 @@ live2d:
   scale-and-position:
     title: 缩放与位置
     scale: 缩放
+  body-turn:
+    title: 身体朝向
+    description: 转动整个身体。舞台在六个朝向间淡入淡出切换。
+    angle: 身体转角
+    presets:
+      front: 正面 0°
+      left-34: 左 3/4
+      left-side: 左正侧
+      back: 背面 180°
+      right-side: 右正侧
+      right-34: 右 3/4
   switch-to-vrm:
     title: 想切换至3D虚拟形象？
     change-to-vrm: 切换至3D虚拟形象设定页面（VRM）
