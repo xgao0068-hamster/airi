@@ -15,7 +15,7 @@ describe('destroyDetachedExpressionManager', () => {
   // The saved manager was never destroyed, so its pending expression loads and resources stayed after the model.
   //
   // We fixed this by destroying the saved manager before the model, when the model no longer holds it.
-  it('PRO-1000 destroys the manager that the expression system took out of the model', () => {
+  it('pro-1000 destroys the manager that the expression system took out of the model', () => {
     const saved = createManager()
     const internalModel = { motionManager: { expressionManager: null } }
 

@@ -520,7 +520,7 @@ describe('channel-server store reconnect', () => {
   // The Natsume build listens on 6122, so a fresh renderer got `ERR_CONNECTION_REFUSED` on every retry.
   //
   // We fixed this by moving the default to 6122. The desktop renderer also sets the real port of its main process.
-  it('PRO-1000 connects to the port of the Natsume build when nothing sets the url', async () => {
+  it('pro-1000 connects to the port of the Natsume build when nothing sets the url', async () => {
     const store = useModsServerChannelStore()
 
     const initializePromise = store.initialize({ token: 'secret' })
@@ -532,7 +532,7 @@ describe('channel-server store reconnect', () => {
     await initializePromise
   })
 
-  it('PRO-1000 connects to the url that the desktop renderer set, and not to the default', async () => {
+  it('pro-1000 connects to the url that the desktop renderer set, and not to the default', async () => {
     const store = useModsServerChannelStore()
     store.websocketUrl = 'ws://127.0.0.1:16122/ws'
 

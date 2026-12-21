@@ -360,7 +360,7 @@ describe('runAngleTurn', () => {
   // The late failure of the left side put the selector back to the front and took the choice of the user away.
   //
   // We fixed this by running the same `isCurrentAngleTurn` check before the failure path touches the selector.
-  it('PRO-1000 ignores a late failure after the user chose another direction', async () => {
+  it('pro-1000 ignores a late failure after the user chose another direction', async () => {
     const { manifest, sceneSuite, errors, run } = createScene()
     const [front, , lside, , rside] = manifest.angles
     const slow = deferred()
@@ -376,7 +376,7 @@ describe('runAngleTurn', () => {
     expect(errors).toHaveLength(1)
   })
 
-  it('PRO-1000 ignores a late failure after the user came back to the shown direction and left again', async () => {
+  it('pro-1000 ignores a late failure after the user came back to the shown direction and left again', async () => {
     const { manifest, sceneSuite, errors, run } = createScene()
     const [front, l34, lside] = manifest.angles
     const slow = deferred()
@@ -393,7 +393,7 @@ describe('runAngleTurn', () => {
     expect(errors).toHaveLength(1)
   })
 
-  it('PRO-1000 ignores a late failure of a scene that was replaced', async () => {
+  it('pro-1000 ignores a late failure of a scene that was replaced', async () => {
     const { manifest, sceneSuite, scene, run } = createScene()
     const lside = manifest.angles[2]
     const slow = deferred()
