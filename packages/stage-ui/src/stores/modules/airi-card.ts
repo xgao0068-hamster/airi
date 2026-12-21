@@ -16,7 +16,8 @@ import localeMessages from '@proj-airi/i18n/locales'
 
 import { errorMessageFrom } from '@moeru/std'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
-import { inspectLive2DModelControls } from '@proj-airi/stage-ui-live2d/controls/manifest'
+import { isMultiAngleManifestSource } from '@proj-airi/stage-ui-live2d/composables/live2d/multi-angle'
+import { inspectLive2DManifestControls, inspectLive2DModelControls } from '@proj-airi/stage-ui-live2d/controls/manifest'
 import { isLive2DControlEnabled } from '@proj-airi/stage-ui-live2d/controls/policy'
 import { useLocalStorage } from '@vueuse/core'
 import { isEqual } from 'es-toolkit'
@@ -1578,18 +1579,25 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       if (!displayModel || generation !== live2DControlLoadGeneration)
         return
 
-      let archive: Blob
-      if (displayModel.type === 'file') {
-        archive = displayModel.file
+      let controls: Live2DModelControls
+      if (displayModel.type === 'url' && isMultiAngleManifestSource(displayModel.url)) {
+        // A multi-angle suite is a directory of files behind a manifest, not an archive.
+        controls = await inspectLive2DManifestControls(displayModel.url)
       }
       else {
-        const response = await fetch(displayModel.url)
-        if (!response.ok)
-          throw new Error(`Failed to load the Live2D archive (${response.status} ${response.statusText}).`)
-        archive = await response.blob()
-      }
+        let archive: Blob
+        if (displayModel.type === 'file') {
+          archive = displayModel.file
+        }
+        else {
+          const response = await fetch(displayModel.url)
+          if (!response.ok)
+            throw new Error(`Failed to load the Live2D archive (${response.status} ${response.statusText}).`)
+          archive = await response.blob()
+        }
 
-      const controls = await inspectLive2DModelControls(archive)
+        controls = await inspectLive2DModelControls(archive)
+      }
       if (generation === live2DControlLoadGeneration)
         activeLive2DModelControls.value = controls
     }

@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { inspectLive2DModelControls } from './manifest'
+import { inspectLive2DManifestControls, inspectLive2DModelControls } from './manifest'
 
 function blobFromBytes(data: Uint8Array): Blob {
   const buffer = new ArrayBuffer(data.byteLength)
@@ -175,5 +175,52 @@ describe('live2D model controls manifest', () => {
       expressions: [],
       motions: [{ fileName: 'motions/shared.motion3.json', group: 'TapBody', index: 0 }],
     })
+  })
+})
+
+describe('live2D manifest controls', () => {
+  const manifestUrl = 'https://example.com/suite/multi-angle-switch.json'
+  const files: Record<string, unknown> = {
+    [manifestUrl]: {
+      format: 'natsume-live2d-multi-angle-v1',
+      switch_parameter: 'ParamBodyTurn',
+      hysteresis_deg: 4,
+      crossfade_ms: 90,
+      angles: [
+        { key: 'front', switch_id: 0, yaw_deg: 0, yaw_range_deg: [-22.5, 22.5], model3: '00_front/front.model3.json' },
+      ],
+    },
+    'https://example.com/suite/00_front/front.model3.json': {
+      Version: 3,
+      FileReferences: {
+        Expressions: [
+          { Name: 'happy', File: 'expressions/happy.exp3.json' },
+          { Name: 'missing', File: 'expressions/missing.exp3.json' },
+        ],
+        Motions: { Idle: [{ File: 'motions/idle.motion3.json' }] },
+      },
+    },
+    'https://example.com/suite/00_front/expressions/happy.exp3.json': {
+      Type: 'Live2D Expression',
+      Parameters: [{ Id: 'ParamMouthForm', Value: 0.8, Blend: 'Add' }],
+    },
+  }
+  const fetchFile = vi.fn(async (input: RequestInfo | URL) => {
+    const body = files[String(input)]
+    return body === undefined
+      ? new Response('', { status: 404, statusText: 'Not Found' })
+      : new Response(JSON.stringify(body))
+  }) as unknown as typeof fetch
+
+  it('reads the controls of the first direction from the manifest URL', async () => {
+    const controls = await inspectLive2DManifestControls(manifestUrl, fetchFile)
+
+    expect(controls.expressions.map(expression => expression.name)).toEqual(['happy'])
+    expect(controls.expressions[0].parameters).toHaveLength(1)
+    expect(controls.motions).toEqual([{ fileName: 'motions/idle.motion3.json', group: 'Idle', index: 0 }])
+  })
+
+  it('rejects a manifest that cannot be loaded', async () => {
+    await expect(inspectLive2DManifestControls('https://example.com/none.json', fetchFile)).rejects.toThrow('404')
   })
 })
