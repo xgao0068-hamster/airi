@@ -99,6 +99,34 @@ describe('settings stage model store', () => {
     expect(resetLegacyModelIdentity).toHaveBeenCalledWith()
   })
 
+  // ROOT CAUSE:
+  //
+  // The renderer mapping listed only `Live2dZip`. A Live2D directory preset fell to the default branch,
+  // so the Stage got the `disabled` renderer and showed no model for a multi-angle suite.
+  //
+  // We fixed this by routing `Live2dDirectory` to the Live2D renderer.
+  it('routes a Live2D directory to the Live2D renderer', async () => {
+    const directoryModel: DisplayModelURL = {
+      id: 'directory-model',
+      format: DisplayModelFormat.Live2dDirectory,
+      type: 'url',
+      url: 'https://example.com/models/multi-angle-switch.json',
+      name: 'Directory model',
+      importedAt: 1,
+    }
+    const displayModelsStore = useDisplayModelsStore()
+    vi.spyOn(displayModelsStore, 'ensureDisplayModelAvailable').mockResolvedValue(directoryModel)
+
+    vi.stubGlobal('window', {})
+    const store = useSettingsStageModel()
+    store.stageModelSelected = directoryModel.id
+
+    await store.initializeStageModel()
+
+    expect(store.stageModelSelectedUrl).toBe(directoryModel.url)
+    expect(store.stageModelRenderer).toBe('live2d')
+  })
+
   it('resets the legacy model identity before publishing the startup model', async () => {
     const vrmModel: DisplayModelURL = {
       id: 'vrm-model',

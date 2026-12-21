@@ -9,7 +9,7 @@ import type {
 } from '@proj-airi/stage-shared/screen-ambient-light'
 import type { Cubism4ModelSettings, Cubism4MotionManager } from 'pixi-live2d-display/cubism4'
 
-import type { Live2DFocusTarget, Live2DTouch, PixiLive2DInternalModel } from '../../../composables/live2d'
+import type { Live2DFocusTarget, Live2DTouch, MultiAngle, MultiAngleManifest, MultiAngleSelector, PixiLive2DInternalModel } from '../../../composables/live2d'
 import type { Live2DExpressionControl } from '../../../controls/manifest'
 
 import { Point } from '@pixi/math'
@@ -33,16 +33,23 @@ import {
   createLive2DHeadTracker,
   createLive2DMotionSpring,
   createLive2DTouchReaction,
+  createMultiAngleSelector,
+  crossfadeAlpha,
   disableLive2DSdkBreath,
   findLive2DTouchMotionGroup,
+  isMultiAngleManifestSource,
   isPointInLive2DMesh,
   live2DCanvasRectToParent,
   live2DFocusTargetFromModelPoint,
+  multiAngleManifestFormat,
+  parseMultiAngleManifest,
   readSelectedIdleMotion,
   resolveLive2DFocusTargetMode,
   resolveLive2DTouchRegion,
+  resolveMultiAngleModelUrl,
   useLive2DMotionManagerUpdate,
   useMotionUpdatePluginAutoEyeBlink,
+  useMotionUpdatePluginBodyTurn,
   useMotionUpdatePluginBreathControl,
   useMotionUpdatePluginExpression,
   useMotionUpdatePluginIdleDisable,
@@ -58,7 +65,7 @@ import { IdleMotionPose } from '../../../composables/live2d/idle-motion-pose'
 import { Emotion, EmotionNeutralMotionName } from '../../../constants/emotions'
 import { useLive2D } from '../../../contexts/live2d'
 import { ScreenAmbientLightFilter } from '../../../filters/screen-ambient-light'
-import { getLive2DMotionControlModelOffset, useL2dViewControl, useLive2DMotionControl, useLive2dParams } from '../../../stores'
+import { getLive2DMotionControlModelOffset, useL2dBodyTurn, useL2dViewControl, useLive2DMotionControl, useLive2dParams } from '../../../stores'
 
 const props = withDefaults(defineProps<{
   modelSrc?: string
@@ -153,6 +160,49 @@ const focusAt = toRef(() => props.focusAt)
 const model = shallowRef<Live2DModel<PixiLive2DInternalModel>>()
 const initialModelWidth = ref<number>(0)
 const initialModelHeight = ref<number>(0)
+
+type RenderedModel = Live2DModel<PixiLive2DInternalModel>
+
+/** A loaded model with the SDK managers that the expression system took out of it. */
+interface LoadedModel {
+  live2DModel: RenderedModel
+  savedEyeBlink: unknown
+  savedExpressionManager: unknown
+}
+
+/**
+ * State of a multi-angle suite: one model for each body direction, all in the same Pixi container.
+ *
+ * Owned by `performModelLoad`, which creates it for a manifest source. `destroyRenderedModel` releases it.
+ * It is `undefined` for a single model, and every multi-angle branch is skipped then.
+ */
+interface MultiAngleSuite {
+  manifestUrl: string
+  manifest: MultiAngleManifest
+  selector: MultiAngleSelector
+  /** Loaded directions by `switchId`. The active direction is `model.value`. */
+  loaded: Map<number, LoadedModel>
+  /** Directions that are loading, so that no direction loads twice. */
+  loading: Map<number, Promise<LoadedModel | undefined>>
+}
+
+/** The angle fade in progress. The models in `underlays` stay opaque below `incoming` until it is solid. */
+interface Crossfade {
+  incoming: RenderedModel
+  underlays: RenderedModel[]
+  fromAlpha: number
+  elapsedMs: number
+  durationMs: number
+}
+
+const { bodyYawDeg } = useL2dBodyTurn()
+let multiAngleSuite: MultiAngleSuite | undefined
+/** The direction that `model.value` shows. It differs from the selector while a direction loads. */
+let shownAngle: MultiAngle | undefined
+let activeLoadedModel: LoadedModel | undefined
+let crossfade: Crossfade | undefined
+// Counts the loads and teardowns of the scene. A background load that finishes after the counter moved belongs to a scene that is gone.
+let sceneGeneration = 0
 const mouthOpenSize = computed(() => Math.max(0, Math.min(100, props.mouthOpenSize)))
 const nowSpeaking = toRef(() => props.nowSpeaking)
 const lastUpdateTime = ref(0)
@@ -201,16 +251,32 @@ watch([offset, scale, modelNormalizeParams], () => {
   setScaleAndPosition()
 })
 
+/** Every model that the scene keeps loaded. All of them share one scale, anchor, and position, so a switch does not move the character. */
+function loadedRenderedModels(): RenderedModel[] {
+  const models = multiAngleSuite
+    ? [...multiAngleSuite.loaded.values()].map(loaded => loaded.live2DModel)
+    : []
+  if (model.value && !models.includes(model.value))
+    models.push(model.value)
+  return models
+}
+
 function setScaleAndPosition(animated = false) {
   if (!model.value)
     return
 
   const normalized = modelNormalizeParams.value
 
+  function place(scaleValue: number, x: number, y: number) {
+    for (const loadedModel of loadedRenderedModels()) {
+      loadedModel.scale.set(scaleValue, scaleValue)
+      loadedModel.x = x
+      loadedModel.y = y
+    }
+  }
+
   if (!animated) {
-    model.value.scale.set(normalized.scale * scale.value, normalized.scale * scale.value)
-    model.value.x = normalized.x + offset.value.x
-    model.value.y = normalized.y + offset.value.y
+    place(normalized.scale * scale.value, normalized.x + offset.value.x, normalized.y + offset.value.y)
     return
   }
 
@@ -231,27 +297,31 @@ function setScaleAndPosition(animated = false) {
     onUpdate: () => {
       if (!model.value)
         return
-      model.value.scale.set(current.scale, current.scale)
-      model.value.x = current.x
-      model.value.y = current.y
+      place(current.scale, current.x, current.y)
     },
   })
 }
 
+/** Removes every loaded model from the stage and frees its textures and GPU memory. */
 function destroyRenderedModel() {
-  const renderedModel = model.value
-  if (!renderedModel)
-    return
+  // A load that is in flight must not add a model to a scene that is gone.
+  sceneGeneration += 1
+  stopCrossfade()
 
-  try {
-    pixiApp.value?.stage?.removeChild(renderedModel)
-    destroyModel(renderedModel)
-  }
-  catch (error) {
-    console.warn('Failed to destroy the rendered Live2D model:', error)
-  }
-  finally {
-    model.value = undefined
+  const renderedModels = loadedRenderedModels()
+  multiAngleSuite = undefined
+  shownAngle = undefined
+  activeLoadedModel = undefined
+  model.value = undefined
+
+  for (const renderedModel of renderedModels) {
+    try {
+      pixiApp.value?.stage?.removeChild(renderedModel)
+      destroyModel(renderedModel)
+    }
+    catch (error) {
+      console.warn('Failed to destroy the rendered Live2D model:', error)
+    }
   }
 }
 
@@ -332,6 +402,8 @@ async function performModelLoad() {
   const modelSource = modelSrcRef.value
   const modelId = props.modelId
   live2d.beginModelLoad()
+  // A direction that still loads for the previous source must not join this scene.
+  sceneGeneration += 1
 
   if (!pixiApp.value || !pixiApp.value.stage) {
     try {
@@ -355,6 +427,7 @@ async function performModelLoad() {
     // A touch on the previous model must not play on the next one.
     touchReaction.reset()
   }
+  const generation = sceneGeneration
   if (!modelSource) {
     console.warn('No Live2D model source provided.')
     modelLoading.value = false
@@ -369,8 +442,17 @@ async function performModelLoad() {
       return
     }
 
-    const live2DModel = new Live2DModel<PixiLive2DInternalModel>()
-    await Live2DFactory.setupLive2DModel(live2DModel, { url: modelSource, id: modelId }, { autoInteract: false })
+    // A multi-angle manifest lists one model for each body direction. A single model has none.
+    const suite = await openMultiAngleSuite(modelSource)
+    if (isUnmounted || modelSource !== modelSrcRef.value)
+      return
+
+    // The direction of the stored yaw shows first. It is the front for a new model, because the yaw starts at 0.
+    const firstAngle = suite?.selector.update(bodyYawDeg.value)
+    const live2DModel = await createLive2DModel(
+      suite && firstAngle ? resolveMultiAngleModelUrl(suite.manifestUrl, firstAngle) : modelSource,
+      suite ? undefined : modelId,
+    )
     // The unmount hook ran while the model was loading, so it had no model to destroy.
     // A newer source also replaces this load.
     if (isUnmounted || modelSource !== modelSrcRef.value) {
@@ -389,191 +471,25 @@ async function performModelLoad() {
 
     // --- Scene
 
+    const loadedModel = prepareLoadedModel(live2DModel, suite && firstAngle ? { suite, angle: firstAngle } : undefined)
+    if (suite && firstAngle) {
+      suite.loaded.set(firstAngle.switchId, loadedModel)
+      multiAngleSuite = suite
+    }
     model.value = live2DModel
     // REVIEW: pixiApp and stage are guaranteed to be valid here due to the until(...) above.
-    pixiApp.value!.stage.addChild(model.value)
-    initialModelWidth.value = model.value.width
-    initialModelHeight.value = model.value.height
-    model.value.anchor.set(0.5, 0.5)
+    pixiApp.value!.stage.addChild(live2DModel)
+    // The first model sets the size that the scene fits. The other directions of a suite share its canvas.
+    initialModelWidth.value = live2DModel.width
+    initialModelHeight.value = live2DModel.height
+    live2DModel.anchor.set(0.5, 0.5)
     setScaleAndPosition()
 
-    // --- Motion
-
-    const internalModel = model.value.internalModel
-    const coreModel = internalModel.coreModel
-    const motionManager = internalModel.motionManager
-    disableLive2DSdkBreath(internalModel)
-    coreModel.setParameterValueById('ParamMouthOpenY', mouthOpenSize.value)
-
-    availableMotions.value = Object
-      .entries(motionManager.definitions)
-      .flatMap(([motionName, definition]) => (definition?.map((motion: any, index: number) => ({
-        motionName,
-        motionIndex: index,
-        fileName: motion.File,
-      })) || []))
-      .filter(Boolean)
-    live2d.motions.register(availableMotions.value.map(motion => ({
-      fileName: motion.fileName,
-      group: motion.motionName,
-      index: motion.motionIndex,
-    })))
-    live2d.motions.setExecutor({
-      play: motion => setMotion(motion.group, motion.index),
-    })
-
-    function playSelectedIdle() {
-      const selected = readSelectedIdleMotion()
-      if (model.value === live2DModel && live2dIdleAnimationEnabled.value && selected)
-        currentMotion.value = selected
-    }
-
-    if (readSelectedIdleMotion() && live2dIdleAnimationEnabled.value)
-      setTimeout(playSelectedIdle, 300)
-
-    // Remove eye ball movements from idle motion group to prevent conflicts
-    // This is too hacky
-    // FIXME: it cannot blink if loading a model only have idle motion
-    if (motionManager.groups.idle) {
-      motionManager.motionGroups[motionManager.groups.idle]?.forEach((motion) => {
-        motion._motionData.curves.forEach((curve: any) => {
-        // TODO: After emotion mapper, stage editor, eye related parameters should be take cared to be dynamical instead of hardcoding
-          if (curve.id === 'ParamEyeBallX' || curve.id === 'ParamEyeBallY') {
-            curve.id = `_${curve.id}`
-          }
-        })
-      })
-    }
-
-    // This is hacky too
-    const motionManagerUpdate = useLive2DMotionManagerUpdate({
-      internalModel,
-      motionManager,
-      modelParameters,
-      live2dEyeTrackingEnabled,
-      live2dEyeFocusSourceActive,
-      live2dIdleAnimationEnabled,
-      live2dForceIdleEyeAnimation,
-      live2dAutoBlinkEnabled,
-      live2dForceAutoBlinkEnabled,
-      lastUpdateTime,
-    })
-
-    const beatSyncPlugins = useMotionUpdatePluginsBeatSync(beatSync, beatSyncIsLayered)
-    motionManagerUpdate.register(beatSyncPlugins.pre, 'pre')
-    motionManagerUpdate.register(useMotionUpdatePluginIdleDisable(), 'pre')
-    motionManagerUpdate.register(useMotionUpdatePluginIdleFocus(), 'post')
-    // Both run in 'final' stage (ignores handled state).
-    // Expression first: sets desired parameter values (e.g. closed eyes = 0).
-    // Blink second: reads post-expression eye values, Multiply-modulates on top.
-    // This ensures blink respects expression state (0 × blinkFactor = 0).
-    motionManagerUpdate.register(useMotionUpdatePluginExpression(live2d.expressions), 'final')
-    motionManagerUpdate.register(useMotionUpdatePluginAutoEyeBlink(live2dExpressionEnabled), 'final')
-    // After the blink plugin, so that it only narrows the value a blink returns
-    // to. The signal is the light behind the character, not the screen level:
-    // that is a mean over the whole capture, and a bright window opening in a
-    // far corner would otherwise reach the eyes.
-    motionManagerUpdate.register(
-      useMotionUpdatePluginLightSquint(
-        () => ambientLightPerceptualLevel(screenAmbientLightEnvironment.value.behindLuminance),
-        () => (screenAmbientLightActive.value ? screenAmbientLightSquint.value : 0),
-      ),
-      'final',
-    )
-    motionManagerUpdate.register(useMotionUpdatePluginManualControl(manualMotionControl, manualMotionSpring, {
-      controller: manualFocusBias,
-      target: focusBiasTarget,
-    }), 'final')
-    motionManagerUpdate.register(beatSyncPlugins.layer, 'final')
-    motionManagerUpdate.register(useMotionUpdatePluginLipSync(mouthOpenSize, nowSpeaking), 'final')
-    motionManagerUpdate.register(useMotionUpdatePluginBreathControl(manualBreathControl), 'final')
-    motionManagerUpdate.register(useMotionUpdatePluginTouchReaction(touchReaction.sample), 'final')
-
-    const idlePose = new IdleMotionPose(coreModel.getModel())
-    const cubismMotionManager = motionManager as Cubism4MotionManager
-    let idleMotion: ReturnType<Cubism4MotionManager['createMotion']> | undefined
-    const hookedUpdate = motionManager.update as (model: PixiLive2DInternalModel['coreModel'], now: number) => boolean
-    motionManager.update = function (model: PixiLive2DInternalModel['coreModel'], now: number) {
-      if (idleMotion && !live2dIdleAnimationEnabled.value) {
-        idlePose.select([], CubismConfig.setOpacityFromMotion)
-        idleMotion = undefined
-      }
-      idlePose.observeInput()
-      const updated = motionManagerUpdate.hookUpdate(model, now, hookedUpdate)
-      idlePose.observeOutput()
-      return updated
-    }
-
-    motionManager.on('motionStart', (group: string, index: number) => {
-      localCurrentMotion.value = { group, index }
-      const selected = readSelectedIdleMotion()
-      const isIdle = group === motionManager.groups.idle || (group === selected?.group && index === selected.index)
-      if (!live2dIdleAnimationEnabled.value || !isIdle)
-        return
-
-      const motion = cubismMotionManager.motionGroups[group]?.[index]
-      if (motion && motion !== idleMotion) {
-        idlePose.select(motion._motionData.curves, CubismConfig.setOpacityFromMotion)
-        idleMotion = motion
-      }
-    })
-
-    motionManager.on('motionFinish', () => {
-      requestAnimationFrame(() => {
-        // The SDK can start a default idle before this callback runs.
-        const { currentPriority, reservePriority } = motionManager.state
-        if (currentPriority <= MotionPriority.IDLE && reservePriority <= MotionPriority.IDLE)
-          playSelectedIdle()
-      })
-    })
-
-    // Apply all stored parameters to the model
-    coreModel.setParameterValueById('ParamAngleX', modelParameters.value.angleX)
-    coreModel.setParameterValueById('ParamAngleY', modelParameters.value.angleY)
-    coreModel.setParameterValueById('ParamAngleZ', modelParameters.value.angleZ)
-    coreModel.setParameterValueById('ParamEyeLOpen', modelParameters.value.leftEyeOpen)
-    coreModel.setParameterValueById('ParamEyeROpen', modelParameters.value.rightEyeOpen)
-    coreModel.setParameterValueById('ParamEyeSmile', modelParameters.value.leftEyeSmile)
-    coreModel.setParameterValueById('ParamBrowLX', modelParameters.value.leftEyebrowLR)
-    coreModel.setParameterValueById('ParamBrowRX', modelParameters.value.rightEyebrowLR)
-    coreModel.setParameterValueById('ParamBrowLY', modelParameters.value.leftEyebrowY)
-    coreModel.setParameterValueById('ParamBrowRY', modelParameters.value.rightEyebrowY)
-    coreModel.setParameterValueById('ParamBrowLAngle', modelParameters.value.leftEyebrowAngle)
-    coreModel.setParameterValueById('ParamBrowRAngle', modelParameters.value.rightEyebrowAngle)
-    coreModel.setParameterValueById('ParamBrowLForm', modelParameters.value.leftEyebrowForm)
-    coreModel.setParameterValueById('ParamBrowRForm', modelParameters.value.rightEyebrowForm)
-    coreModel.setParameterValueById('ParamMouthOpenY', modelParameters.value.mouthOpen)
-    coreModel.setParameterValueById('ParamMouthForm', modelParameters.value.mouthForm)
-    coreModel.setParameterValueById('ParamCheek', modelParameters.value.cheek)
-    coreModel.setParameterValueById('ParamBodyAngleX', modelParameters.value.bodyAngleX)
-    coreModel.setParameterValueById('ParamBodyAngleY', modelParameters.value.bodyAngleY)
-    coreModel.setParameterValueById('ParamBodyAngleZ', modelParameters.value.bodyAngleZ)
-    coreModel.setParameterValueById('ParamBreath', modelParameters.value.breath)
-
-    // Save SDK manager references so they can be restored if expression is
-    // toggled off at runtime.
-    savedEyeBlink.value = internalModel.eyeBlink
-    savedExpressionManager.value = motionManager.expressionManager
-
-    // --- Expression context initialisation (conditional)
-    if (live2dExpressionEnabled.value) {
-      // Disable built-in Cubism expression manager — the Root expression context
-      // replaces it. The SDK's manager runs after motionManager.update() and
-      // would overwrite our final-plugin values every frame.
-      if (motionManager.expressionManager) {
-        ;(motionManager as any).expressionManager = null
-      }
-      // Disable SDK eyeBlink — it runs on frames where motionUpdated=false and
-      // would conflict with expression eye parameter overrides. Our auto-blink
-      // plugin (Force Auto Blink setting) provides the replacement for models
-      // without idle-motion blink curves.
-      if (internalModel.eyeBlink) {
-        ;(internalModel as any).eyeBlink = null
-      }
-    }
-
-    live2d.setModel(internalModel)
+    activateLoadedModel(loadedModel, suite && firstAngle ? { suite, angle: firstAngle } : undefined)
     emits('modelLoaded')
+
+    if (suite)
+      void preloadOtherAngles(suite, generation)
   }
   catch (error) {
     if (isUnmounted || modelSource !== modelSrcRef.value)
@@ -586,6 +502,442 @@ async function performModelLoad() {
     modelLoading.value = false
     componentState.value = 'mounted'
     configureExpressions(model.value?.internalModel)
+  }
+}
+
+async function createLive2DModel(url: string, id?: string, options: { autoUpdate?: boolean } = {}) {
+  const live2DModel = new Live2DModel<PixiLive2DInternalModel>()
+  await Live2DFactory.setupLive2DModel(live2DModel, { url, id }, { autoInteract: false, ...options })
+  return live2DModel
+}
+
+/**
+ * Reads a manifest source and gives the suite that it describes.
+ *
+ * Returns `undefined` for every source that is not a multi-angle manifest, so a zip, a blob URL,
+ * and a single `.model3.json` load as before. A manifest that fails the check rejects.
+ */
+async function openMultiAngleSuite(source: string): Promise<MultiAngleSuite | undefined> {
+  if (!isMultiAngleManifestSource(source))
+    return undefined
+
+  const manifestUrl = new URL(source, document.baseURI).href
+  const response = await fetch(manifestUrl)
+  if (!response.ok)
+    throw new Error(`Failed to fetch Live2D manifest: ${source} (${response.status})`)
+
+  const json: unknown = await response.json()
+  // Another `.json` source is a model settings file, and the factory reads it.
+  if (typeof json !== 'object' || json === null || !('format' in json) || json.format !== multiAngleManifestFormat)
+    return undefined
+
+  const manifest = parseMultiAngleManifest(json)
+  return {
+    manifestUrl,
+    manifest,
+    selector: createMultiAngleSelector(manifest),
+    loaded: new Map(),
+    loading: new Map(),
+  }
+}
+
+function playSelectedIdle(live2DModel: RenderedModel) {
+  const selected = readSelectedIdleMotion()
+  if (model.value === live2DModel && live2dIdleAnimationEnabled.value && selected)
+    currentMotion.value = selected
+}
+
+/**
+ * Hooks a loaded model into the motion pipeline of the scene.
+ *
+ * Runs once for each model. The hooks replace the update method of the model, so a second run on the same
+ * model would apply every plugin twice. Everything that the scene owns once, such as the motion list or the
+ * Live2D context, belongs to {@link activateLoadedModel}.
+ */
+function prepareLoadedModel(
+  live2DModel: RenderedModel,
+  suiteAngle?: { suite: MultiAngleSuite, angle: MultiAngle },
+): LoadedModel {
+  const internalModel = live2DModel.internalModel
+  const coreModel = internalModel.coreModel
+  const motionManager = internalModel.motionManager
+  disableLive2DSdkBreath(internalModel)
+  coreModel.setParameterValueById('ParamMouthOpenY', mouthOpenSize.value)
+
+  // Remove eye ball movements from idle motion group to prevent conflicts
+  // This is too hacky
+  // FIXME: it cannot blink if loading a model only have idle motion
+  if (motionManager.groups.idle) {
+    motionManager.motionGroups[motionManager.groups.idle]?.forEach((motion) => {
+      motion._motionData.curves.forEach((curve: any) => {
+      // TODO: After emotion mapper, stage editor, eye related parameters should be take cared to be dynamical instead of hardcoding
+        if (curve.id === 'ParamEyeBallX' || curve.id === 'ParamEyeBallY') {
+          curve.id = `_${curve.id}`
+        }
+      })
+    })
+  }
+
+  // This is hacky too
+  const motionManagerUpdate = useLive2DMotionManagerUpdate({
+    internalModel,
+    motionManager,
+    modelParameters,
+    live2dEyeTrackingEnabled,
+    live2dEyeFocusSourceActive,
+    live2dIdleAnimationEnabled,
+    live2dForceIdleEyeAnimation,
+    live2dAutoBlinkEnabled,
+    live2dForceAutoBlinkEnabled,
+    lastUpdateTime,
+  })
+
+  const beatSyncPlugins = useMotionUpdatePluginsBeatSync(beatSync, beatSyncIsLayered)
+  motionManagerUpdate.register(beatSyncPlugins.pre, 'pre')
+  motionManagerUpdate.register(useMotionUpdatePluginIdleDisable(), 'pre')
+  motionManagerUpdate.register(useMotionUpdatePluginIdleFocus(), 'post')
+  // Both run in 'final' stage (ignores handled state).
+  // Expression first: sets desired parameter values (e.g. closed eyes = 0).
+  // Blink second: reads post-expression eye values, Multiply-modulates on top.
+  // This ensures blink respects expression state (0 × blinkFactor = 0).
+  motionManagerUpdate.register(useMotionUpdatePluginExpression(live2d.expressions), 'final')
+  motionManagerUpdate.register(useMotionUpdatePluginAutoEyeBlink(live2dExpressionEnabled), 'final')
+  // After the blink plugin, so that it only narrows the value a blink returns
+  // to. The signal is the light behind the character, not the screen level:
+  // that is a mean over the whole capture, and a bright window opening in a
+  // far corner would otherwise reach the eyes.
+  motionManagerUpdate.register(
+    useMotionUpdatePluginLightSquint(
+      () => ambientLightPerceptualLevel(screenAmbientLightEnvironment.value.behindLuminance),
+      () => (screenAmbientLightActive.value ? screenAmbientLightSquint.value : 0),
+    ),
+    'final',
+  )
+  motionManagerUpdate.register(useMotionUpdatePluginManualControl(manualMotionControl, manualMotionSpring, {
+    controller: manualFocusBias,
+    target: focusBiasTarget,
+  }), 'final')
+  motionManagerUpdate.register(beatSyncPlugins.layer, 'final')
+  motionManagerUpdate.register(useMotionUpdatePluginLipSync(mouthOpenSize, nowSpeaking), 'final')
+  motionManagerUpdate.register(useMotionUpdatePluginBreathControl(manualBreathControl), 'final')
+  motionManagerUpdate.register(useMotionUpdatePluginTouchReaction(touchReaction.sample), 'final')
+  if (suiteAngle)
+    motionManagerUpdate.register(useMotionUpdatePluginBodyTurn(suiteAngle.suite.manifest.switchParameter, suiteAngle.angle.switchId), 'final')
+
+  const idlePose = new IdleMotionPose(coreModel.getModel())
+  const cubismMotionManager = motionManager as Cubism4MotionManager
+  let idleMotion: ReturnType<Cubism4MotionManager['createMotion']> | undefined
+  const hookedUpdate = motionManager.update as (model: PixiLive2DInternalModel['coreModel'], now: number) => boolean
+  motionManager.update = function (model: PixiLive2DInternalModel['coreModel'], now: number) {
+    if (idleMotion && !live2dIdleAnimationEnabled.value) {
+      idlePose.select([], CubismConfig.setOpacityFromMotion)
+      idleMotion = undefined
+    }
+    idlePose.observeInput()
+    const updated = motionManagerUpdate.hookUpdate(model, now, hookedUpdate)
+    idlePose.observeOutput()
+    return updated
+  }
+
+  motionManager.on('motionStart', (group: string, index: number) => {
+    localCurrentMotion.value = { group, index }
+    const selected = readSelectedIdleMotion()
+    const isIdle = group === motionManager.groups.idle || (group === selected?.group && index === selected.index)
+    if (!live2dIdleAnimationEnabled.value || !isIdle)
+      return
+
+    const motion = cubismMotionManager.motionGroups[group]?.[index]
+    if (motion && motion !== idleMotion) {
+      idlePose.select(motion._motionData.curves, CubismConfig.setOpacityFromMotion)
+      idleMotion = motion
+    }
+  })
+
+  motionManager.on('motionFinish', () => {
+    requestAnimationFrame(() => {
+      // The SDK can start a default idle before this callback runs.
+      const { currentPriority, reservePriority } = motionManager.state
+      if (currentPriority <= MotionPriority.IDLE && reservePriority <= MotionPriority.IDLE)
+        playSelectedIdle(live2DModel)
+    })
+  })
+
+  return {
+    live2DModel,
+    // Save SDK manager references so they can be restored if expression is
+    // toggled off at runtime.
+    savedEyeBlink: internalModel.eyeBlink,
+    savedExpressionManager: motionManager.expressionManager,
+  }
+}
+
+/**
+ * Makes a prepared model the one that the controls, the motion list, and the expression context follow.
+ *
+ * Runs on the first load and on each switch of direction. The model must be `model.value` already.
+ */
+function activateLoadedModel(
+  loadedModel: LoadedModel,
+  suiteAngle?: { suite: MultiAngleSuite, angle: MultiAngle },
+) {
+  const { live2DModel } = loadedModel
+  const internalModel = live2DModel.internalModel
+  const coreModel = internalModel.coreModel
+  const motionManager = internalModel.motionManager
+
+  availableMotions.value = Object
+    .entries(motionManager.definitions)
+    .flatMap(([motionName, definition]) => (definition?.map((motion: any, index: number) => ({
+      motionName,
+      motionIndex: index,
+      fileName: motion.File,
+    })) || []))
+    .filter(Boolean)
+  live2d.motions.register(availableMotions.value.map(motion => ({
+    fileName: motion.fileName,
+    group: motion.motionName,
+    index: motion.motionIndex,
+  })))
+  live2d.motions.setExecutor({
+    play: motion => setMotion(motion.group, motion.index),
+  })
+
+  if (readSelectedIdleMotion() && live2dIdleAnimationEnabled.value)
+    setTimeout(() => playSelectedIdle(live2DModel), 300)
+
+  // Apply all stored parameters to the model. A direction that was hidden missed the changes of the sliders.
+  coreModel.setParameterValueById('ParamAngleX', modelParameters.value.angleX)
+  coreModel.setParameterValueById('ParamAngleY', modelParameters.value.angleY)
+  coreModel.setParameterValueById('ParamAngleZ', modelParameters.value.angleZ)
+  coreModel.setParameterValueById('ParamEyeLOpen', modelParameters.value.leftEyeOpen)
+  coreModel.setParameterValueById('ParamEyeROpen', modelParameters.value.rightEyeOpen)
+  coreModel.setParameterValueById('ParamEyeSmile', modelParameters.value.leftEyeSmile)
+  coreModel.setParameterValueById('ParamBrowLX', modelParameters.value.leftEyebrowLR)
+  coreModel.setParameterValueById('ParamBrowRX', modelParameters.value.rightEyebrowLR)
+  coreModel.setParameterValueById('ParamBrowLY', modelParameters.value.leftEyebrowY)
+  coreModel.setParameterValueById('ParamBrowRY', modelParameters.value.rightEyebrowY)
+  coreModel.setParameterValueById('ParamBrowLAngle', modelParameters.value.leftEyebrowAngle)
+  coreModel.setParameterValueById('ParamBrowRAngle', modelParameters.value.rightEyebrowAngle)
+  coreModel.setParameterValueById('ParamBrowLForm', modelParameters.value.leftEyebrowForm)
+  coreModel.setParameterValueById('ParamBrowRForm', modelParameters.value.rightEyebrowForm)
+  coreModel.setParameterValueById('ParamMouthOpenY', modelParameters.value.mouthOpen)
+  coreModel.setParameterValueById('ParamMouthForm', modelParameters.value.mouthForm)
+  coreModel.setParameterValueById('ParamCheek', modelParameters.value.cheek)
+  coreModel.setParameterValueById('ParamBodyAngleX', modelParameters.value.bodyAngleX)
+  coreModel.setParameterValueById('ParamBodyAngleY', modelParameters.value.bodyAngleY)
+  coreModel.setParameterValueById('ParamBodyAngleZ', modelParameters.value.bodyAngleZ)
+  coreModel.setParameterValueById('ParamBreath', modelParameters.value.breath)
+  if (suiteAngle)
+    coreModel.setParameterValueById(suiteAngle.suite.manifest.switchParameter, suiteAngle.angle.switchId)
+  shownAngle = suiteAngle?.angle
+  activeLoadedModel = loadedModel
+
+  savedEyeBlink.value = loadedModel.savedEyeBlink
+  savedExpressionManager.value = loadedModel.savedExpressionManager
+
+  // --- Expression context initialisation (conditional)
+  applyExpressionSystem(loadedModel)
+
+  live2d.setModel(internalModel)
+}
+
+/**
+ * Hands the expressions and the blink of a model to the expression system, or back to the SDK.
+ *
+ * With the system on, the Root expression context replaces the Cubism expression manager. The SDK manager
+ * runs after motionManager.update() and would overwrite our final-plugin values every frame.
+ * The SDK eyeBlink runs on frames where motionUpdated=false and would conflict with expression eye
+ * parameter overrides. Our auto-blink plugin (Force Auto Blink setting) provides the replacement for
+ * models without idle-motion blink curves.
+ */
+function applyExpressionSystem(loadedModel: LoadedModel) {
+  const internalModel = loadedModel.live2DModel.internalModel
+  const motionManager = internalModel.motionManager
+  if (live2dExpressionEnabled.value) {
+    ;(motionManager as any).expressionManager = null
+    ;(internalModel as any).eyeBlink = null
+  }
+  else {
+    motionManager.expressionManager = loadedModel.savedExpressionManager as typeof motionManager.expressionManager
+    internalModel.eyeBlink = loadedModel.savedEyeBlink as typeof internalModel.eyeBlink
+  }
+}
+
+/**
+ * Loads one direction of a suite into the scene, hidden, and shares the placement and filters of the scene with it.
+ *
+ * A direction loads once. A second call, for example a switch that arrives during the background load,
+ * waits for the same load. Resolves with `undefined` when the scene was replaced or unmounted meanwhile.
+ */
+function loadAngle(suite: MultiAngleSuite, angle: MultiAngle, generation: number): Promise<LoadedModel | undefined> {
+  const loadedAlready = suite.loaded.get(angle.switchId)
+  if (loadedAlready)
+    return Promise.resolve(loadedAlready)
+
+  const pending = suite.loading.get(angle.switchId)
+  if (pending)
+    return pending
+
+  const load = (async () => {
+    try {
+      // Hidden directions do not update. The scene turns the update on when it shows the direction.
+      const live2DModel = await createLive2DModel(resolveMultiAngleModelUrl(suite.manifestUrl, angle), undefined, { autoUpdate: false })
+      if (isUnmounted || generation !== sceneGeneration || !pixiApp.value?.stage) {
+        destroyModel(live2DModel)
+        return undefined
+      }
+
+      const first = model.value?.internalModel
+      if (first && (live2DModel.internalModel.originalWidth !== first.originalWidth || live2DModel.internalModel.originalHeight !== first.originalHeight))
+        console.warn(`[Live2D] Direction ${angle.key} has another canvas size than the first direction. It can jump when the scene switches to it.`)
+
+      const loadedModel = prepareLoadedModel(live2DModel, { suite, angle })
+      live2DModel.anchor.set(0.5, 0.5)
+      live2DModel.visible = false
+      suite.loaded.set(angle.switchId, loadedModel)
+      pixiApp.value.stage.addChild(live2DModel)
+      setScaleAndPosition()
+      updateFilterStack()
+      return loadedModel
+    }
+    finally {
+      suite.loading.delete(angle.switchId)
+    }
+  })()
+  suite.loading.set(angle.switchId, load)
+  return load
+}
+
+/** Loads the other directions one after another, so that a switch finds them ready. A failed direction loads again on its first switch. */
+async function preloadOtherAngles(suite: MultiAngleSuite, generation: number) {
+  for (const angle of suite.manifest.angles) {
+    if (isUnmounted || generation !== sceneGeneration)
+      return
+
+    try {
+      await loadAngle(suite, angle, generation)
+    }
+    catch (error) {
+      console.warn(`[Live2D] Failed to preload direction ${angle.key}:`, error)
+    }
+  }
+}
+
+/** Shows the direction that the selector picked. Loads it first when the background load did not reach it yet. */
+async function turnToAngle(angle: MultiAngle) {
+  const suite = multiAngleSuite
+  if (!suite)
+    return
+
+  const generation = sceneGeneration
+  const loadedModel = await loadAngle(suite, angle, generation)
+  // The yaw moved on while the direction loaded, and the selector now owns another one. The scene may also be gone.
+  if (!loadedModel || generation !== sceneGeneration || suite !== multiAngleSuite || suite.selector.current !== angle)
+    return
+
+  const previous = model.value
+  if (!previous || previous === loadedModel.live2DModel)
+    return
+
+  // A touch and the head box of the previous direction mean nothing for the next one.
+  headTracker.reset()
+  touchReaction.reset()
+
+  model.value = loadedModel.live2DModel
+  activateLoadedModel(loadedModel, { suite, angle })
+  configureExpressions(loadedModel.live2DModel.internalModel)
+  startCrossfade(loadedModel.live2DModel, suite.manifest.crossfadeMs)
+}
+
+/**
+ * Fades a direction in over the directions that are visible.
+ *
+ * The directions below stay opaque until the new one is solid. A fade out of the old direction in step with
+ * the fade in would show the background through both layers in the middle frames.
+ * A switch during a fade keeps the layers of the running fade below the new direction and starts from its current opacity.
+ *
+ * The ticker of the stage drives the fade, so the fade pauses with the render loop.
+ */
+function startCrossfade(incoming: RenderedModel, durationMs: number) {
+  const ticker = pixiApp.value?.ticker
+  const underlays = loadedRenderedModels().filter(loadedModel => loadedModel !== incoming && loadedModel.visible)
+  const fromAlpha = incoming.visible ? incoming.alpha : 0
+  ticker?.remove(tickCrossfade)
+
+  incoming.autoUpdate = true
+  incoming.visible = true
+  incoming.alpha = fromAlpha
+  // A later child draws on top.
+  pixiApp.value?.stage?.addChild(incoming)
+
+  crossfade = { incoming, underlays, fromAlpha, elapsedMs: 0, durationMs }
+  if (!ticker || durationMs <= 0) {
+    finishCrossfade()
+    return
+  }
+  ticker.add(tickCrossfade)
+}
+
+function tickCrossfade() {
+  const running = crossfade
+  const ticker = pixiApp.value?.ticker
+  if (!running || !ticker)
+    return
+
+  running.elapsedMs += ticker.deltaMS
+  const progress = crossfadeAlpha(running.elapsedMs, running.durationMs)
+  running.incoming.alpha = running.fromAlpha + (1 - running.fromAlpha) * progress
+  if (progress >= 1)
+    finishCrossfade()
+}
+
+/** Ends the fade with the new direction solid and the directions below hidden and idle. */
+function finishCrossfade() {
+  const finished = crossfade
+  if (!finished)
+    return
+
+  stopCrossfade()
+  finished.incoming.alpha = 1
+  for (const underlay of finished.underlays) {
+    // The next fade of this direction starts from alpha 0, so it leaves with alpha 1.
+    underlay.visible = false
+    underlay.alpha = 1
+    underlay.autoUpdate = false
+  }
+}
+
+/** Stops the ticker of the fade and forgets it. The models keep their current opacity. */
+function stopCrossfade() {
+  pixiApp.value?.ticker?.remove(tickCrossfade)
+  crossfade = undefined
+}
+
+/**
+ * Cuts to a direction by its `switch_id`, for example from a button.
+ *
+ * Returns the direction, or `undefined` when the model is not a multi-angle suite or the id is unknown.
+ */
+function selectAngleById(switchId: number) {
+  const angle = multiAngleSuite?.selector.selectById(switchId)
+  if (!angle)
+    return undefined
+
+  // The stored yaw follows, so the slider and the next restart show this direction.
+  bodyYawDeg.value = angle.yawDeg
+  void showAngle(angle)
+  return angle
+}
+
+/** Turns to a direction. A failed load keeps the shown direction and gives the selector back to it. */
+async function showAngle(angle: MultiAngle) {
+  try {
+    await turnToAngle(angle)
+  }
+  catch (error) {
+    console.error(`[Live2D] Failed to show direction ${angle.key}:`, error)
+    if (shownAngle)
+      multiAngleSuite?.selector.selectById(shownAngle.switchId)
   }
 }
 
@@ -701,11 +1053,14 @@ function updateFilterStack() {
   if (live2dShadowEnabled.value)
     filters.push(dropShadowFilter.value)
 
-  const current = model.value.filters ?? []
-  const unchanged = current.length === filters.length
-    && current.every((filter, index) => filter === filters[index])
-  if (!unchanged)
-    model.value.filters = filters
+  // Every loaded direction carries the same filters, so a direction that fades in has the look of the one below it.
+  for (const loadedModel of loadedRenderedModels()) {
+    const current = loadedModel.filters ?? []
+    const unchanged = current.length === filters.length
+      && current.every((filter, index) => filter === filters[index])
+    if (!unchanged)
+      loadedModel.filters = filters
+  }
 }
 
 function updateModelFilters() {
@@ -910,26 +1265,29 @@ watch(live2dIdleAnimationEnabled, (enabled) => {
 
 // Watch for expression system toggle — nullify/restore SDK managers at runtime
 watch(live2dExpressionEnabled, (enabled) => {
-  if (!model.value)
+  if (!model.value || !activeLoadedModel)
     return
-  const im = model.value.internalModel
-  const mm = im.motionManager
+  // The hidden directions follow when one of them becomes the active model.
+  applyExpressionSystem(activeLoadedModel)
   if (enabled) {
-    if (mm.expressionManager) {
-      (mm as any).expressionManager = null
-    }
-    if (im.eyeBlink) {
-      (im as any).eyeBlink = null
-    }
-
-    configureExpressions(im)
+    configureExpressions(model.value.internalModel)
   }
   else {
-    mm.expressionManager = savedExpressionManager.value
-    im.eyeBlink = savedEyeBlink.value
     live2d.expressions.reset()
     selectExpressionExecutor()
   }
+})
+
+// A new body yaw selects a direction of a multi-angle suite. The stage ignores the yaw for a single model.
+watch(bodyYawDeg, (yawDeg) => {
+  const suite = multiAngleSuite
+  if (!suite)
+    return
+
+  const previous = suite.selector.current
+  const angle = suite.selector.update(yawDeg)
+  if (angle !== previous)
+    void showAngle(angle)
 })
 
 /**
@@ -1003,8 +1361,8 @@ onUnmounted(() => {
   // creates its own pair, so the light-map textures and the blur pass would
   // stay on the GPU for every renderer switch. The stack comes off the model
   // first so that nothing can reference a destroyed filter.
-  if (model.value)
-    model.value.filters = []
+  for (const loadedModel of loadedRenderedModels())
+    loadedModel.filters = []
   screenAmbientLightFilter.value.destroy()
   dropShadowFilter.value.destroy()
 
@@ -1138,6 +1496,7 @@ defineExpose({
   touchAt,
   react,
   playTouchMotion,
+  selectAngleById,
 })
 
 import.meta.hot?.dispose(() => {

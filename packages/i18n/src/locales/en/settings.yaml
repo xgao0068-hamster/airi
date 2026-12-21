@@ -298,6 +298,17 @@ live2d:
     scale: Scale
     x: X
     'y': 'Y'
+  body-turn:
+    title: Body Turn
+    description: Turn the whole body. The stage shows one of six views and fades between them.
+    angle: Body angle
+    presets:
+      front: Front 0°
+      left-34: Left 3/4
+      left-side: Left side
+      back: Back 180°
+      right-side: Right side
+      right-34: Right 3/4
   switch-to-vrm:
     title: Switch to 3D Avatar?
     change-to-vrm: Click here to switch to the 3D avatar setting (VRM)
