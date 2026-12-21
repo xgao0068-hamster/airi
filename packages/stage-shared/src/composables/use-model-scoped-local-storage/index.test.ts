@@ -7,6 +7,7 @@ import {
   modelScopedStorageKey,
   removeDisplayModelSettings,
   resetModelScopedLocalStorageForTesting,
+  seedDisplayModelSetting,
   setActiveDisplayModelForSettings,
   useModelScopedLocalStorage,
   useModelScopedLocalStorageManualReset,
@@ -135,5 +136,32 @@ describe('useModelScopedLocalStorageManualReset', () => {
     setActiveDisplayModelForSettings('live2d', 'model-a')
     await nextTick()
     expect(motionMap.value).toEqual({ happy: 'Idle' })
+  })
+})
+
+describe('seedDisplayModelSetting', () => {
+  it('gives a model a first value that the first activation keeps', async () => {
+    const shadow = useModelScopedLocalStorageManualReset<boolean>('live2d', 'settings/live2d/shadow-enabled', true)
+
+    expect(seedDisplayModelSetting('model-a', 'settings/live2d/shadow-enabled', 'false')).toBe(true)
+    setActiveDisplayModelForSettings('live2d', 'model-a')
+    await nextTick()
+    expect(shadow.value).toBe(false)
+
+    setActiveDisplayModelForSettings('live2d', 'model-b')
+    await nextTick()
+    expect(shadow.value).toBe(true)
+  })
+
+  it('keeps the value that a model already has', () => {
+    localStorage.setItem(modelScopedStorageKey('model-a', 'settings/live2d/shadow-enabled'), 'true')
+
+    expect(seedDisplayModelSetting('model-a', 'settings/live2d/shadow-enabled', 'false')).toBe(false)
+    expect(localStorage.getItem(modelScopedStorageKey('model-a', 'settings/live2d/shadow-enabled'))).toBe('true')
+  })
+
+  it('writes nothing without a model ID', () => {
+    expect(seedDisplayModelSetting('', 'settings/live2d/shadow-enabled', 'false')).toBe(false)
+    expect(localStorage.length).toBe(0)
   })
 })

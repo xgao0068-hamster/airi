@@ -514,6 +514,37 @@ describe('channel-server store reconnect', () => {
     expect(serverSdkMocks.MockClient.instances).toHaveLength(2)
   })
 
+  // ROOT CAUSE:
+  //
+  // PRO-999: the default URL named port 6121, the port of the upstream app.
+  // The Natsume build listens on 6122, so a fresh renderer got `ERR_CONNECTION_REFUSED` on every retry.
+  //
+  // We fixed this by moving the default to 6122. The desktop renderer also sets the real port of its main process.
+  it('PRO-1000 connects to the port of the Natsume build when nothing sets the url', async () => {
+    const store = useModsServerChannelStore()
+
+    const initializePromise = store.initialize({ token: 'secret' })
+    const client = serverSdkMocks.MockClient.instances[0]
+
+    expect(client.options.url).toBe('ws://localhost:6122/ws')
+
+    client.simulateAuthenticated()
+    await initializePromise
+  })
+
+  it('PRO-1000 connects to the url that the desktop renderer set, and not to the default', async () => {
+    const store = useModsServerChannelStore()
+    store.websocketUrl = 'ws://127.0.0.1:16122/ws'
+
+    const initializePromise = store.initialize({ token: 'secret' })
+    const client = serverSdkMocks.MockClient.instances[0]
+
+    expect(client.options.url).toBe('ws://127.0.0.1:16122/ws')
+
+    client.simulateAuthenticated()
+    await initializePromise
+  })
+
   it('uses the persisted websocket auth token when initialize does not receive an explicit token', async () => {
     const store = useModsServerChannelStore()
     store.websocketAuthToken = 'persisted-secret'

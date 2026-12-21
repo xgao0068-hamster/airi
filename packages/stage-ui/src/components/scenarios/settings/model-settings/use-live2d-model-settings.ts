@@ -53,7 +53,7 @@ export function useLive2DModelSettings(options: {
     selectedAvatarModelId,
   } = storeToRefs(airiCardStore)
   const sharedLive2D = useSharedLive2D()
-  const { expressionPreview } = storeToRefs(sharedLive2D)
+  const { expressionAvailability, expressionPreview } = storeToRefs(sharedLive2D)
   const previewOwnerId = crypto.randomUUID()
 
   const activeExpressionPreviewNames = computed<ReadonlySet<string>>(() => {
@@ -62,6 +62,16 @@ export function useLive2DModelSettings(options: {
       return emptyExpressionPreviewNames
 
     return new Set(preview.names)
+  })
+  // The Stage publishes what the shown model declares. A direction of a multi-angle suite can declare fewer
+  // expressions than the front, and the Stage cannot apply a name that its model lacks.
+  // Without a matching entry, every listed expression counts as supported.
+  const supportedExpressionNames = computed<ReadonlySet<string> | undefined>(() => {
+    const availability = expressionAvailability.value
+    if (!availability || availability.characterId !== activeCardId.value || availability.avatarModelId !== selectedAvatarModelId.value)
+      return undefined
+
+    return new Set(availability.names)
   })
   const canActivateExpressions = computed(() => {
     if (!live2dExpressionEnabled.value)
@@ -78,6 +88,7 @@ export function useLive2DModelSettings(options: {
   })
   const expressionItems = computed(() => activeLive2DModelControls.value.expressions.map((expression) => {
     const context = options.live2dContext()
+    const supported = supportedExpressionNames.value?.has(expression.name) ?? true
     return {
       name: expression.name,
       fileName: expression.fileName,
@@ -86,14 +97,15 @@ export function useLive2DModelSettings(options: {
         ?? context?.expressions.definitions.value.get(expression.name)?.parameters
         ?? emptyExpressionParameters
       ).length,
-      active: activeExpressionPreviewNames.value.has(expression.name),
+      active: supported && activeExpressionPreviewNames.value.has(expression.name),
       availableToAiri: selectedAvatarModel.value?.type === 'live2d'
         ? isLive2DControlEnabled(selectedAvatarModel.value.config.controls, {
             kind: 'expression',
             id: expression.name,
           })
         : false,
-      activationDisabled: !canActivateExpressions.value
+      activationDisabled: !supported
+        || !canActivateExpressions.value
         || (context !== undefined && !context.expressions.definitions.value.has(expression.name)),
     }
   }))
