@@ -64,6 +64,7 @@ import { useFitModel } from '../../../composables/live2d/fit-model'
 import { IdleMotionPose } from '../../../composables/live2d/idle-motion-pose'
 import { Emotion, EmotionNeutralMotionName } from '../../../constants/emotions'
 import { useLive2D } from '../../../contexts/live2d'
+import { OpacityFilter } from '../../../filters/opacity'
 import { ScreenAmbientLightFilter } from '../../../filters/screen-ambient-light'
 import { getLive2DMotionControlModelOffset, useL2dBodyTurn, useL2dViewControl, useLive2DMotionControl, useLive2dParams } from '../../../stores'
 
@@ -186,11 +187,14 @@ interface MultiAngleSuite {
   loading: Map<number, Promise<LoadedModel | undefined>>
 }
 
-/** The angle fade in progress. The models in `underlays` stay opaque below `incoming` until it is solid. */
+/**
+ * The angle fade in progress. The models in `underlays` stay opaque below `incoming` until it is solid.
+ * `fromOpacity` is the opacity that `incoming` had when the fade started, so a fade that reverses continues from there.
+ */
 interface Crossfade {
   incoming: RenderedModel
   underlays: RenderedModel[]
-  fromAlpha: number
+  fromOpacity: number
   elapsedMs: number
   durationMs: number
 }
@@ -201,6 +205,8 @@ let multiAngleSuite: MultiAngleSuite | undefined
 let shownAngle: MultiAngle | undefined
 let activeLoadedModel: LoadedModel | undefined
 let crossfade: Crossfade | undefined
+/** A filter for each model that is not solid. Its opacity is the opacity of the model on screen. */
+const fadeFilters = new Map<RenderedModel, OpacityFilter>()
 // Counts the loads and teardowns of the scene. A background load that finishes after the counter moved belongs to a scene that is gone.
 let sceneGeneration = 0
 const mouthOpenSize = computed(() => Math.max(0, Math.min(100, props.mouthOpenSize)))
@@ -323,6 +329,11 @@ function destroyRenderedModel() {
       console.warn('Failed to destroy the rendered Live2D model:', error)
     }
   }
+
+  // The models are gone, so no filter list holds a fade filter any more.
+  for (const fadeFilter of fadeFilters.values())
+    fadeFilter.destroy()
+  fadeFilters.clear()
 }
 
 const live2dStore = useLive2dParams()
@@ -505,9 +516,10 @@ async function performModelLoad() {
   }
 }
 
-async function createLive2DModel(url: string, id?: string, options: { autoUpdate?: boolean } = {}) {
-  const live2DModel = new Live2DModel<PixiLive2DInternalModel>()
-  await Live2DFactory.setupLive2DModel(live2DModel, { url, id }, { autoInteract: false, ...options })
+async function createLive2DModel(url: string, id?: string, options?: { autoUpdate?: boolean }) {
+  // The constructor options reach `init`, which reads `autoUpdate`. The factory options do not.
+  const live2DModel = new Live2DModel<PixiLive2DInternalModel>(options)
+  await Live2DFactory.setupLive2DModel(live2DModel, { url, id }, { autoInteract: false })
   return live2DModel
 }
 
@@ -854,23 +866,32 @@ async function turnToAngle(angle: MultiAngle) {
  *
  * The directions below stay opaque until the new one is solid. A fade out of the old direction in step with
  * the fade in would show the background through both layers in the middle frames.
- * A switch during a fade keeps the layers of the running fade below the new direction and starts from its current opacity.
+ * A switch during a fade keeps the layers of the running fade below the new direction. A direction that
+ * comes back keeps the opacity that it had.
  *
  * The ticker of the stage drives the fade, so the fade pauses with the render loop.
  */
 function startCrossfade(incoming: RenderedModel, durationMs: number) {
   const ticker = pixiApp.value?.ticker
   const underlays = loadedRenderedModels().filter(loadedModel => loadedModel !== incoming && loadedModel.visible)
-  const fromAlpha = incoming.visible ? incoming.alpha : 0
   ticker?.remove(tickCrossfade)
 
+  let fadeFilter = fadeFilters.get(incoming)
+  if (!fadeFilter) {
+    fadeFilter = new OpacityFilter()
+    fadeFilter.opacity = 0
+    fadeFilters.set(incoming, fadeFilter)
+  }
+
+  // A hidden direction did not update. Its first frame must not run the time that passed meanwhile.
+  incoming.deltaTime = 0
   incoming.autoUpdate = true
   incoming.visible = true
-  incoming.alpha = fromAlpha
   // A later child draws on top.
   pixiApp.value?.stage?.addChild(incoming)
 
-  crossfade = { incoming, underlays, fromAlpha, elapsedMs: 0, durationMs }
+  crossfade = { incoming, underlays, fromOpacity: fadeFilter.opacity, elapsedMs: 0, durationMs }
+  updateFilterStack()
   if (!ticker || durationMs <= 0) {
     finishCrossfade()
     return
@@ -881,12 +902,13 @@ function startCrossfade(incoming: RenderedModel, durationMs: number) {
 function tickCrossfade() {
   const running = crossfade
   const ticker = pixiApp.value?.ticker
-  if (!running || !ticker)
+  const fadeFilter = running && fadeFilters.get(running.incoming)
+  if (!running || !ticker || !fadeFilter)
     return
 
   running.elapsedMs += ticker.deltaMS
   const progress = crossfadeAlpha(running.elapsedMs, running.durationMs)
-  running.incoming.alpha = running.fromAlpha + (1 - running.fromAlpha) * progress
+  fadeFilter.opacity = running.fromOpacity + (1 - running.fromOpacity) * progress
   if (progress >= 1)
     finishCrossfade()
 }
@@ -898,13 +920,16 @@ function finishCrossfade() {
     return
 
   stopCrossfade()
-  finished.incoming.alpha = 1
   for (const underlay of finished.underlays) {
-    // The next fade of this direction starts from alpha 0, so it leaves with alpha 1.
     underlay.visible = false
-    underlay.alpha = 1
     underlay.autoUpdate = false
   }
+  // A filter can go only after no model lists it.
+  const filters = [...fadeFilters.values()]
+  fadeFilters.clear()
+  updateFilterStack()
+  for (const filter of filters)
+    filter.destroy()
 }
 
 /** Stops the ticker of the fade and forgets it. The models keep their current opacity. */
@@ -1054,12 +1079,15 @@ function updateFilterStack() {
     filters.push(dropShadowFilter.value)
 
   // Every loaded direction carries the same filters, so a direction that fades in has the look of the one below it.
+  // A direction that is not solid gets its fade filter last, after the shadow and the light.
   for (const loadedModel of loadedRenderedModels()) {
+    const fadeFilter = fadeFilters.get(loadedModel)
+    const stack = fadeFilter ? [...filters, fadeFilter] : filters
     const current = loadedModel.filters ?? []
-    const unchanged = current.length === filters.length
-      && current.every((filter, index) => filter === filters[index])
+    const unchanged = current.length === stack.length
+      && current.every((filter, index) => filter === stack[index])
     if (!unchanged)
-      loadedModel.filters = filters
+      loadedModel.filters = stack
   }
 }
 
